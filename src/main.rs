@@ -14,6 +14,7 @@ mod driver_refs;
 #[cfg(feature = "rustc-driver")]
 mod explicit_toolchain;
 mod export_sources;
+mod field_layout;
 mod metadata;
 #[cfg(feature = "rustc-driver")]
 mod native;
@@ -1627,12 +1628,9 @@ fn run_view(v: ViewArgs) -> Result<()> {
     if !html.as_std_path().exists() {
         bail!("{html} not found — run `cargo build-graph build` first");
     }
-    // Large graphs aren't inlined: the HTML fetches graph.json, which browsers
-    // only allow over HTTP. Serve those; small (inlined) graphs open from file://.
-    let serve_http = serve::needs_http(html.as_std_path())?;
     if v.no_open {
         println!("{html}");
-        if serve_http {
+        if serve::needs_http(html.as_std_path())? {
             eprintln!(
                 "[build-graph] note: this graph loads graph.json over HTTP — serve the dir \
                  (e.g. `python3 -m http.server --directory {out}`); file:// won't fetch it"
@@ -1640,11 +1638,7 @@ fn run_view(v: ViewArgs) -> Result<()> {
         }
         return Ok(());
     }
-    if serve_http {
-        serve::serve_and_open(out.as_std_path(), "graph.html", true)
-    } else {
-        open_in_browser(html.as_str())
-    }
+    serve::serve_and_open(out.as_std_path(), "graph.html")
 }
 
 fn parse_at(s: &str) -> Result<(String, u32)> {

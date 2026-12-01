@@ -1606,11 +1606,13 @@ fn externally_visible_items(krate: &Crate) -> HashSet<Id> {
             _ => {}
         }
         for impl_id in impls {
-            if let Some(Item {
+            let Some(Item {
                 inner: ItemEnum::Impl(implementation),
                 ..
-            }) = krate.index.get(&impl_id)
-                && implementation.trait_.is_none()
+            }) = krate.index.get(&impl_id) else {
+                continue;
+            };
+            if implementation.trait_.is_none()
                 && matches!(&implementation.for_, Type::ResolvedPath(path) if path.id == id)
             {
                 children.extend(&implementation.items);

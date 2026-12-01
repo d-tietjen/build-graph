@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="build-graph-layout" content="rust" />
 <title>__GRAPH_TITLE__ — code knowledge graph</title>
 <style>
   :root { color-scheme: dark; }
@@ -1136,7 +1137,8 @@ function mergeGraph(prev, next) {
     seenNodes[fresh.id] = true;
     if (old) {
       var visual = old.kind !== fresh.kind || old.crate !== fresh.crate ||
-        old.language !== fresh.language || old.workspaceMember !== fresh.workspaceMember;
+        old.language !== fresh.language || old.workspaceMember !== fresh.workspaceMember ||
+        old.layoutGroup !== fresh.layoutGroup;
       var changed = visual || old.label !== fresh.label || old.source_file !== fresh.source_file || old.source_location !== fresh.source_location;
       if (changed) diff.nodesUpdated++;
       if (visual) diff.visualChanged = true;
@@ -4779,9 +4781,90 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
   get pins() { return pins.slice(); }, get root() { return root; }, get mode() { return mode; } };
 }
 
+// ---- Rust Network layout ----
+var RUST_FIELD_QUEUE = Promise.resolve();
+var RUST_FIELD_REQUESTS = new WeakMap();
+function compareRustLayoutGroups(a, b) {
+  // Rust sorts UTF-8 strings by scalar value. UTF-16 sorts supplementary
+  // characters ahead of some BMP characters, so compare code points here.
+  var length = Math.min(a.length, b.length);
+  for (var i = 0; i < length; i++) {
+    if (a.charCodeAt(i) !== b.charCodeAt(i)) return a.codePointAt(i) - b.codePointAt(i);
+  }
+  return a.length - b.length;
+}
+function encodeRustFieldRequest(snapshot) {
+  var indices = new Map(), groups = new Map();
+  var nodes = snapshot.nodes.map(function (node, i) {
+    indices.set(node.id, i);
+    var name = node.layoutGroup || node.crate || "";
+    var group = groups.get(name);
+    if (!group) { group = { group: "" }; groups.set(name, group); }
+    return group;
+  });
+  // The Rust seed uses each group's rank in sorted order and its member list.
+  var names = Array.from(groups.keys());
+  if (names.some(function (name) { return /[\uD800-\uDBFF]/.test(name); })) names.sort(compareRustLayoutGroups);
+  else names.sort();
+  var width = String(names.length).length;
+  names.forEach(function (name, i) { groups.get(name).group = String(i).padStart(width, "0"); });
+  return JSON.stringify({
+    nodes: nodes,
+    edges: snapshot.links.map(function (link) {
+      return { source: indices.get(linkSourceId(link)), target: indices.get(linkTargetId(link)) };
+    })
+  });
+}
+function requestRustFieldLayout(snapshot) {
+  if (typeof location === "undefined" || location.hostname !== "127.0.0.1" ||
+      new URLSearchParams(location.search).get("layout") !== "rust") return null;
+  if (RUST_FIELD_REQUESTS.has(snapshot)) return RUST_FIELD_REQUESTS.get(snapshot);
+  // A newer capture can arrive while the earlier one is settling.
+  RUST_FIELD_QUEUE = RUST_FIELD_QUEUE.then(async function () {
+    if (G !== snapshot) return null;
+    var response = await fetch("/_build-graph/field-layout", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: encodeRustFieldRequest(snapshot)
+    });
+    if (!response.ok) throw new Error("layout request returned " + response.status);
+    var backend = response.headers.get("X-Build-Graph-Layout");
+    if (backend !== "Metal" && backend !== "CPU") throw new Error("unknown layout backend");
+    var positions = new DataView(await response.arrayBuffer());
+    if (positions.byteLength !== 8 * snapshot.nodes.length) throw new Error("incorrect layout length");
+    for (var i = 0; i < positions.byteLength; i += 4) {
+      var coordinate = positions.getFloat32(i, true);
+      if (!Number.isFinite(coordinate) || coordinate < 0 || coordinate > 8192)
+        throw new Error("invalid layout coordinate");
+    }
+    return { backend: backend, positions: positions };
+  }).catch(function (error) {
+    console.warn("[build-graph] Rust Network layout unavailable:", error);
+    return null;
+  });
+  RUST_FIELD_REQUESTS.set(snapshot, RUST_FIELD_QUEUE);
+  return RUST_FIELD_QUEUE;
+}
+
+function applyRustFieldLayout(snapshot, layout, flipY) {
+  snapshot.rustLayoutBackend = layout ? layout.backend : null;
+  if (!layout) return;
+  ARCH_FUNCTION_POSITIONS.network = new Map(snapshot.nodes.map(function (node, i) {
+    var x = layout.positions.getFloat32(8 * i, true);
+    var y = layout.positions.getFloat32(8 * i + 4, true);
+    return [node.id, { x: x, y: flipY ? 8192 - y : y }];
+  }));
+  if (ARCH_FUNCTION_LAYOUT === "network") applyFunctionPositions("network");
+}
+
 // ---- GPU renderer (Cosmos) ----
-function bootCosmos(Graph) {
-  setEngine("GPU (WebGL / Cosmos)");
+function bootCosmos(Graph, initialLayoutRequest) {
+  var initialGraph = G, rustLayoutPending = !!initialLayoutRequest;
+  var nativeLayout = !!G.rustLayoutBackend || rustLayoutPending;
+  function describeEngine() {
+    setEngine(rustLayoutPending ? "Computing Rust layout · WebGL" :
+      G.rustLayoutBackend ? "Rust layout (" + G.rustLayoutBackend + ") · WebGL" :
+      nativeLayout ? "WebGL (Network layout unavailable)" : "GPU (WebGL / Cosmos)");
+  }
+  describeEngine();
   var stage = document.getElementById("stage");
   var glcv = document.createElement("canvas"); glcv.id = "gl"; stage.insertBefore(glcv, stage.firstChild);
   var hovered = null;
@@ -4836,6 +4919,8 @@ function bootCosmos(Graph) {
   }
   var config = {
     backgroundColor: "#0e1116",
+    // Cosmos otherwise rescales supplied coordinates even with setData(..., false).
+    disableSimulation: nativeLayout,
     nodeSize: function (n) { return treeVisibleIds && !treeVisibleIds.has(n.id) ? 0 : sizeOf(n.kind); },
     nodeColor: graphNodeColor,
     nodeGreyoutOpacity: 0.04, renderLinks: true,
@@ -4865,11 +4950,11 @@ function bootCosmos(Graph) {
   };
   var graph = new Graph(glcv, config);
   window.__graph = graph;
-  applyCosmosSeed(G, 8192);
+  if (!G.rustLayoutBackend) applyCosmosSeed(G, 8192);
   if (!ARCH_FUNCTION_POSITIONS.network.size) rememberFunctionPositions("network");
-  graph.setData(G.nodes, G.links);
+  graph.setData(G.nodes, G.links, !nativeLayout && ARCH_FUNCTION_LAYOUT === "network");
   OK = true;
-  [3000, 6000, 10000].forEach(function (t) { setTimeout(function () {
+  if (!nativeLayout) [3000, 6000, 10000].forEach(function (t) { setTimeout(function () {
     if (ARCH_ACTIVE && organizationGeneration === 0 &&
         pendingFieldCompletion === 0 && !paused)
       queueOrganizationFit(organizationGeneration);
@@ -4890,7 +4975,7 @@ function bootCosmos(Graph) {
       linkWidth: function (l) { return graphLinkWidth(l); } });
   }
   var functionSettling = false, organizationGeneration = 0, userCameraGeneration = 0, needsOrganizationFit = false;
-  var pendingFieldCompletion = 0; // Cosmos v1 onEnd is later than the interim 3/6/10-second fits.
+  var pendingFieldCompletion = nativeLayout ? null : 0;
   function fitOrganization(mine, userGeneration, completion) {
     if (mine !== organizationGeneration) return;
     if (!completion && userGeneration !== userCameraGeneration) { needsOrganizationFit = false; return; }
@@ -4966,15 +5051,68 @@ function bootCosmos(Graph) {
     try { refreshSupplyVisibility(); } catch (e) {}
   }); bar.appendChild(hob);
   var paused = false;
-  function syncActivity() { try { if (ARCH_ACTIVE && !paused && ARCH_FUNCTION_LAYOUT === "network" &&
+  function syncActivity() { try { if (ARCH_ACTIVE && !paused && !nativeLayout &&
+      ARCH_FUNCTION_LAYOUT === "network" &&
       (functionSettling || !lastSel)) graph.start(); else graph.pause(); } catch (e) {} }
   var pb = mkbtn("pause", function () { paused = !paused; pb.textContent = paused ? "resume" : "pause"; syncActivity(); }); bar.appendChild(pb);
-  glcv.addEventListener("mousemove", function (ev) { if (!hovered) { hideTip(); return; } var r = glcv.getBoundingClientRect(); showTip(hovered, ev.clientX - r.left, ev.clientY - r.top); });
-  var o = document.getElementById("overlay"); o.textContent = "running GPU force simulation…"; setTimeout(function () { o.style.display = "none"; }, 2500);
+  function trackPointer(ev) {
+    if (!hovered) { hideTip(); return; }
+    var r = glcv.getBoundingClientRect();
+    showTip(hovered, ev.clientX - r.left, ev.clientY - r.top);
+  }
+  glcv.addEventListener("mousemove", trackPointer);
+  function enableBrowserLayout() {
+    if (!nativeLayout) return;
+    // Cosmos only creates its force programs when simulation is enabled at construction.
+    var canvas = document.createElement("canvas");
+    stage.insertBefore(canvas, glcv);
+    var browserGraph;
+    try {
+      browserGraph = new Graph(canvas, Object.assign({}, config, { disableSimulation: false }));
+    } catch (error) {
+      canvas.remove();
+      console.warn("[build-graph] Cosmos Network layout unavailable:", error);
+      return;
+    }
+    graph.destroy();
+    glcv.remove();
+    glcv = canvas;
+    glcv.id = "gl";
+    glcv.addEventListener("mousemove", trackPointer);
+    graph = window.__graph = browserGraph;
+    nativeLayout = false;
+  }
+  function watchRustLayout(snapshot, request) {
+    if (!request) return;
+    request.then(function (layout) {
+      if (G !== snapshot) return;
+      rustLayoutPending = false;
+      applyRustFieldLayout(snapshot, layout, false);
+      if (!layout && ARCH_FUNCTION_LAYOUT === "network") enableBrowserLayout();
+      if (ARCH_ACTIVE) describeEngine();
+      if (ARCH_FUNCTION_LAYOUT !== "network") return;
+      var mine = ++organizationGeneration;
+      pendingFieldCompletion = nativeLayout ? null : mine;
+      graph.setData(snapshot.nodes, snapshot.links, !nativeLayout);
+      minimap.setGraph(snapshot);
+      refreshSupplyVisibility();
+      syncActivity();
+      queueOrganizationFit(mine, nativeLayout);
+    });
+  }
+  var o = document.getElementById("overlay");
+  if (nativeLayout) {
+    o.style.display = "none";
+    queueOrganizationFit(organizationGeneration, true);
+  } else {
+    o.textContent = "running GPU force simulation…";
+    setTimeout(function () { o.style.display = "none"; }, 2500);
+  }
   var api = {
     setActive: function () {
       syncActivity();
       minimap.setActive(ARCH_ACTIVE);
+      if (ARCH_ACTIVE && (G.rustLayoutBackend || rustLayoutPending)) describeEngine();
       if (ARCH_ACTIVE && needsOrganizationFit) queueOrganizationFit(organizationGeneration);
     },
     select: function (ids) {
@@ -4994,7 +5132,7 @@ function bootCosmos(Graph) {
     refreshRouteEdges: function () { graph.setConfig({ linkColor: function (l) { return graphLinkColor(l); },
       nodeColor: function (n) { return graphNodeColor(n); } }); },
     fitVisible: function () { var mine = ++organizationGeneration;
-      pendingFieldCompletion = ARCH_FUNCTION_LAYOUT === "network" ? mine : null;
+      pendingFieldCompletion = ARCH_FUNCTION_LAYOUT === "network" && !nativeLayout ? mine : null;
       queueOrganizationFit(mine, true); },
     fitSelection: function () {
       var fitIds = supplyVisibility ? Array.from(supplyVisibility.visible) : lastSel &&
@@ -5019,11 +5157,16 @@ function bootCosmos(Graph) {
       capturePositions(next.nodes);
       rememberFunctionPositions(previous);
       applyFunctionPositions(layout);
+      if (layout === "network" && !next.rustLayoutBackend && !rustLayoutPending) {
+        enableBrowserLayout();
+        if (ARCH_ACTIVE) describeEngine();
+      }
       graph.pause();
-      graph.setData(next.nodes, next.links, layout === "network");
+      var simulate = layout === "network" && !nativeLayout;
+      graph.setData(next.nodes, next.links, simulate);
       minimap.setGraph(next);
       refreshSupplyVisibility();
-      functionSettling = layout === "network" && !(lastSel && lastSel.length);
+      functionSettling = simulate && !(lastSel && lastSel.length);
       syncActivity();
       if (functionSettling) setTimeout(function () {
         if (mine !== organizationGeneration || ARCH_FUNCTION_LAYOUT !== "network") return;
@@ -5034,18 +5177,21 @@ function bootCosmos(Graph) {
     },
     updateGraph: function (next) {
       applyCosmosSeed(next, 8192);
+      var previousBackend = G.rustLayoutBackend;
       var merged = mergeGraph(G, next), diff = merged.diff;
       G = merged.graph;
+      G.rustLayoutBackend = previousBackend;
       if (ARCH_FUNCTION_LAYOUT !== "network") applyFunctionPositions(ARCH_FUNCTION_LAYOUT);
       if (lastSel) lastSel = lastSel.filter(function (id) { return !!G.byId[id]; });
-      if (diffNeedsRenderer(diff)) {
-        // Existing node objects keep their x/y positions; new nodes arrive with
-        // seeded coordinates. This avoids the full page/import rebuild and gives
-        // Cosmos a stable layout to continue from.
-        graph.setData(G.nodes, G.links, ARCH_FUNCTION_LAYOUT === "network");
+      if (diffNeedsRenderer(diff) || rustLayoutPending) {
+        var snapshot = G, request = nativeLayout ? requestRustFieldLayout(snapshot) : null;
+        rustLayoutPending = !!request;
+        if (request && ARCH_ACTIVE) describeEngine();
+        graph.setData(G.nodes, G.links, !nativeLayout && ARCH_FUNCTION_LAYOUT === "network");
         minimap.setGraph(G);
         syncActivity();
         queueOrganizationFit(++organizationGeneration, ARCH_FUNCTION_LAYOUT !== "network");
+        watchRustLayout(snapshot, request);
       }
       refreshSupplyVisibility();
       if (api.refreshSidebar) api.refreshSidebar();
@@ -5056,12 +5202,18 @@ function bootCosmos(Graph) {
   mountUI(api);
   openInitialFocus();
   syncActivity();
+  watchRustLayout(initialGraph, initialLayoutRequest);
 }
 
 // ---- CPU fallback (canvas + d3-force) ----
-function bootCanvas() {
+function bootCanvas(initialLayoutRequest) {
   if (!ARCH_ACTIVE) return;
-  setEngine("CPU (canvas)");
+  var initialGraph = G, rustLayoutPending = !!initialLayoutRequest;
+  function describeEngine() {
+    setEngine(rustLayoutPending ? "Computing Rust layout · canvas" :
+      G.rustLayoutBackend ? "Rust layout (" + G.rustLayoutBackend + ") · canvas" : "CPU (canvas)");
+  }
+  describeEngine();
   var stage = document.getElementById("stage");
   var cv = document.createElement("canvas"); cv.id = "cv"; stage.insertBefore(cv, stage.firstChild);
   var ctx = cv.getContext("2d");
@@ -5107,12 +5259,28 @@ function bootCanvas() {
   }
   function queueLayout(ticks, refine) {
     layoutGeneration++; layoutScheduled = false;
-    sim = null; remaining = ARCH_FUNCTION_LAYOUT === "network" ? ticks : 0;
+    sim = null;
+    remaining = ARCH_FUNCTION_LAYOUT === "network" && !G.rustLayoutBackend && !rustLayoutPending ? ticks : 0;
     refining = refine; scheduleLayout();
+  }
+  function watchRustLayout(snapshot, request, fallback) {
+    if (!request) return;
+    request.then(function (layout) {
+      if (G !== snapshot) return;
+      rustLayoutPending = false;
+      applyRustFieldLayout(snapshot, layout, true);
+      if (ARCH_ACTIVE) describeEngine();
+      if (ARCH_FUNCTION_LAYOUT !== "network") return;
+      if (layout) canvasUI.refreshLayout(true);
+      else fallback();
+    });
   }
   canvasUI = run(); // Show the seeded graph and controls before refinement starts.
   document.getElementById("overlay").style.display = "none";
   if (ARCH_FUNCTION_LAYOUT === "network") queueLayout(nodes.length > 9000 ? 200 : 300, false);
+  watchRustLayout(initialGraph, initialLayoutRequest, function () {
+    queueLayout(nodes.length > 9000 ? 200 : 300, false);
+  });
 
   function run() {
     var rendererActive = true;
@@ -5277,7 +5445,6 @@ function bootCanvas() {
     cv.addEventListener("click", function () { if (hovered) { api.onExternalClear && api.onExternalClear(); showDetail(hovered.id); } });
 
     function settleChanged(diff) {
-      if (!diffNeedsRenderer(diff)) return;
       var changed = diff.nodesAdded + diff.nodesRemoved + diff.linksAdded + diff.linksRemoved;
       var ticks = changed > 5000 ? 45 : changed > 500 ? 30 : 16;
       queueLayout(ticks, true);
@@ -5285,7 +5452,7 @@ function bootCanvas() {
     var api = {
       setActive: function (active) {
         rendererActive = active; if (minimap) minimap.setActive(active);
-        if (active) { draw(); scheduleLayout(); }
+        if (active) { if (G.rustLayoutBackend || rustLayoutPending) describeEngine(); draw(); scheduleLayout(); }
       },
       select: function (ids) {
         focus = new Set(ids || []);
@@ -5323,11 +5490,22 @@ function bootCanvas() {
         draw();
       },
       updateGraph: function (next) {
+        var previousBackend = G.rustLayoutBackend;
         var merged = mergeGraph(G, next), diff = merged.diff;
         G = merged.graph; nodes = G.nodes; links = makeCanvasLinks();
+        G.rustLayoutBackend = previousBackend;
+        if (diffNeedsRenderer(diff) || rustLayoutPending) {
+          var snapshot = G, request = requestRustFieldLayout(snapshot);
+          rustLayoutPending = !!request;
+          if (request) {
+            if (ARCH_ACTIVE) describeEngine();
+            queueLayout(0, false);
+            watchRustLayout(snapshot, request, function () { settleChanged(diff); });
+          }
+        }
         if (ARCH_FUNCTION_LAYOUT !== "network") applyFunctionPositions(ARCH_FUNCTION_LAYOUT);
         nodes.forEach(function (n) { if (n.x == null) n.x = n.sx || 0; if (n.y == null) n.y = n.sy || 0; });
-        if (ARCH_FUNCTION_LAYOUT === "network") settleChanged(diff);
+        if (ARCH_FUNCTION_LAYOUT === "network" && diffNeedsRenderer(diff)) settleChanged(diff);
         rebuildDrawIndexes();
         minimap.setGraph(G);
         if (focus) {
@@ -5384,14 +5562,14 @@ function bootCanvas() {
 }
 
 var STARTED = false, OK = false;
-function startCanvasOnce() {
+function startCanvasOnce(layoutRequest) {
   if (STARTED || !G || !ARCH_ACTIVE) return; STARTED = true;
   var g = document.getElementById("gl"); if (g) g.remove();
-  try { bootCanvas(); } catch (e) { document.getElementById("overlay").textContent = "viewer error: " + (e && e.message || e); }
+  try { bootCanvas(layoutRequest); } catch (e) { document.getElementById("overlay").textContent = "viewer error: " + (e && e.message || e); }
 }
 // Any WebGL/regl failure (sync, async, or rejected promise) → CPU fallback.
-window.addEventListener("error", function (e) { if (!OK && /webgl|regl/i.test((e && e.message) || "")) startCanvasOnce(); });
-window.addEventListener("unhandledrejection", function (e) { var m = e && e.reason ? (e.reason.message || e.reason) : ""; if (!OK && /webgl|regl/i.test("" + m)) startCanvasOnce(); });
+window.addEventListener("error", function (e) { if (!OK && !ARCH_BOOTING && /webgl|regl/i.test((e && e.message) || "")) startCanvasOnce(); });
+window.addEventListener("unhandledrejection", function (e) { var m = e && e.reason ? (e.reason.message || e.reason) : ""; if (!OK && !ARCH_BOOTING && /webgl|regl/i.test("" + m)) startCanvasOnce(); });
 
 // Dispatch GPU (Cosmos) vs CPU (canvas). Runs only after G is populated.
 var ARCH_REQUESTED = false, ARCH_LOADING = false, ARCH_ACTIVE = false;
@@ -5404,29 +5582,33 @@ function setArchitectureActive(active) {
 function boot() {
   if (!ARCH_ACTIVE || !G || STARTED || ARCH_BOOTING) return;
   ARCH_BOOTING = true;
-  var mine = ++ARCH_BOOT_TOKEN;
+  var mine = ++ARCH_BOOT_TOKEN, snapshot = G;
+  var layoutRequest = requestRustFieldLayout(snapshot), renderer = null;
+  var overlay = document.getElementById("overlay");
+  if (layoutRequest) overlay.textContent = "computing Network layout…";
   if (webglOK()) {
-    document.getElementById("overlay").textContent = "loading GPU engine…";
-    import("https://esm.sh/@cosmograph/cosmos@1")
-      .then(function (m) {
-        if (mine !== ARCH_BOOT_TOKEN || !ARCH_ACTIVE || STARTED) return;
-        ARCH_BOOTING = false;
-        try { STARTED = true; bootCosmos(m.Graph); OK = true; }
-        catch (e) { STARTED = false; window.__gpuError = (e && e.message) || ("" + e); console.warn("[build-graph] GPU init failed → CPU:", e); startCanvasOnce(); }
-      })
-      .catch(function (e) {
-        if (mine !== ARCH_BOOT_TOKEN || !ARCH_ACTIVE || STARTED) return;
-        ARCH_BOOTING = false;
+    if (!layoutRequest) overlay.textContent = "loading GPU engine…";
+    renderer = Promise.race([
+      import("https://esm.sh/@cosmograph/cosmos@1").then(function (m) { return m.Graph; }, function (e) {
         window.__gpuError = "module load failed: " + ((e && e.message) || e);
-        console.warn("[build-graph] Cosmos load failed → CPU:", e); startCanvasOnce();
-      });
-    setTimeout(function () {
-      if (mine === ARCH_BOOT_TOKEN && ARCH_ACTIVE && !OK) { ARCH_BOOTING = false; startCanvasOnce(); }
-    }, 4500); // watchdog: GPU never confirmed → fall back
-  } else {
-    ARCH_BOOTING = false;
-    startCanvasOnce();
+        return null;
+      }),
+      new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 4500); })
+    ]);
   }
+  // A native solve can finish later. Show the seeded network as soon as the renderer can draw it.
+  Promise.resolve(renderer).then(function (Graph) {
+    if (mine !== ARCH_BOOT_TOKEN || !ARCH_ACTIVE || STARTED) return;
+    ARCH_BOOTING = false;
+    if (G !== snapshot) { boot(); return; }
+    if (!Graph) { startCanvasOnce(layoutRequest); return; }
+    try { STARTED = true; bootCosmos(Graph, layoutRequest); OK = true; }
+    catch (e) {
+      STARTED = false;
+      window.__gpuError = (e && e.message) || ("" + e);
+      startCanvasOnce(layoutRequest);
+    }
+  });
 }
 
 function ensureArchitecture() {

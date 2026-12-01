@@ -11,7 +11,9 @@ const supplyBegin = html.indexOf('function supplyGraphVisibility(graph, scopeIds
 const supplyEnd = html.indexOf(refreshFunctionFocusStart, supplyBegin);
 assert.ok(supplyBegin >= 0 && supplyEnd > supplyBegin, 'supply visibility helper found');
 const supplyHelper = html.slice(supplyBegin, supplyEnd);
-const begin = html.indexOf('function bootCosmos(Graph) {');
+const begin = html.indexOf('function bootCosmos(');
+const layoutBegin = html.indexOf('// ---- Rust Network layout ----');
+const layoutSource = html.slice(layoutBegin, begin);
 const end = html.indexOf('// ---- CPU fallback', begin);
 assert.ok(begin >= 0 && end > begin, 'GPU renderer source found');
 const highlightStart = 'var ENTRY_EFFECT_ACTIVE = null, ENTRY_EFFECT_HIGHLIGHT_OWNER = null, ENTRY_EFFECT_HIGHLIGHT_CATALOG = 0;';
@@ -25,12 +27,12 @@ for (const signature of ['function ownsEntryEffectHighlight(owner) {', 'function
   'function resetEntryEffectHighlight() {', 'function applyEntryEffectHighlight(result, owner) {'])
   assert.ok(highlightHelper.includes(signature), `actual shared lease definition found: ${signature}`);
 
-function makeRenderer(fieldOverride) {
+function makeRenderer(fieldOverride, extraGlobals) {
   const frames = [], timers = [], fits = [], details = [], buttons = new Map();
   const field = fieldOverride || { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
   const functions = { nodes: [{ id: 'fn', kind: 'function', x: 3, y: 4 }], links: [] };
   const stage = { firstChild: null, insertBefore() {}, appendChild() {} };
-  const canvas = { addEventListener() {}, getBoundingClientRect() { return { left: 0, top: 0 }; } };
+  const canvas = { addEventListener() {}, remove() {}, getBoundingClientRect() { return { left: 0, top: 0 }; } };
   const overlay = { textContent: '', style: {} };
   const context = {
     Graph: class {
@@ -60,6 +62,7 @@ function makeRenderer(fieldOverride) {
       fitViewByNodeIds(ids) { fits.push({ kind: 'selected', nodes: ids.slice() }); }
       start() { this.starts++; }
       pause() {}
+      destroy() { this.destroyed = true; }
       unselectNodes() { this.selected = null; }
       selectNodesByIds(ids) { this.selected = ids.slice(); }
     },
@@ -100,7 +103,8 @@ function makeRenderer(fieldOverride) {
   vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd), context);
   vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
   vm.runInNewContext(highlightHelper, context);
-  vm.runInNewContext(html.slice(begin, end) + '\nbootCosmos(Graph);', context);
+  Object.assign(context, extraGlobals);
+  vm.runInNewContext(layoutSource + html.slice(begin, end) + '\nbootCosmos(Graph, window.initialLayoutRequest);', context);
   function runFrame() { while (frames.length) frames.shift()(); }
   function runTimer(delay) { const i = timers.findIndex(t => t.delay === delay); assert.ok(i >= 0, `timer ${delay} pending`); timers.splice(i, 1)[0].fn(); }
   function userZoom() { context.graph.config.events.onZoom(null, true); }
@@ -354,6 +358,123 @@ function makeRenderer(fieldOverride) {
   r.context.MEASUREMENT_HEAT=null;r.context.api.refreshRouteEdges();assert.deepEqual(r.context.graph.nodeColors,['#ffffff']);assert.equal(r.context.graph.starts,starts);assert.equal(r.fits.length,fits);
 }
 
+async function verifyRustNetwork() {
+  const field = {
+    nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }],
+    links: [], rustLayoutBackend: 'Metal'
+  };
+  const requests = [];
+  let busy = false, engine = null;
+  const r = makeRenderer(field, {
+    DETAIL_ID: null,
+    console: { warn() {} },
+    location: { hostname: '127.0.0.1', search: '?layout=rust' },
+    URLSearchParams,
+    setEngine(name) { engine = name; },
+    mergeGraph(_prev, next) { return { graph: next, diff: { nodesAdded: 1 } }; },
+    diffNeedsRenderer(diff) { return diff.nodesAdded; },
+    async fetch(url, options) {
+      requests.push({ url, ...options });
+      if (busy) return { ok: false, status: 503 };
+      const data = new ArrayBuffer(16), points = new DataView(data);
+      [11, 22, 33, 44].forEach((value, i) => points.setFloat32(4 * i, value, true));
+      return { ok: true, headers: { get() { return 'CPU'; } }, arrayBuffer: async () => data };
+    }
+  });
+  assert.equal(r.context.graph.config.disableSimulation, true, 'Cosmos draws native coordinates without rescaling them');
+  assert.equal(r.context.graph.dataCalls[0].runSimulation, false, 'native positions skip the WebGL solver');
+  r.context.switchArchitectureLayout('tree');
+  r.context.switchArchitectureLayout('network');
+  assert.equal(r.context.graph.starts, 0, 'returning to Network keeps native positions');
+  const next = {
+    nodes: [{ id: 'field', layoutGroup: 'package:a' }, { id: 'added', crate: 'b' }],
+    links: [{ source: 'field', target: 'added', cat: 'native_call' }]
+  };
+  r.context.api.updateGraph(next);
+  await r.context.requestRustFieldLayout(next);
+  r.runFrame();
+  assert.equal(requests.length, 1, 'refresh uses one native layout request');
+  assert.equal(requests[0].url, '/_build-graph/field-layout');
+  assert.equal(requests[0].method, 'POST');
+  assert.deepEqual(JSON.parse(requests[0].body), {
+    nodes: [{ group: '1' }, { group: '0' }],
+    edges: [{ source: 0, target: 1 }]
+  });
+  assert.equal(next.rustLayoutBackend, 'CPU');
+  assert.equal(r.context.graph.links, next.links, 'native layout keeps original edges for drawing');
+  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.context.graph.dataCalls.at(-1).positions)), [[11, 22], [33, 44]]);
+
+  busy = true;
+  const nativeGraph = r.context.graph;
+  const failed = { nodes: next.nodes.slice(), links: next.links.slice() };
+  r.context.api.updateGraph(failed);
+  await r.context.requestRustFieldLayout(failed);
+  r.runFrame();
+  assert.equal(failed.rustLayoutBackend, null);
+  assert.equal(nativeGraph.destroyed, true, 'the static renderer is released on fallback');
+  assert.equal(r.context.graph.config.disableSimulation, false, 'the replacement has force programs');
+  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, true, 'a busy refresh resumes browser layout');
+  assert.equal(engine, 'GPU (WebGL / Cosmos)');
+}
+
+{
+  const groups = ['z', '\u{10001}', '\uE000', '\u{10000}', 'app', 'app/a',
+    'app/b', 'app/c', 'binary', 'native', 'root', '', '\u{10000}'];
+  const context = { linkSourceId: link => link.source, linkTargetId: link => link.target };
+  vm.runInNewContext(layoutSource, context);
+  const snapshot = {
+    nodes: groups.map((group, i) => ({ id: String(i), layoutGroup: group })),
+    links: [{ source: '3', target: '1' }, { source: '1', target: '3' }, { source: '3', target: '1' }]
+  };
+  const ordered = [...new Set(groups)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const encoded = JSON.parse(context.encodeRustFieldRequest(snapshot));
+  assert.deepEqual(encoded.nodes.map(node => node.group), groups.map(group =>
+    String(ordered.indexOf(group)).padStart(2, '0')), 'group ranks preserve Rust UTF-8 order and membership');
+  assert.deepEqual(encoded.edges, [{ source: 3, target: 1 }, { source: 1, target: 3 }, { source: 3, target: 1 }]);
+  assert.deepEqual(snapshot.nodes.map(node => node.layoutGroup), groups, 'drawing still sees the original groups');
+}
+
+async function verifySeededNetworkWhileRustRuns() {
+  let finishLayout, renderRequest;
+  const pending = new Promise(resolve => { finishLayout = resolve; });
+  const bootContext = {
+    ARCH_ACTIVE: true, STARTED: false, ARCH_BOOTING: false, ARCH_BOOT_TOKEN: 0, G: {},
+    requestRustFieldLayout() { return pending; },
+    document: { getElementById() { return {}; } },
+    webglOK() { return false; },
+    startCanvasOnce(request) { renderRequest = request; }
+  };
+  const start = html.indexOf('function boot() {');
+  const end = html.indexOf('function ensureArchitecture()', start);
+  vm.runInNewContext(html.slice(start, end) + '\nboot();', bootContext);
+  await Promise.resolve();
+  assert.equal(renderRequest, pending, 'startup can mount the renderer before Rust returns');
+
+  let engine;
+  const field = { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
+  const r = makeRenderer(field, {
+    window: { initialLayoutRequest: pending },
+    setEngine(name) { engine = name; }
+  });
+  r.runFrame();
+  assert.equal(engine, 'Computing Rust layout · WebGL');
+  assert.equal(r.context.graph.dataCalls[0].runSimulation, false);
+  assert.deepEqual(r.context.graph.dataCalls[0].positions, [[1, 2]], 'the seed is visible before layout completes');
+  assert.equal(r.context.graph.starts, 0, 'only the native solver runs while the layout is pending');
+  assert.equal(r.fits.length, 1, 'the initial seeded network is already fitted');
+
+  const positions = new DataView(new ArrayBuffer(8));
+  positions.setFloat32(0, 11, true);
+  positions.setFloat32(4, 22, true);
+  finishLayout({ backend: 'CPU', positions });
+  await pending;
+  r.runFrame();
+  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[11, 22]]);
+  assert.equal(r.context.graph.starts, 0);
+  assert.equal(engine, 'Rust layout (CPU) · WebGL');
+}
+
 {
   const frames = [], baseRects = [], overlayEvents = new Map(), navigations = [];
   const baseCtx = new Proxy({}, { get(_target, key) {
@@ -469,10 +590,10 @@ async function verifyCPUColors() {
   };
   const helpersBegin = html.indexOf('function rememberFunctionPositions(layout) {');
   const helpersEnd = html.indexOf('function functionFocusIds()', helpersBegin);
-  const canvasBegin = html.indexOf('function bootCanvas() {');
+  const canvasBegin = html.indexOf('function bootCanvas(');
   const canvasEnd = html.indexOf('var STARTED = false', canvasBegin);
   vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
-  vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd) + html.slice(canvasBegin, canvasEnd) +
+  vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd) + layoutSource + html.slice(canvasBegin, canvasEnd) +
     '\nbootCanvas();', context);
   context.switchArchitectureLayout('tree');
   const fitBefore = fitted.length;
@@ -568,6 +689,26 @@ async function verifyCPUColors() {
   await ui.run(q);const owner={nodes:new Set(['field']),edges:new Set(['field\toutside'])};context.ENTRY_EFFECT_ACTIVE=owner;drawnNodes.length=0;context.api.refreshRouteEdges();
   assert.deepEqual(colors(),{field:'rgb(255,70,40)',outside:'#30363d'},'independent route keeps measured membership and ghosts other nodes');
   drawnNodes.length=0;ui.reset();assert.equal(context.ENTRY_EFFECT_ACTIVE,owner);assert.deepEqual(colors(),{field:'#fff',outside:'#30363d'});
+
+  const diffWithoutGeometryChanges = { nodesAdded: 0, nodesRemoved: 0, linksAdded: 0, linksRemoved: 0 };
+  Object.assign(context, {
+    DETAIL_ID: null,
+    console: { warn() {} },
+    location: { hostname: '127.0.0.1', search: '?layout=rust' },
+    URLSearchParams,
+    diffNeedsRenderer(diff) { return diff.nodesAdded !== 0; },
+    mergeGraph(_prev, next) { return { graph: next, diff: next.diff }; },
+    async fetch() { return { ok: false, status: 503 }; }
+  });
+  context.G.rustLayoutBackend = 'CPU';
+  const resizeSnapshot = { ...field, diff: { ...diffWithoutGeometryChanges, nodesAdded: 1 } };
+  const metadataSnapshot = { ...field, diff: diffWithoutGeometryChanges };
+  context.api.updateGraph(resizeSnapshot);
+  context.api.updateGraph(metadataSnapshot);
+  await context.requestRustFieldLayout(metadataSnapshot);
+  while (timers.length) timers.shift().fn();
+  assert.equal(metadataSnapshot.rustLayoutBackend, null);
+  assert.equal(forceStarts, 2, 'canvas settles after a failed Rust refresh superseded by metadata');
 }
 const pendingCPUColors=verifyCPUColors();
 
@@ -882,4 +1023,5 @@ const pendingCPUColors=verifyCPUColors();
   assert.equal(merged.byId.a.architecturePath, 'app::a');
 }
 
-pendingCPUColors.then(()=>console.log('viewer renderer contract: passed'),error=>{console.error(error);process.exitCode=1;});
+Promise.all([pendingCPUColors, verifyRustNetwork(), verifySeededNetworkWhileRustRuns()])
+  .then(()=>console.log('viewer renderer contract: passed'),error=>{console.error(error);process.exitCode=1;});
