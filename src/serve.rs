@@ -130,7 +130,9 @@ fn serve_request(
                 b"layout input exceeds 64 MiB",
             );
         }
-        let Ok(_job) = permit.try_lock() else {
+        let Ok(job) = permit.try_lock() else {
+            // Consume the bounded upload so clients can read the busy response.
+            io::copy(&mut reader.take(length), &mut io::sink())?;
             return write_status(
                 stream,
                 "503 Service Unavailable",
@@ -141,10 +143,16 @@ fn serve_request(
         reader.take(length).read_to_end(&mut body)?;
         let field = match serde_json::from_slice::<crate::field_layout::Field>(&body) {
             Ok(field) if body.len() as u64 == length && field.is_valid() => field,
-            _ => return write_status(stream, "400 Bad Request", b"invalid Field topology"),
+            _ => {
+                drop(job);
+                return write_status(stream, "400 Bad Request", b"invalid Field topology");
+            }
         };
         drop(body);
         let (backend, positions) = field.positions();
+        drop(field);
+        // The client can submit its next request as soon as the response arrives.
+        drop(job);
         write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nX-Build-Graph-Layout: {backend}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
@@ -228,21 +236,84 @@ fn content_type(path: &Path) -> &'static str {
 mod tests {
     use super::*;
 
-    fn layout_request(body: &str, origin: &str) -> Vec<u8> {
-        let request = format!(
+    const ORIGIN: &str = "http://127.0.0.1:8080";
+    const EMPTY_FIELD: &str = r#"{"nodes":[],"edges":[]}"#;
+
+    fn layout_request_text(body: &str, origin: &str) -> String {
+        format!(
             "POST {FIELD_LAYOUT_PATH} HTTP/1.1\r\nContent-Length: {}\r\nContent-Type: application/json\r\nOrigin: {origin}\r\n\r\n{body}",
             body.len()
-        );
+        )
+    }
+
+    fn layout_request(body: &str, origin: &str) -> Vec<u8> {
+        let request = layout_request_text(body, origin);
         let mut response = Vec::new();
         serve_request(
             &mut request.as_bytes(),
             &mut response,
             Path::new("."),
-            "http://127.0.0.1:8080",
+            ORIGIN,
             &Mutex::new(()),
         )
         .unwrap();
         response
+    }
+
+    #[test]
+    fn field_layout_releases_the_permit_before_the_response_can_be_read() {
+        struct FollowupWriter<'a> {
+            permit: &'a Mutex<()>,
+            response: Vec<u8>,
+            followup: Vec<u8>,
+        }
+        impl Write for FollowupWriter<'_> {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                if self.response.is_empty() {
+                    serve_request(
+                        &mut layout_request_text(EMPTY_FIELD, ORIGIN).as_bytes(),
+                        &mut self.followup,
+                        Path::new("."),
+                        ORIGIN,
+                        self.permit,
+                    )?;
+                }
+                self.response.write(bytes)
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let permit = Mutex::new(());
+        let mut writer = FollowupWriter {
+            permit: &permit,
+            response: Vec::new(),
+            followup: Vec::new(),
+        };
+        serve_request(
+            &mut layout_request_text(EMPTY_FIELD, ORIGIN).as_bytes(),
+            &mut writer,
+            Path::new("."),
+            ORIGIN,
+            &permit,
+        )
+        .unwrap();
+        assert!(writer.response.starts_with(b"HTTP/1.1 200 OK"));
+        assert!(writer.followup.starts_with(b"HTTP/1.1 200 OK"));
+    }
+
+    #[test]
+    fn busy_field_layout_consumes_the_body_before_rejecting_it() {
+        let permit = Mutex::new(());
+        let _job = permit.lock().unwrap();
+        let request = layout_request_text(EMPTY_FIELD, ORIGIN);
+        let mut reader = request.as_bytes();
+        let mut response = Vec::new();
+        serve_request(&mut reader, &mut response, Path::new("."), ORIGIN, &permit).unwrap();
+        assert!(response.starts_with(b"HTTP/1.1 503"));
+        assert!(reader.is_empty());
     }
 
     #[test]
