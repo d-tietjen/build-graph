@@ -4835,7 +4835,8 @@ function applyRustFieldLayout(snapshot, layout, flipY) {
 function bootCosmos(Graph) {
   var nativeLayout = !!G.rustLayoutBackend;
   function describeEngine() {
-    setEngine(G.rustLayoutBackend ? "Rust layout (" + G.rustLayoutBackend + ") · WebGL" : "GPU (WebGL / Cosmos)");
+    setEngine(G.rustLayoutBackend ? "Rust layout (" + G.rustLayoutBackend + ") · WebGL" :
+      nativeLayout ? "WebGL (Network layout unavailable)" : "GPU (WebGL / Cosmos)");
   }
   describeEngine();
   var stage = document.getElementById("stage");
@@ -5028,7 +5029,33 @@ function bootCosmos(Graph) {
       ARCH_FUNCTION_LAYOUT === "network" &&
       (functionSettling || !lastSel)) graph.start(); else graph.pause(); } catch (e) {} }
   var pb = mkbtn("pause", function () { paused = !paused; pb.textContent = paused ? "resume" : "pause"; syncActivity(); }); bar.appendChild(pb);
-  glcv.addEventListener("mousemove", function (ev) { if (!hovered) { hideTip(); return; } var r = glcv.getBoundingClientRect(); showTip(hovered, ev.clientX - r.left, ev.clientY - r.top); });
+  function trackPointer(ev) {
+    if (!hovered) { hideTip(); return; }
+    var r = glcv.getBoundingClientRect();
+    showTip(hovered, ev.clientX - r.left, ev.clientY - r.top);
+  }
+  glcv.addEventListener("mousemove", trackPointer);
+  function enableBrowserLayout() {
+    if (!nativeLayout) return;
+    // Cosmos only creates its force programs when simulation is enabled at construction.
+    var canvas = document.createElement("canvas");
+    stage.insertBefore(canvas, glcv);
+    var browserGraph;
+    try {
+      browserGraph = new Graph(canvas, Object.assign({}, config, { disableSimulation: false }));
+    } catch (error) {
+      canvas.remove();
+      console.warn("[build-graph] Cosmos Network layout unavailable:", error);
+      return;
+    }
+    graph.destroy();
+    glcv.remove();
+    glcv = canvas;
+    glcv.id = "gl";
+    glcv.addEventListener("mousemove", trackPointer);
+    graph = window.__graph = browserGraph;
+    nativeLayout = false;
+  }
   var o = document.getElementById("overlay");
   if (G.rustLayoutBackend) {
     o.style.display = "none";
@@ -5086,6 +5113,10 @@ function bootCosmos(Graph) {
       capturePositions(next.nodes);
       rememberFunctionPositions(previous);
       applyFunctionPositions(layout);
+      if (layout === "network" && !next.rustLayoutBackend && !rustLayoutPending) {
+        enableBrowserLayout();
+        if (ARCH_ACTIVE) describeEngine();
+      }
       graph.pause();
       var simulate = layout === "network" && !nativeLayout;
       graph.setData(next.nodes, next.links, simulate);
@@ -5118,16 +5149,17 @@ function bootCosmos(Graph) {
         if (request) request.then(function (layout) {
           if (G !== snapshot) return;
           rustLayoutPending = false;
-          if (!layout) return;
           applyRustFieldLayout(snapshot, layout, false);
+          if (!layout && ARCH_FUNCTION_LAYOUT === "network") enableBrowserLayout();
           if (ARCH_ACTIVE) describeEngine();
           if (ARCH_FUNCTION_LAYOUT !== "network") return;
           var mine = ++organizationGeneration;
-          graph.setData(snapshot.nodes, snapshot.links, false);
+          pendingFieldCompletion = nativeLayout ? null : mine;
+          graph.setData(snapshot.nodes, snapshot.links, !nativeLayout);
           minimap.setGraph(snapshot);
           refreshSupplyVisibility();
           syncActivity();
-          queueOrganizationFit(mine, true);
+          queueOrganizationFit(mine, nativeLayout);
         });
       }
       refreshSupplyVisibility();
@@ -5365,7 +5397,6 @@ function bootCanvas() {
     cv.addEventListener("click", function () { if (hovered) { api.onExternalClear && api.onExternalClear(); showDetail(hovered.id); } });
 
     function settleChanged(diff) {
-      if (!diffNeedsRenderer(diff)) return;
       var changed = diff.nodesAdded + diff.nodesRemoved + diff.linksAdded + diff.linksRemoved;
       var ticks = changed > 5000 ? 45 : changed > 500 ? 30 : 16;
       queueLayout(ticks, true);
@@ -5433,7 +5464,7 @@ function bootCanvas() {
         }
         if (ARCH_FUNCTION_LAYOUT !== "network") applyFunctionPositions(ARCH_FUNCTION_LAYOUT);
         nodes.forEach(function (n) { if (n.x == null) n.x = n.sx || 0; if (n.y == null) n.y = n.sy || 0; });
-        if (ARCH_FUNCTION_LAYOUT === "network") settleChanged(diff);
+        if (ARCH_FUNCTION_LAYOUT === "network" && diffNeedsRenderer(diff)) settleChanged(diff);
         rebuildDrawIndexes();
         minimap.setGraph(G);
         if (focus) {

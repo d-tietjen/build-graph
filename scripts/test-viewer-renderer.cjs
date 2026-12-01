@@ -32,7 +32,7 @@ function makeRenderer(fieldOverride, extraGlobals) {
   const field = fieldOverride || { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
   const functions = { nodes: [{ id: 'fn', kind: 'function', x: 3, y: 4 }], links: [] };
   const stage = { firstChild: null, insertBefore() {}, appendChild() {} };
-  const canvas = { addEventListener() {}, getBoundingClientRect() { return { left: 0, top: 0 }; } };
+  const canvas = { addEventListener() {}, remove() {}, getBoundingClientRect() { return { left: 0, top: 0 }; } };
   const overlay = { textContent: '', style: {} };
   const context = {
     Graph: class {
@@ -62,6 +62,7 @@ function makeRenderer(fieldOverride, extraGlobals) {
       fitViewByNodeIds(ids) { fits.push({ kind: 'selected', nodes: ids.slice() }); }
       start() { this.starts++; }
       pause() {}
+      destroy() { this.destroyed = true; }
       unselectNodes() { this.selected = null; }
       selectNodesByIds(ids) { this.selected = ids.slice(); }
     },
@@ -363,14 +364,18 @@ async function verifyRustNetwork() {
     links: [], rustLayoutBackend: 'Metal'
   };
   const requests = [];
+  let busy = false, engine = null;
   const r = makeRenderer(field, {
     DETAIL_ID: null,
+    console: { warn() {} },
     location: { hostname: '127.0.0.1', search: '?layout=rust' },
     URLSearchParams,
+    setEngine(name) { engine = name; },
     mergeGraph(_prev, next) { return { graph: next, diff: { nodesAdded: 1 } }; },
     diffNeedsRenderer(diff) { return diff.nodesAdded; },
     async fetch(url, options) {
       requests.push({ url, ...options });
+      if (busy) return { ok: false, status: 503 };
       const data = new ArrayBuffer(16), points = new DataView(data);
       [11, 22, 33, 44].forEach((value, i) => points.setFloat32(4 * i, value, true));
       return { ok: true, headers: { get() { return 'CPU'; } }, arrayBuffer: async () => data };
@@ -399,6 +404,18 @@ async function verifyRustNetwork() {
   assert.equal(r.context.graph.links, next.links, 'native layout keeps original edges for drawing');
   assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, false);
   assert.deepEqual(JSON.parse(JSON.stringify(r.context.graph.dataCalls.at(-1).positions)), [[11, 22], [33, 44]]);
+
+  busy = true;
+  const nativeGraph = r.context.graph;
+  const failed = { nodes: next.nodes.slice(), links: next.links.slice() };
+  r.context.api.updateGraph(failed);
+  await r.context.requestRustFieldLayout(failed);
+  r.runFrame();
+  assert.equal(failed.rustLayoutBackend, null);
+  assert.equal(nativeGraph.destroyed, true, 'the static renderer is released on fallback');
+  assert.equal(r.context.graph.config.disableSimulation, false, 'the replacement has force programs');
+  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, true, 'a busy refresh resumes browser layout');
+  assert.equal(engine, 'GPU (WebGL / Cosmos)');
 }
 
 {
@@ -615,6 +632,26 @@ async function verifyCPUColors() {
   await ui.run(q);const owner={nodes:new Set(['field']),edges:new Set(['field\toutside'])};context.ENTRY_EFFECT_ACTIVE=owner;drawnNodes.length=0;context.api.refreshRouteEdges();
   assert.deepEqual(colors(),{field:'rgb(255,70,40)',outside:'#30363d'},'independent route keeps measured membership and ghosts other nodes');
   drawnNodes.length=0;ui.reset();assert.equal(context.ENTRY_EFFECT_ACTIVE,owner);assert.deepEqual(colors(),{field:'#fff',outside:'#30363d'});
+
+  const diffWithoutGeometryChanges = { nodesAdded: 0, nodesRemoved: 0, linksAdded: 0, linksRemoved: 0 };
+  Object.assign(context, {
+    DETAIL_ID: null,
+    console: { warn() {} },
+    location: { hostname: '127.0.0.1', search: '?layout=rust' },
+    URLSearchParams,
+    diffNeedsRenderer(diff) { return diff.nodesAdded !== 0; },
+    mergeGraph(_prev, next) { return { graph: next, diff: next.diff }; },
+    async fetch() { return { ok: false, status: 503 }; }
+  });
+  context.G.rustLayoutBackend = 'CPU';
+  const resizeSnapshot = { ...field, diff: { ...diffWithoutGeometryChanges, nodesAdded: 1 } };
+  const metadataSnapshot = { ...field, diff: diffWithoutGeometryChanges };
+  context.api.updateGraph(resizeSnapshot);
+  context.api.updateGraph(metadataSnapshot);
+  await context.requestRustFieldLayout(metadataSnapshot);
+  while (timers.length) timers.shift().fn();
+  assert.equal(metadataSnapshot.rustLayoutBackend, null);
+  assert.equal(forceStarts, 2, 'canvas settles after a failed Rust refresh superseded by metadata');
 }
 const pendingCPUColors=verifyCPUColors();
 
