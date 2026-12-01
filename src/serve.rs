@@ -29,12 +29,11 @@ pub fn needs_http(html_path: &Path) -> Result<bool> {
 /// Serve `dir` on a free loopback port and open `page` in the browser.
 pub fn serve_and_open(dir: &Path, page: &str) -> Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0").context("binding a loopback HTTP port")?;
-    let port = listener
+    let authority = listener
         .local_addr()
         .context("reading the server address")?
-        .port();
-    let origin = format!("http://127.0.0.1:{port}");
-    let url = format!("{origin}/{page}?layout=rust");
+        .to_string();
+    let url = format!("http://{authority}/{page}?layout=rust");
     eprintln!("[build-graph] serving {} at {url}", dir.display());
     eprintln!("[build-graph] press Ctrl-C to stop the viewer server");
     if let Err(e) = crate::open_in_browser(&url) {
@@ -45,10 +44,10 @@ pub fn serve_and_open(dir: &Path, page: &str) -> Result<()> {
         match stream {
             Ok(s) => {
                 let root = dir.to_path_buf();
-                let origin = origin.clone();
+                let authority = authority.clone();
                 let permit = Arc::clone(&permit);
                 std::thread::spawn(move || {
-                    if let Err(e) = handle(s, &root, &origin, &permit) {
+                    if let Err(e) = handle(s, &root, &authority, &permit) {
                         eprintln!("[build-graph] request error: {e}");
                     }
                 });
@@ -60,18 +59,23 @@ pub fn serve_and_open(dir: &Path, page: &str) -> Result<()> {
 }
 
 /// Handle one connection: read the request line, serve the file, close.
-fn handle(mut stream: TcpStream, root: &Path, origin: &str, permit: &Mutex<()>) -> io::Result<()> {
+fn handle(
+    mut stream: TcpStream,
+    root: &Path,
+    authority: &str,
+    permit: &Mutex<()>,
+) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
-    serve_request(&mut reader, &mut stream, root, origin, permit)
+    serve_request(&mut reader, &mut stream, root, authority, permit)
 }
 
 fn serve_request(
     reader: &mut impl BufRead,
     stream: &mut impl Write,
     root: &Path,
-    origin: &str,
+    authority: &str,
     permit: &Mutex<()>,
 ) -> io::Result<()> {
     let mut headers = (&mut *reader).take(16 * 1024);
@@ -81,6 +85,7 @@ fn serve_request(
     let method = request.next().unwrap_or("");
     let raw_path = request.next().unwrap_or("/");
     let mut length = None;
+    let mut host_matches = None;
     let mut same_origin = false;
     let mut json = false;
     let mut transfer_encoding = false;
@@ -96,18 +101,30 @@ fn serve_request(
         }
         if let Some((name, value)) = header.trim_end().split_once(':') {
             let value = value.trim_start();
-            if name.eq_ignore_ascii_case("content-length") {
+            if name.eq_ignore_ascii_case("host") {
+                if host_matches.replace(value == authority).is_some() {
+                    return write_status(stream, "400 Bad Request", b"duplicate host header");
+                }
+            } else if name.eq_ignore_ascii_case("content-length") {
                 if length.replace(value.parse::<u64>()).is_some() {
                     return write_status(stream, "400 Bad Request", b"duplicate content length");
                 }
             } else if name.eq_ignore_ascii_case("origin") {
-                same_origin = value == origin;
+                same_origin = value.strip_prefix("http://") == Some(authority);
             } else if name.eq_ignore_ascii_case("content-type") {
                 json = value.eq_ignore_ascii_case("application/json");
             } else if name.eq_ignore_ascii_case("transfer-encoding") {
                 transfer_encoding = true;
             }
         }
+    }
+    // Apply the authority check to captures and viewer HTML as well as layout requests.
+    match host_matches {
+        None => return write_status(stream, "400 Bad Request", b"missing host header"),
+        Some(false) => {
+            return write_status(stream, "421 Misdirected Request", b"unexpected host");
+        }
+        Some(true) => {}
     }
     if raw_path == FIELD_LAYOUT_PATH && method == "POST" {
         if !same_origin {
@@ -236,28 +253,62 @@ fn content_type(path: &Path) -> &'static str {
 mod tests {
     use super::*;
 
+    const HOST: &str = "127.0.0.1:8080";
     const ORIGIN: &str = "http://127.0.0.1:8080";
     const EMPTY_FIELD: &str = r#"{"nodes":[],"edges":[]}"#;
 
     fn layout_request_text(body: &str, origin: &str) -> String {
         format!(
-            "POST {FIELD_LAYOUT_PATH} HTTP/1.1\r\nContent-Length: {}\r\nContent-Type: application/json\r\nOrigin: {origin}\r\n\r\n{body}",
+            "POST {FIELD_LAYOUT_PATH} HTTP/1.1\r\nHost: {HOST}\r\nContent-Length: {}\r\nContent-Type: application/json\r\nOrigin: {origin}\r\n\r\n{body}",
             body.len()
         )
     }
 
     fn layout_request(body: &str, origin: &str) -> Vec<u8> {
         let request = layout_request_text(body, origin);
+        run_request(&request, Path::new("."))
+    }
+
+    fn run_request(request: &str, root: &Path) -> Vec<u8> {
         let mut response = Vec::new();
         serve_request(
             &mut request.as_bytes(),
             &mut response,
-            Path::new("."),
-            ORIGIN,
+            root,
+            HOST,
             &Mutex::new(()),
         )
         .unwrap();
         response
+    }
+
+    #[test]
+    fn rejects_host_headers_that_do_not_match_the_loopback_listener() {
+        for (headers, status) in [
+            ("", "400 Bad Request"),
+            ("Host: unexpected.invalid\r\n", "421 Misdirected Request"),
+            ("Host: 127.0.0.1:8081\r\n", "421 Misdirected Request"),
+            (
+                "Host: 127.0.0.1:8080\r\nhOsT: unexpected.invalid\r\n",
+                "400 Bad Request",
+            ),
+        ] {
+            for path in ["/graph.html?layout=rust", "/graph.json.gz"] {
+                let request = format!("GET {path} HTTP/1.1\r\n{headers}\r\n");
+                let response = run_request(&request, Path::new("."));
+                assert!(
+                    response.starts_with(format!("HTTP/1.1 {status}").as_bytes()),
+                    "{path} {headers:?}"
+                );
+            }
+            let request = layout_request_text(EMPTY_FIELD, ORIGIN)
+                .replace(&format!("Host: {HOST}\r\n"), headers);
+            let response = run_request(&request, Path::new("."));
+            assert!(
+                response.starts_with(format!("HTTP/1.1 {status}").as_bytes()),
+                "{headers:?}"
+            );
+        }
     }
 
     #[test]
@@ -274,7 +325,7 @@ mod tests {
                         &mut layout_request_text(EMPTY_FIELD, ORIGIN).as_bytes(),
                         &mut self.followup,
                         Path::new("."),
-                        ORIGIN,
+                        HOST,
                         self.permit,
                     )?;
                 }
@@ -296,7 +347,7 @@ mod tests {
             &mut layout_request_text(EMPTY_FIELD, ORIGIN).as_bytes(),
             &mut writer,
             Path::new("."),
-            ORIGIN,
+            HOST,
             &permit,
         )
         .unwrap();
@@ -311,7 +362,7 @@ mod tests {
         let request = layout_request_text(EMPTY_FIELD, ORIGIN);
         let mut reader = request.as_bytes();
         let mut response = Vec::new();
-        serve_request(&mut reader, &mut response, Path::new("."), ORIGIN, &permit).unwrap();
+        serve_request(&mut reader, &mut response, Path::new("."), HOST, &permit).unwrap();
         assert!(response.starts_with(b"HTTP/1.1 503"));
         assert!(reader.is_empty());
     }
@@ -355,12 +406,19 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("graph.html"), "<title>Older capture</title>").unwrap();
         std::fs::write(dir.join("graph.json"), r#"{"nodes":[],"edges":[]}"#).unwrap();
-        let mut response = Vec::new();
-        let result = serve_path(&mut response, &dir, "/graph.html?layout=rust");
+        let response = run_request(
+            &format!("GET /graph.html?layout=rust HTTP/1.1\r\nhOsT: {HOST}\r\n\r\n"),
+            &dir,
+        );
+        let capture = run_request(
+            &format!("GET /graph.json HTTP/1.1\r\nHost: {HOST}\r\n\r\n"),
+            &dir,
+        );
         std::fs::remove_file(dir.join("graph.html")).unwrap();
         std::fs::remove_file(dir.join("graph.json")).unwrap();
         std::fs::remove_dir(dir).unwrap();
-        result.unwrap();
+        assert!(capture.starts_with(b"HTTP/1.1 200 OK"));
+        assert!(capture.ends_with(br#"{"nodes":[],"edges":[]}"#));
         let html = String::from_utf8(response).unwrap();
         assert!(html.starts_with("HTTP/1.1 200 OK"));
         assert!(html.contains("function requestRustFieldLayout"));
