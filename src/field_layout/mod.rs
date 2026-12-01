@@ -8,6 +8,12 @@ mod metal;
 #[cfg(target_arch = "aarch64")]
 mod springs;
 
+#[cfg(target_arch = "x86_64")]
+mod x86;
+
+#[cfg(target_arch = "x86_64")]
+use x86::repel_batches;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Point {
@@ -951,6 +957,10 @@ fn repel_sparse_window(
     strength: f32,
 ) -> Point {
     let mut sum = Point::default();
+    #[cfg(target_arch = "x86_64")]
+    if visits.count_ones() >= 4 {
+        sum = x86::repel_sparse_batches(grid, window, offsets, &mut visits, point, strength);
+    }
     #[cfg(target_arch = "aarch64")]
     if visits.count_ones() >= 4 {
         use std::arch::aarch64::*;
@@ -987,7 +997,7 @@ fn repel_sparse_window(
     sum
 }
 
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
 fn repel_batches(batches: &[MassBatch], point: Point) -> Point {
     let mut sum = Point::default();
     for batch in batches {
