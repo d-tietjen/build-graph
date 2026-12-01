@@ -9,9 +9,21 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use sha2::{Digest, Sha256};
 
 const FIELD_LAYOUT_PATH: &str = "/_build-graph/field-layout";
 const MAX_LAYOUT_BODY: u64 = 64 * 1024 * 1024;
+const MAX_CACHED_POSITIONS: usize = 8 * 1024 * 1024;
+
+#[derive(Clone)]
+struct LayoutResult {
+    request_digest: [u8; 32],
+    backend: &'static str,
+    positions: Arc<Vec<u8>>,
+}
+
+// The layout job owns the cache slot while computing, but releases it before writing.
+type LayoutCache = Mutex<Option<LayoutResult>>;
 
 /// A "fetch-mode" `graph.html` (written for large graphs) carries an empty data
 /// script and loads `graph.json` over HTTP. Detect it by that empty marker —
@@ -39,15 +51,15 @@ pub fn serve_and_open(dir: &Path, page: &str) -> Result<()> {
     if let Err(e) = crate::open_in_browser(&url) {
         eprintln!("[build-graph] could not open a browser ({e}); visit {url}");
     }
-    let permit = Arc::new(Mutex::new(()));
+    let layouts = Arc::new(LayoutCache::default());
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
                 let root = dir.to_path_buf();
                 let authority = authority.clone();
-                let permit = Arc::clone(&permit);
+                let layouts = Arc::clone(&layouts);
                 std::thread::spawn(move || {
-                    if let Err(e) = handle(s, &root, &authority, &permit) {
+                    if let Err(e) = handle(s, &root, &authority, &layouts) {
                         eprintln!("[build-graph] request error: {e}");
                     }
                 });
@@ -63,12 +75,12 @@ fn handle(
     mut stream: TcpStream,
     root: &Path,
     authority: &str,
-    permit: &Mutex<()>,
+    layouts: &LayoutCache,
 ) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
-    serve_request(&mut reader, &mut stream, root, authority, permit)
+    serve_request(&mut reader, &mut stream, root, authority, layouts)
 }
 
 fn serve_request(
@@ -76,7 +88,7 @@ fn serve_request(
     stream: &mut impl Write,
     root: &Path,
     authority: &str,
-    permit: &Mutex<()>,
+    layouts: &LayoutCache,
 ) -> io::Result<()> {
     let mut headers = (&mut *reader).take(16 * 1024);
     let mut request_line = String::new();
@@ -147,7 +159,7 @@ fn serve_request(
                 b"layout input exceeds 64 MiB",
             );
         }
-        let Ok(job) = permit.try_lock() else {
+        let Ok(mut job) = layouts.try_lock() else {
             // Consume the bounded upload so clients can read the busy response.
             io::copy(&mut reader.take(length), &mut io::sink())?;
             return write_status(
@@ -158,18 +170,45 @@ fn serve_request(
         };
         let mut body = Vec::new();
         reader.take(length).read_to_end(&mut body)?;
-        let field = match serde_json::from_slice::<crate::field_layout::Field>(&body) {
-            Ok(field) if body.len() as u64 == length && field.is_valid() => field,
-            _ => {
-                drop(job);
-                return write_status(stream, "400 Bad Request", b"invalid Field topology");
+        if body.len() as u64 != length {
+            drop(job);
+            return write_status(stream, "400 Bad Request", b"incomplete layout body");
+        }
+        let request_digest = Sha256::digest(&body).into();
+        let layout = if let Some(cached) = job
+            .as_ref()
+            .filter(|cached| cached.request_digest == request_digest)
+        {
+            drop(body);
+            cached.clone()
+        } else {
+            let field = match serde_json::from_slice::<crate::field_layout::Field>(&body) {
+                Ok(field) if field.is_valid() => field,
+                _ => {
+                    drop(job);
+                    return write_status(stream, "400 Bad Request", b"invalid Field topology");
+                }
+            };
+            drop(body);
+            let (backend, positions) = field.positions();
+            let layout = LayoutResult {
+                request_digest,
+                backend,
+                positions: Arc::new(positions),
+            };
+            // Let a Mac retry Metal on its next request if the GPU solve failed.
+            if layout.positions.len() <= MAX_CACHED_POSITIONS
+                && (!cfg!(target_os = "macos") || backend == "Metal")
+            {
+                *job = Some(layout.clone());
             }
+            layout
         };
-        drop(body);
-        let (backend, positions) = field.positions();
-        drop(field);
         // The client can submit its next request as soon as the response arrives.
         drop(job);
+        let LayoutResult {
+            backend, positions, ..
+        } = layout;
         write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nX-Build-Graph-Layout: {backend}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
@@ -270,15 +309,12 @@ mod tests {
     }
 
     fn run_request(request: &str, root: &Path) -> Vec<u8> {
+        run_request_with_cache(request, root, &LayoutCache::default())
+    }
+
+    fn run_request_with_cache(request: &str, root: &Path, layouts: &LayoutCache) -> Vec<u8> {
         let mut response = Vec::new();
-        serve_request(
-            &mut request.as_bytes(),
-            &mut response,
-            root,
-            HOST,
-            &Mutex::new(()),
-        )
-        .unwrap();
+        serve_request(&mut request.as_bytes(), &mut response, root, HOST, layouts).unwrap();
         response
     }
 
@@ -314,7 +350,7 @@ mod tests {
     #[test]
     fn field_layout_releases_the_permit_before_the_response_can_be_read() {
         struct FollowupWriter<'a> {
-            permit: &'a Mutex<()>,
+            layouts: &'a LayoutCache,
             response: Vec<u8>,
             followup: Vec<u8>,
         }
@@ -326,7 +362,7 @@ mod tests {
                         &mut self.followup,
                         Path::new("."),
                         HOST,
-                        self.permit,
+                        self.layouts,
                     )?;
                 }
                 self.response.write(bytes)
@@ -337,9 +373,9 @@ mod tests {
             }
         }
 
-        let permit = Mutex::new(());
+        let layouts = LayoutCache::default();
         let mut writer = FollowupWriter {
-            permit: &permit,
+            layouts: &layouts,
             response: Vec::new(),
             followup: Vec::new(),
         };
@@ -348,7 +384,7 @@ mod tests {
             &mut writer,
             Path::new("."),
             HOST,
-            &permit,
+            &layouts,
         )
         .unwrap();
         assert!(writer.response.starts_with(b"HTTP/1.1 200 OK"));
@@ -357,14 +393,45 @@ mod tests {
 
     #[test]
     fn busy_field_layout_consumes_the_body_before_rejecting_it() {
-        let permit = Mutex::new(());
-        let _job = permit.lock().unwrap();
+        let layouts = LayoutCache::default();
+        let _job = layouts.lock().unwrap();
         let request = layout_request_text(EMPTY_FIELD, ORIGIN);
         let mut reader = request.as_bytes();
         let mut response = Vec::new();
-        serve_request(&mut reader, &mut response, Path::new("."), HOST, &permit).unwrap();
+        serve_request(&mut reader, &mut response, Path::new("."), HOST, &layouts).unwrap();
         assert!(response.starts_with(b"HTTP/1.1 503"));
         assert!(reader.is_empty());
+    }
+
+    #[test]
+    fn field_layout_reuses_only_a_complete_matching_request() {
+        let body = r#"{"nodes":[{"group":"a"},{"group":"b"}],"edges":[{"source":0,"target":1}]}"#;
+        let changed = body.replace("\"target\":1", "\"target\":0");
+        let positions = Arc::new([123.0_f32.to_le_bytes(); 4].concat());
+        let layouts = Mutex::new(Some(LayoutResult {
+            request_digest: Sha256::digest(body.as_bytes()).into(),
+            backend: "Metal",
+            positions: Arc::clone(&positions),
+        }));
+        let send = |request: &str| run_request_with_cache(request, Path::new("."), &layouts);
+        let request = layout_request_text(body, ORIGIN);
+        let cached = send(&request);
+        assert!(cached.starts_with(b"HTTP/1.1 200 OK"));
+        assert!(cached.ends_with(&positions));
+
+        let truncated = request.replace(
+            &format!("Content-Length: {}\r\n", body.len()),
+            &format!("Content-Length: {}\r\n", body.len() + 1),
+        );
+        assert!(send(&truncated).starts_with(b"HTTP/1.1 400"));
+        assert!(
+            send(&layout_request_text(body, "https://example.com")).starts_with(b"HTTP/1.1 403")
+        );
+        let changed_request = layout_request_text(&changed, ORIGIN);
+        let fresh = send(&changed_request);
+        assert!(fresh.starts_with(b"HTTP/1.1 200 OK"));
+        assert_ne!(fresh, cached);
+        assert_eq!(send(&changed_request), fresh);
     }
 
     #[test]
