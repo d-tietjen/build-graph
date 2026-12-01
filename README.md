@@ -83,8 +83,9 @@ on save. The driver collects MIR during `cargo check`, so the execution model
 describes the recorded branches, loops, calls, and unwind paths of that build.
 
 `cargo build-graph view` opens the dashboard through a loopback server.
-The Network view computes positions in Rust, using Metal on supported Macs
-and the Rust CPU solver elsewhere. Press Ctrl-C to stop the server. Opening
+The Network view draws an initial graph while Rust computes the settled
+positions, using Metal on supported Macs and the Rust CPU solver elsewhere.
+Press Ctrl-C to stop the server. Opening
 or hosting the generated `graph.html` separately uses the browser's layout engine.
 
 - Open **Graph controls** to switch between **Field** and **Function graph**,

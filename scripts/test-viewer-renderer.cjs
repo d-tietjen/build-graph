@@ -11,7 +11,7 @@ const supplyBegin = html.indexOf('function supplyGraphVisibility(graph, scopeIds
 const supplyEnd = html.indexOf(refreshFunctionFocusStart, supplyBegin);
 assert.ok(supplyBegin >= 0 && supplyEnd > supplyBegin, 'supply visibility helper found');
 const supplyHelper = html.slice(supplyBegin, supplyEnd);
-const begin = html.indexOf('function bootCosmos(Graph) {');
+const begin = html.indexOf('function bootCosmos(');
 const layoutBegin = html.indexOf('// ---- Rust Network layout ----');
 const layoutSource = html.slice(layoutBegin, begin);
 const end = html.indexOf('// ---- CPU fallback', begin);
@@ -104,7 +104,7 @@ function makeRenderer(fieldOverride, extraGlobals) {
   vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
   vm.runInNewContext(highlightHelper, context);
   Object.assign(context, extraGlobals);
-  vm.runInNewContext(layoutSource + html.slice(begin, end) + '\nbootCosmos(Graph);', context);
+  vm.runInNewContext(layoutSource + html.slice(begin, end) + '\nbootCosmos(Graph, window.initialLayoutRequest);', context);
   function runFrame() { while (frames.length) frames.shift()(); }
   function runTimer(delay) { const i = timers.findIndex(t => t.delay === delay); assert.ok(i >= 0, `timer ${delay} pending`); timers.splice(i, 1)[0].fn(); }
   function userZoom() { context.graph.config.events.onZoom(null, true); }
@@ -418,6 +418,46 @@ async function verifyRustNetwork() {
   assert.equal(engine, 'GPU (WebGL / Cosmos)');
 }
 
+async function verifySeededNetworkWhileRustRuns() {
+  let finishLayout, renderRequest;
+  const pending = new Promise(resolve => { finishLayout = resolve; });
+  const bootContext = {
+    ARCH_ACTIVE: true, STARTED: false, ARCH_BOOTING: false, ARCH_BOOT_TOKEN: 0, G: {},
+    requestRustFieldLayout() { return pending; },
+    document: { getElementById() { return {}; } },
+    webglOK() { return false; },
+    startCanvasOnce(request) { renderRequest = request; }
+  };
+  const start = html.indexOf('function boot() {');
+  const end = html.indexOf('function ensureArchitecture()', start);
+  vm.runInNewContext(html.slice(start, end) + '\nboot();', bootContext);
+  await Promise.resolve();
+  assert.equal(renderRequest, pending, 'startup can mount the renderer before Rust returns');
+
+  let engine;
+  const field = { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
+  const r = makeRenderer(field, {
+    window: { initialLayoutRequest: pending },
+    setEngine(name) { engine = name; }
+  });
+  r.runFrame();
+  assert.equal(engine, 'Computing Rust layout · WebGL');
+  assert.equal(r.context.graph.dataCalls[0].runSimulation, false);
+  assert.deepEqual(r.context.graph.dataCalls[0].positions, [[1, 2]], 'the seed is visible before layout completes');
+  assert.equal(r.context.graph.starts, 0, 'only the native solver runs while the layout is pending');
+  assert.equal(r.fits.length, 1, 'the initial seeded network is already fitted');
+
+  const positions = new DataView(new ArrayBuffer(8));
+  positions.setFloat32(0, 11, true);
+  positions.setFloat32(4, 22, true);
+  finishLayout({ backend: 'CPU', positions });
+  await pending;
+  r.runFrame();
+  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[11, 22]]);
+  assert.equal(r.context.graph.starts, 0);
+  assert.equal(engine, 'Rust layout (CPU) · WebGL');
+}
+
 {
   const frames = [], baseRects = [], overlayEvents = new Map(), navigations = [];
   const baseCtx = new Proxy({}, { get(_target, key) {
@@ -533,7 +573,7 @@ async function verifyCPUColors() {
   };
   const helpersBegin = html.indexOf('function rememberFunctionPositions(layout) {');
   const helpersEnd = html.indexOf('function functionFocusIds()', helpersBegin);
-  const canvasBegin = html.indexOf('function bootCanvas() {');
+  const canvasBegin = html.indexOf('function bootCanvas(');
   const canvasEnd = html.indexOf('var STARTED = false', canvasBegin);
   vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
   vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd) + layoutSource + html.slice(canvasBegin, canvasEnd) +
@@ -966,5 +1006,5 @@ const pendingCPUColors=verifyCPUColors();
   assert.equal(merged.byId.a.architecturePath, 'app::a');
 }
 
-Promise.all([pendingCPUColors, verifyRustNetwork()])
+Promise.all([pendingCPUColors, verifyRustNetwork(), verifySeededNetworkWhileRustRuns()])
   .then(()=>console.log('viewer renderer contract: passed'),error=>{console.error(error);process.exitCode=1;});
