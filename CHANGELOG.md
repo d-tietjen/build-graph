@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); this project uses
 semantic versioning.
 
+## 0.4.0
+
+### Added
+
+- `cargo build-graph view` computes Network layout in Rust, using Metal on
+  supported Macs and the Rust CPU solver elsewhere.
+
+### Changed
+
+- The viewer draws the initial nodes and edges while the native layout runs.
+  The local server caches the last layout and accepts compact group ranks.
+- The x86-64 CPU solver uses SSE2 for repulsion while preserving coordinate
+  precision and accumulation order.
+
+### Fixed
+
+- Restore compilation with Rust 1.85.
+- Resume the browser layout when a native request fails and validate the
+  loopback host and request origin before computing a layout.
+
 ## 0.3.0
 
 ### Added
