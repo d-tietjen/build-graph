@@ -1,15 +1,17 @@
-//! Minimal static file server used by `view` when the graph is too large to
-//! inline. Such a `graph.html` fetches `graph.json` at runtime, and browsers
-//! refuse `fetch()` over `file://` — so we serve the output directory on a
-//! loopback port instead. Pure `std` (no extra deps, no Python), one thread per
-//! connection, blocks until the process is interrupted.
+//! Loopback HTTP server for the bundled viewer, its capture data, and Rust
+//! Network placement. One thread per connection with one layout job at a time.
 
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Component, Path};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
+
+const FIELD_LAYOUT_PATH: &str = "/_build-graph/field-layout";
+const MAX_LAYOUT_BODY: u64 = 64 * 1024 * 1024;
 
 /// A "fetch-mode" `graph.html` (written for large graphs) carries an empty data
 /// script and loads `graph.json` over HTTP. Detect it by that empty marker —
@@ -24,29 +26,29 @@ pub fn needs_http(html_path: &Path) -> Result<bool> {
     Ok(head.contains(r#"id="graph-data"></script>"#))
 }
 
-/// Serve `dir` on a free loopback port, open `page` in the browser (unless
-/// `open` is false), then block handling requests until interrupted.
-pub fn serve_and_open(dir: &Path, page: &str, open: bool) -> Result<()> {
+/// Serve `dir` on a free loopback port and open `page` in the browser.
+pub fn serve_and_open(dir: &Path, page: &str) -> Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0").context("binding a loopback HTTP port")?;
     let port = listener
         .local_addr()
         .context("reading the server address")?
         .port();
-    let url = format!("http://127.0.0.1:{port}/{page}");
+    let origin = format!("http://127.0.0.1:{port}");
+    let url = format!("{origin}/{page}?layout=rust");
     eprintln!("[build-graph] serving {} at {url}", dir.display());
-    eprintln!("[build-graph] (this graph loads graph.json over HTTP — press Ctrl-C to stop)");
-    if open {
-        // Best-effort: a failed launch shouldn't stop us from serving.
-        if let Err(e) = crate::open_in_browser(&url) {
-            eprintln!("[build-graph] could not open a browser ({e}); visit {url}");
-        }
+    eprintln!("[build-graph] press Ctrl-C to stop the viewer server");
+    if let Err(e) = crate::open_in_browser(&url) {
+        eprintln!("[build-graph] could not open a browser ({e}); visit {url}");
     }
+    let permit = Arc::new(Mutex::new(()));
     for stream in listener.incoming() {
         match stream {
             Ok(s) => {
                 let root = dir.to_path_buf();
+                let origin = origin.clone();
+                let permit = Arc::clone(&permit);
                 std::thread::spawn(move || {
-                    if let Err(e) = handle(s, &root) {
+                    if let Err(e) = handle(s, &root, &origin, &permit) {
                         eprintln!("[build-graph] request error: {e}");
                     }
                 });
@@ -58,38 +60,137 @@ pub fn serve_and_open(dir: &Path, page: &str, open: bool) -> Result<()> {
 }
 
 /// Handle one connection: read the request line, serve the file, close.
-fn handle(stream: TcpStream, root: &Path) -> io::Result<()> {
+fn handle(mut stream: TcpStream, root: &Path, origin: &str, permit: &Mutex<()>) -> io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
+    serve_request(&mut reader, &mut stream, root, origin, permit)
+}
+
+fn serve_request(
+    reader: &mut impl BufRead,
+    stream: &mut impl Write,
+    root: &Path,
+    origin: &str,
+    permit: &Mutex<()>,
+) -> io::Result<()> {
+    let mut headers = (&mut *reader).take(16 * 1024);
     let mut request_line = String::new();
-    reader.read_line(&mut request_line)?;
-    // Drain remaining headers (unused) so the client write side is satisfied.
+    headers.read_line(&mut request_line)?;
+    let mut request = request_line.split_whitespace();
+    let method = request.next().unwrap_or("");
+    let raw_path = request.next().unwrap_or("/");
+    let mut length = None;
+    let mut same_origin = false;
+    let mut json = false;
+    let mut transfer_encoding = false;
     let mut header = String::new();
     loop {
         header.clear();
-        let n = reader.read_line(&mut header)?;
-        if n == 0 || header == "\r\n" || header == "\n" {
+        let n = headers.read_line(&mut header)?;
+        if n == 0 {
+            return write_status(stream, "400 Bad Request", b"incomplete request headers");
+        }
+        if header == "\r\n" || header == "\n" {
             break;
         }
+        if let Some((name, value)) = header.trim_end().split_once(':') {
+            let value = value.trim_start();
+            if name.eq_ignore_ascii_case("content-length") {
+                if length.replace(value.parse::<u64>()).is_some() {
+                    return write_status(stream, "400 Bad Request", b"duplicate content length");
+                }
+            } else if name.eq_ignore_ascii_case("origin") {
+                same_origin = value == origin;
+            } else if name.eq_ignore_ascii_case("content-type") {
+                json = value.eq_ignore_ascii_case("application/json");
+            } else if name.eq_ignore_ascii_case("transfer-encoding") {
+                transfer_encoding = true;
+            }
+        }
     }
-    let raw_path = request_line.split_whitespace().nth(1).unwrap_or("/");
-    let mut stream = stream;
-    serve_path(&mut stream, root, raw_path)
+    if raw_path == FIELD_LAYOUT_PATH && method == "POST" {
+        if !same_origin {
+            return write_status(stream, "403 Forbidden", b"same-origin requests only");
+        }
+        if !json || transfer_encoding {
+            return write_status(
+                stream,
+                "415 Unsupported Media Type",
+                b"expected a JSON body with a content length",
+            );
+        }
+        let Some(Ok(length)) = length else {
+            return write_status(stream, "411 Length Required", b"expected content length");
+        };
+        if length > MAX_LAYOUT_BODY {
+            return write_status(
+                stream,
+                "413 Content Too Large",
+                b"layout input exceeds 64 MiB",
+            );
+        }
+        let Ok(_job) = permit.try_lock() else {
+            return write_status(
+                stream,
+                "503 Service Unavailable",
+                b"another layout is running",
+            );
+        };
+        let mut body = Vec::new();
+        reader.take(length).read_to_end(&mut body)?;
+        let field = match serde_json::from_slice::<crate::field_layout::Field>(&body) {
+            Ok(field) if body.len() as u64 == length && field.is_valid() => field,
+            _ => return write_status(stream, "400 Bad Request", b"invalid Field topology"),
+        };
+        drop(body);
+        let (backend, positions) = field.positions();
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nX-Build-Graph-Layout: {backend}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+            positions.len()
+        )?;
+        return stream.write_all(&positions);
+    }
+    serve_path(stream, root, raw_path)
 }
 
-fn serve_path(stream: &mut TcpStream, root: &Path, raw_path: &str) -> io::Result<()> {
+fn serve_path(stream: &mut impl Write, root: &Path, raw_path: &str) -> io::Result<()> {
     let without_query = raw_path.split('?').next().unwrap_or("");
     let rel = without_query.trim_start_matches('/');
     let rel = if rel.is_empty() { "graph.html" } else { rel };
     // Refuse path traversal — only files under `root` are served.
-    if rel.split('/').any(|seg| seg == ".." || seg == ".") {
+    if Path::new(rel)
+        .components()
+        .any(|component| !matches!(component, Component::Normal(_)))
+    {
         return write_status(stream, "403 Forbidden", b"forbidden");
     }
     let path = root.join(rel);
     match File::open(&path) {
         Ok(mut file) => {
+            if raw_path == "/graph.html?layout=rust" {
+                let mut head = [0; 4096];
+                let length = file.read(&mut head)?;
+                let marker = r#"<meta name="build-graph-layout" content="rust" />"#;
+                if !String::from_utf8_lossy(&head[..length]).contains(marker) {
+                    if let Some(capture) = build_graph::output::find_graph(root) {
+                        let compressed = capture.extension().is_some_and(|ext| ext == "gz");
+                        let html =
+                            build_graph::output::external_viewer_html("build-graph", compressed);
+                        write!(
+                            stream,
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            html.len()
+                        )?;
+                        return stream.write_all(html.as_bytes());
+                    }
+                }
+                file.rewind()?;
+            }
             let len = file.metadata().map(|m| m.len()).unwrap_or(0);
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {len}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n",
                 content_type(&path)
             );
             stream.write_all(head.as_bytes())?;
@@ -100,7 +201,7 @@ fn serve_path(stream: &mut TcpStream, root: &Path, raw_path: &str) -> io::Result
     }
 }
 
-fn write_status(stream: &mut TcpStream, status: &str, body: &[u8]) -> io::Result<()> {
+fn write_status(stream: &mut impl Write, status: &str, body: &[u8]) -> io::Result<()> {
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
@@ -120,5 +221,79 @@ fn content_type(path: &Path) -> &'static str {
         // decode it first (that would leave the viewer decompressing plain JSON).
         Some("gz") => "application/gzip",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn layout_request(body: &str, origin: &str) -> Vec<u8> {
+        let request = format!(
+            "POST {FIELD_LAYOUT_PATH} HTTP/1.1\r\nContent-Length: {}\r\nContent-Type: application/json\r\nOrigin: {origin}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut response = Vec::new();
+        serve_request(
+            &mut request.as_bytes(),
+            &mut response,
+            Path::new("."),
+            "http://127.0.0.1:8080",
+            &Mutex::new(()),
+        )
+        .unwrap();
+        response
+    }
+
+    #[test]
+    fn field_layout_returns_float32_positions_for_the_full_graph() {
+        let response = layout_request(
+            r#"{"nodes":[{"group":"a"},{"group":"b"},{"group":"a"}],"edges":[{"source":0,"target":1}]}"#,
+            "http://127.0.0.1:8080",
+        );
+        let end = response
+            .windows(4)
+            .position(|bytes| bytes == b"\r\n\r\n")
+            .unwrap();
+        let header = std::str::from_utf8(&response[..end]).unwrap();
+        assert!(header.starts_with("HTTP/1.1 200 OK"));
+        assert!(header.contains("Content-Length: 24\r\n"));
+        assert!(
+            header.contains("X-Build-Graph-Layout: CPU")
+                || header.contains("X-Build-Graph-Layout: Metal")
+        );
+        let points = &response[end + 4..];
+        assert_eq!(points.len(), 24);
+        assert!(points.chunks_exact(4).all(|bytes| {
+            let value = f32::from_le_bytes(bytes.try_into().unwrap());
+            (0.0..=8192.0).contains(&value)
+        }));
+    }
+
+    #[test]
+    fn field_layout_rejects_an_invalid_edge_or_another_origin() {
+        let body = r#"{"nodes":[{"group":"a"}],"edges":[{"source":0,"target":1}]}"#;
+        assert!(layout_request(body, "http://127.0.0.1:8080").starts_with(b"HTTP/1.1 400"));
+        assert!(layout_request(body, "https://example.com").starts_with(b"HTTP/1.1 403"));
+    }
+
+    #[test]
+    fn viewing_an_older_capture_uses_the_current_bundle() {
+        let dir =
+            std::env::temp_dir().join(format!("build-graph-legacy-view-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("graph.html"), "<title>Older capture</title>").unwrap();
+        std::fs::write(dir.join("graph.json"), r#"{"nodes":[],"edges":[]}"#).unwrap();
+        let mut response = Vec::new();
+        let result = serve_path(&mut response, &dir, "/graph.html?layout=rust");
+        std::fs::remove_file(dir.join("graph.html")).unwrap();
+        std::fs::remove_file(dir.join("graph.json")).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+        result.unwrap();
+        let html = String::from_utf8(response).unwrap();
+        assert!(html.starts_with("HTTP/1.1 200 OK"));
+        assert!(html.contains("function requestRustFieldLayout"));
+        assert!(html.contains(r#"id="graph-data"></script>"#));
+        assert!(html.contains(r#"var GRAPH_SRC = "graph.json""#));
     }
 }

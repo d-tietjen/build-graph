@@ -12,6 +12,8 @@ const supplyEnd = html.indexOf(refreshFunctionFocusStart, supplyBegin);
 assert.ok(supplyBegin >= 0 && supplyEnd > supplyBegin, 'supply visibility helper found');
 const supplyHelper = html.slice(supplyBegin, supplyEnd);
 const begin = html.indexOf('function bootCosmos(Graph) {');
+const layoutBegin = html.indexOf('// ---- Rust Network layout ----');
+const layoutSource = html.slice(layoutBegin, begin);
 const end = html.indexOf('// ---- CPU fallback', begin);
 assert.ok(begin >= 0 && end > begin, 'GPU renderer source found');
 const highlightStart = 'var ENTRY_EFFECT_ACTIVE = null, ENTRY_EFFECT_HIGHLIGHT_OWNER = null, ENTRY_EFFECT_HIGHLIGHT_CATALOG = 0;';
@@ -25,7 +27,7 @@ for (const signature of ['function ownsEntryEffectHighlight(owner) {', 'function
   'function resetEntryEffectHighlight() {', 'function applyEntryEffectHighlight(result, owner) {'])
   assert.ok(highlightHelper.includes(signature), `actual shared lease definition found: ${signature}`);
 
-function makeRenderer(fieldOverride) {
+function makeRenderer(fieldOverride, extraGlobals) {
   const frames = [], timers = [], fits = [], details = [], buttons = new Map();
   const field = fieldOverride || { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
   const functions = { nodes: [{ id: 'fn', kind: 'function', x: 3, y: 4 }], links: [] };
@@ -100,7 +102,8 @@ function makeRenderer(fieldOverride) {
   vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd), context);
   vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
   vm.runInNewContext(highlightHelper, context);
-  vm.runInNewContext(html.slice(begin, end) + '\nbootCosmos(Graph);', context);
+  Object.assign(context, extraGlobals);
+  vm.runInNewContext(layoutSource + html.slice(begin, end) + '\nbootCosmos(Graph);', context);
   function runFrame() { while (frames.length) frames.shift()(); }
   function runTimer(delay) { const i = timers.findIndex(t => t.delay === delay); assert.ok(i >= 0, `timer ${delay} pending`); timers.splice(i, 1)[0].fn(); }
   function userZoom() { context.graph.config.events.onZoom(null, true); }
@@ -354,6 +357,50 @@ function makeRenderer(fieldOverride) {
   r.context.MEASUREMENT_HEAT=null;r.context.api.refreshRouteEdges();assert.deepEqual(r.context.graph.nodeColors,['#ffffff']);assert.equal(r.context.graph.starts,starts);assert.equal(r.fits.length,fits);
 }
 
+async function verifyRustNetwork() {
+  const field = {
+    nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }],
+    links: [], rustLayoutBackend: 'Metal'
+  };
+  const requests = [];
+  const r = makeRenderer(field, {
+    DETAIL_ID: null,
+    location: { hostname: '127.0.0.1', search: '?layout=rust' },
+    URLSearchParams,
+    mergeGraph(_prev, next) { return { graph: next, diff: { nodesAdded: 1 } }; },
+    diffNeedsRenderer(diff) { return diff.nodesAdded; },
+    async fetch(url, options) {
+      requests.push({ url, ...options });
+      const data = new ArrayBuffer(16), points = new DataView(data);
+      [11, 22, 33, 44].forEach((value, i) => points.setFloat32(4 * i, value, true));
+      return { ok: true, headers: { get() { return 'CPU'; } }, arrayBuffer: async () => data };
+    }
+  });
+  assert.equal(r.context.graph.config.disableSimulation, true, 'Cosmos draws native coordinates without rescaling them');
+  assert.equal(r.context.graph.dataCalls[0].runSimulation, false, 'native positions skip the WebGL solver');
+  r.context.switchArchitectureLayout('tree');
+  r.context.switchArchitectureLayout('network');
+  assert.equal(r.context.graph.starts, 0, 'returning to Network keeps native positions');
+  const next = {
+    nodes: [{ id: 'field', layoutGroup: 'package:a' }, { id: 'added', crate: 'b' }],
+    links: [{ source: 'field', target: 'added', cat: 'native_call' }]
+  };
+  r.context.api.updateGraph(next);
+  await r.context.requestRustFieldLayout(next);
+  r.runFrame();
+  assert.equal(requests.length, 1, 'refresh uses one native layout request');
+  assert.equal(requests[0].url, '/_build-graph/field-layout');
+  assert.equal(requests[0].method, 'POST');
+  assert.deepEqual(JSON.parse(requests[0].body), {
+    nodes: [{ group: 'package:a' }, { group: 'b' }],
+    edges: [{ source: 0, target: 1 }]
+  });
+  assert.equal(next.rustLayoutBackend, 'CPU');
+  assert.equal(r.context.graph.links, next.links, 'native layout keeps original edges for drawing');
+  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.context.graph.dataCalls.at(-1).positions)), [[11, 22], [33, 44]]);
+}
+
 {
   const frames = [], baseRects = [], overlayEvents = new Map(), navigations = [];
   const baseCtx = new Proxy({}, { get(_target, key) {
@@ -472,7 +519,7 @@ async function verifyCPUColors() {
   const canvasBegin = html.indexOf('function bootCanvas() {');
   const canvasEnd = html.indexOf('var STARTED = false', canvasBegin);
   vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
-  vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd) + html.slice(canvasBegin, canvasEnd) +
+  vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd) + layoutSource + html.slice(canvasBegin, canvasEnd) +
     '\nbootCanvas();', context);
   context.switchArchitectureLayout('tree');
   const fitBefore = fitted.length;
@@ -882,4 +929,5 @@ const pendingCPUColors=verifyCPUColors();
   assert.equal(merged.byId.a.architecturePath, 'app::a');
 }
 
-pendingCPUColors.then(()=>console.log('viewer renderer contract: passed'),error=>{console.error(error);process.exitCode=1;});
+Promise.all([pendingCPUColors, verifyRustNetwork()])
+  .then(()=>console.log('viewer renderer contract: passed'),error=>{console.error(error);process.exitCode=1;});

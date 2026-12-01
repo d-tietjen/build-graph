@@ -222,9 +222,39 @@ pub fn write_graph_with_title(
     };
     let _ = fs::remove_file(out_dir.join(stale));
 
+    let template = viewer_template(src_name, title);
+
+    // The inline decision is on the *uncompressed* size: a graph that's small
+    // enough to embed stays a self-contained, file://-openable document.
+    let html = if compact.len() <= INLINE_LIMIT {
+        // `<` keeps the JSON valid while preventing a stray `</script>` in any
+        // label from closing the embedding tag early.
+        let embedded = compact.replace('<', "\\u003c");
+        template.replace(PLACEHOLDER, &embedded)
+    } else {
+        // Too large to inline: empty data script → the viewer fetches the data
+        // file (`src_name`) at runtime (serve the output dir over HTTP).
+        template.replace(PLACEHOLDER, "")
+    };
+    write_atomic(&out_dir.join("graph.html"), html.as_bytes())?;
+
+    let report = crate::report::render(doc);
+    write_atomic(&out_dir.join("GRAPH_REPORT.md"), report.as_bytes())?;
+
+    Ok(())
+}
+
+/// Bundle the current viewer for a capture whose data is served as a separate
+/// file. This lets the CLI open captures exported with an older viewer.
+pub fn external_viewer_html(title: &str, compressed: bool) -> String {
+    let src_name = if compressed { GRAPH_JSON_GZ } else { GRAPH_JSON };
+    viewer_template(src_name, title).replace(PLACEHOLDER, "")
+}
+
+fn viewer_template(src_name: &str, title: &str) -> String {
     // Bake the fetch source into the template first (before the — potentially
     // huge — data is embedded), so the substitution can't touch node labels.
-    let template = VIEWER_TEMPLATE
+    VIEWER_TEMPLATE
         .replace(SRC_PLACEHOLDER, src_name)
         .replace(TITLE_PLACEHOLDER, &escape_html(title))
         .replace(FLOW_JS_PLACEHOLDER, EXECUTION_FLOW_JS)
@@ -251,24 +281,5 @@ pub fn write_graph_with_title(
         .replace(ADVISORY_EXPOSURE_JS_PLACEHOLDER, ADVISORY_EXPOSURE_JS)
         .replace(ENTRY_EFFECTS_JS_PLACEHOLDER, ENTRY_EFFECTS_JS)
         .replace(EXECUTION_MODEL_VIEW_JS_PLACEHOLDER, EXECUTION_MODEL_VIEW_JS)
-        .replace(TRACE_WATERFALL_JS_PLACEHOLDER, TRACE_WATERFALL_JS);
-
-    // The inline decision is on the *uncompressed* size: a graph that's small
-    // enough to embed stays a self-contained, file://-openable document.
-    let html = if compact.len() <= INLINE_LIMIT {
-        // `<` keeps the JSON valid while preventing a stray `</script>` in any
-        // label from closing the embedding tag early.
-        let embedded = compact.replace('<', "\\u003c");
-        template.replace(PLACEHOLDER, &embedded)
-    } else {
-        // Too large to inline: empty data script → the viewer fetches the data
-        // file (`src_name`) at runtime (serve the output dir over HTTP).
-        template.replace(PLACEHOLDER, "")
-    };
-    write_atomic(&out_dir.join("graph.html"), html.as_bytes())?;
-
-    let report = crate::report::render(doc);
-    write_atomic(&out_dir.join("GRAPH_REPORT.md"), report.as_bytes())?;
-
-    Ok(())
+        .replace(TRACE_WATERFALL_JS_PLACEHOLDER, TRACE_WATERFALL_JS)
 }
