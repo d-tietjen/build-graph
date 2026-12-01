@@ -4784,6 +4784,37 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
 // ---- Rust Network layout ----
 var RUST_FIELD_QUEUE = Promise.resolve();
 var RUST_FIELD_REQUESTS = new WeakMap();
+function compareRustLayoutGroups(a, b) {
+  // Rust sorts UTF-8 strings by scalar value. UTF-16 sorts supplementary
+  // characters ahead of some BMP characters, so compare code points here.
+  var length = Math.min(a.length, b.length);
+  for (var i = 0; i < length; i++) {
+    if (a.charCodeAt(i) !== b.charCodeAt(i)) return a.codePointAt(i) - b.codePointAt(i);
+  }
+  return a.length - b.length;
+}
+function encodeRustFieldRequest(snapshot) {
+  var indices = new Map(), groups = new Map();
+  var nodes = snapshot.nodes.map(function (node, i) {
+    indices.set(node.id, i);
+    var name = node.layoutGroup || node.crate || "";
+    var group = groups.get(name);
+    if (!group) { group = { group: "" }; groups.set(name, group); }
+    return group;
+  });
+  // The Rust seed uses each group's rank in sorted order and its member list.
+  var names = Array.from(groups.keys());
+  if (names.some(function (name) { return /[\uD800-\uDBFF]/.test(name); })) names.sort(compareRustLayoutGroups);
+  else names.sort();
+  var width = String(names.length).length;
+  names.forEach(function (name, i) { groups.get(name).group = String(i).padStart(width, "0"); });
+  return JSON.stringify({
+    nodes: nodes,
+    edges: snapshot.links.map(function (link) {
+      return { source: indices.get(linkSourceId(link)), target: indices.get(linkTargetId(link)) };
+    })
+  });
+}
 function requestRustFieldLayout(snapshot) {
   if (typeof location === "undefined" || location.hostname !== "127.0.0.1" ||
       new URLSearchParams(location.search).get("layout") !== "rust") return null;
@@ -4791,15 +4822,8 @@ function requestRustFieldLayout(snapshot) {
   // A newer capture can arrive while the earlier one is settling.
   RUST_FIELD_QUEUE = RUST_FIELD_QUEUE.then(async function () {
     if (G !== snapshot) return null;
-    var indices = new Map(snapshot.nodes.map(function (node, i) { return [node.id, i]; }));
-    var field = {
-      nodes: snapshot.nodes.map(function (node) { return { group: node.layoutGroup || node.crate || "" }; }),
-      edges: snapshot.links.map(function (link) {
-        return { source: indices.get(linkSourceId(link)), target: indices.get(linkTargetId(link)) };
-      })
-    };
     var response = await fetch("/_build-graph/field-layout", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(field)
+      method: "POST", headers: { "Content-Type": "application/json" }, body: encodeRustFieldRequest(snapshot)
     });
     if (!response.ok) throw new Error("layout request returned " + response.status);
     var backend = response.headers.get("X-Build-Graph-Layout");

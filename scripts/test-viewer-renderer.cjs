@@ -397,7 +397,7 @@ async function verifyRustNetwork() {
   assert.equal(requests[0].url, '/_build-graph/field-layout');
   assert.equal(requests[0].method, 'POST');
   assert.deepEqual(JSON.parse(requests[0].body), {
-    nodes: [{ group: 'package:a' }, { group: 'b' }],
+    nodes: [{ group: '1' }, { group: '0' }],
     edges: [{ source: 0, target: 1 }]
   });
   assert.equal(next.rustLayoutBackend, 'CPU');
@@ -416,6 +416,23 @@ async function verifyRustNetwork() {
   assert.equal(r.context.graph.config.disableSimulation, false, 'the replacement has force programs');
   assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, true, 'a busy refresh resumes browser layout');
   assert.equal(engine, 'GPU (WebGL / Cosmos)');
+}
+
+{
+  const groups = ['z', '\u{10001}', '\uE000', '\u{10000}', 'app', 'app/a',
+    'app/b', 'app/c', 'binary', 'native', 'root', '', '\u{10000}'];
+  const context = { linkSourceId: link => link.source, linkTargetId: link => link.target };
+  vm.runInNewContext(layoutSource, context);
+  const snapshot = {
+    nodes: groups.map((group, i) => ({ id: String(i), layoutGroup: group })),
+    links: [{ source: '3', target: '1' }, { source: '1', target: '3' }, { source: '3', target: '1' }]
+  };
+  const ordered = [...new Set(groups)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const encoded = JSON.parse(context.encodeRustFieldRequest(snapshot));
+  assert.deepEqual(encoded.nodes.map(node => node.group), groups.map(group =>
+    String(ordered.indexOf(group)).padStart(2, '0')), 'group ranks preserve Rust UTF-8 order and membership');
+  assert.deepEqual(encoded.edges, [{ source: 3, target: 1 }, { source: 1, target: 3 }, { source: 3, target: 1 }]);
+  assert.deepEqual(snapshot.nodes.map(node => node.layoutGroup), groups, 'drawing still sees the original groups');
 }
 
 async function verifySeededNetworkWhileRustRuns() {
