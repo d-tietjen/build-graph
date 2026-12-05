@@ -106,7 +106,7 @@ verifySeededNetworkWhileRustRuns();
 }
 
 async function verifyCPUColors() {
-  const timers = [], fitted = [], minimapEvents = [], toolbarButtons = [];
+  const timers = [], fitted = [], minimapEvents = [], toolbarButtons = [], toolbarTooltips = new Map();
   function element(tag) {return {tagName:tag,textContent:'',value:'',style:{},attributes:{},children:[],listeners:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.listeners[k]=v;},appendChild(v){this.children.push(v);return v;},replaceChildren(){this.children.length=0;}};}
   const measurementPanel=element('div');
   const canvasEvents = new Map(), details = [], drawnLines = [], drawnNodes = [];
@@ -170,6 +170,11 @@ async function verifyCPUColors() {
     architectureLinkDirected(link) { return link.cat === 'call' || link.cat === 'native_call'; },
     controlBar() { return { appendChild(button) { toolbarButtons.push(button); } }; },
     mkbtn(label, onclick) { return { textContent: label, onclick }; },
+    mountToolbarTooltip(_bar, control, _id, textContent) {
+      const tooltip = { textContent };
+      toolbarTooltips.set(control, tooltip);
+      return tooltip;
+    },
     mountArchitectureMinimap(_stage, hooks) {
       context.minimapHooks = hooks;
       return { setGraph() {minimapEvents.push('graph');}, setVisibleIds(ids) { context.minimapVisibleIds = ids; },
@@ -185,15 +190,16 @@ async function verifyCPUColors() {
   vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd) + layoutSource + html.slice(canvasBegin, canvasEnd) +
     '\nbootCanvas();', context);
   const [fit, fitSelection, visibility] = toolbarButtons;
-  assert.match(fit.title, /visible graph/);
-  assert.match(fitSelection.title, /selection/);
-  assert.match(visibility.title, /^Hide nodes/);
+  assert.match(toolbarTooltips.get(fit)?.textContent, /visible graph/);
+  assert.match(toolbarTooltips.get(fitSelection)?.textContent, /selection/);
+  const visibilityTooltip = toolbarTooltips.get(visibility);
+  assert.match(visibilityTooltip?.textContent, /^Hide nodes/);
   visibility.onclick();
   assert.equal(visibility.textContent, 'show others');
-  assert.match(visibility.title, /^Show nodes/);
+  assert.match(visibilityTooltip.textContent, /^Show nodes/);
   context.api.setIsolation(false);
   assert.equal(visibility.textContent, 'hide others');
-  assert.match(visibility.title, /^Hide nodes/);
+  assert.match(visibilityTooltip.textContent, /^Hide nodes/);
   context.switchArchitectureLayout('tree');
   const fitBefore = fitted.length;
   assert.equal(field.nodes[0].x, 100);

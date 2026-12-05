@@ -16,7 +16,7 @@ function realNavigation(h,renderer,isolation,pins){
  Object.assign(c,{G:{byId:{[id]:{id,kind:'function',label:'p06',path:'portable::p06'},[other]:{id:other,kind:'function',label:'p03'}}},ARCH_PROJECTION:layout,
   ARCH_PIN_ANALYSIS:owner,ARCH_PIN_ACTIVE:{nodeIds:new Set([id,other]),boundaryContextNodeIds:new Set()},ARCH_ANALYSIS_KEY:c.pinKey(pins),ENTRY_EFFECT_HIGHLIGHT_OWNER:owner,ARCH_TREE_OVERRIDES:new Map([['keep-tree',false]]),ARCH_NODE_FILTER:new Set(['function']),ARCH_EDGE_FILTER:new Set(['call']),
   packageDescription:()=>'',declarationDescription:()=>'',bodyDescription:()=>'',nativeEvidence:()=>'',nativeAnalysisDescription:()=>'',hideOthers:isolation,hob:{textContent:isolation?'show others':'hide others'},
-  graph:{setConfig(){},pause(){}},draw(){},refreshSupplyVisibility(){},minimap:{refreshViewport(){},visible},camera,
+  graph:{setConfig(){},pause(){}},draw(){},refreshSupplyVisibility(){},minimap:{refreshViewport(){},visible},camera,visibilityTooltip:{},
   measurementPicks:0,MEASUREMENT_PICK(){c.measurementPicks++;},fitCalls:0});
  c.STATE_UI.pins=pins;c.STATE_UI.hasProcedure=()=>false;
  c.UIAPI={select(ids){selected.splice(0,selected.length,...ids);},clear(){selected.length=0;},refreshRouteEdges(){},fitSelection(){c.fitCalls++;}};

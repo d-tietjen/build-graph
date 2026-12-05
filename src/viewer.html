@@ -150,6 +150,15 @@
   #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
   #tip { position: absolute; pointer-events: none; background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 380px; opacity: 0; z-index: 6; }
   #tip b { color: #58a6ff; } #tip .k { color: #8b949e; }
+  .architecture-bar { position: absolute; top: 10px; left: 12px; right: 12px; z-index: 9;
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; pointer-events: none; }
+  .architecture-bar > * { pointer-events: auto; }
+  .toolbar-tooltip { position: absolute; top: calc(100% + 6px); z-index: 1;
+    width: max-content; max-width: min(280px, 100%); padding: 6px 9px;
+    border: 1px solid #526277; border-radius: 6px; background: #1b2532; color: #edf3fa;
+    font-size: 12px; box-shadow: 0 3px 12px #0007; }
+  .toolbar-tooltip::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 7px; }
+  .toolbar-tooltip[hidden], #function-coverage[open] + .toolbar-tooltip { display: none; }
   #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8b949e; font-size: 13px; z-index: 4; pointer-events: none; }
   #hint { position: absolute; bottom: 10px; left: 12px; color: #8b949e; font-size: 11px; z-index: 5; }
   .architecture-minimap { position: absolute; right: 12px; bottom: 12px; width: 220px; height: 154px;
@@ -1344,17 +1353,49 @@ function fitSeedToLayoutSpace(G, space) {
 function mkbtn(label, fn) { var b = document.createElement("button"); b.textContent = label; b.style.cssText = "padding:5px 10px;background:#161b22;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;cursor:pointer;font-size:12px;"; if (fn) b.onclick = fn; return b; }
 function controlBar(stage) {
   var bar = document.createElement("div"); bar.className = "architecture-bar";
-  bar.style.cssText = "position:absolute;top:10px;right:12px;z-index:6;display:flex;gap:6px;align-items:center;";
   var coverage = document.createElement("details"); coverage.id = "function-coverage";
   coverage.style.cssText = "max-width:480px;font-size:11px;color:#c9d1d9;";
   var summary = document.createElement("summary"); summary.textContent = "Capture coverage";
-  summary.title = "See what this build captured and where coverage is limited.";
   var detail = document.createElement("div"); detail.id = "function-coverage-detail";
   detail.textContent = ARCH_COVERAGE_TEXT;
-  detail.style.cssText = "position:absolute;right:0;top:30px;max-width:480px;padding:8px;background:#161b22;border:1px solid #30363d;border-radius:6px;line-height:1.5;";
+  detail.style.cssText = "position:absolute;right:0;top:calc(100% + 6px);max-width:min(480px,100%);padding:8px;background:#161b22;border:1px solid #30363d;border-radius:6px;line-height:1.5;";
   coverage.appendChild(summary); coverage.appendChild(detail); bar.appendChild(coverage);
+  mountToolbarTooltip(bar, summary, "coverage-tooltip", "See what this build captured and where coverage is limited.");
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    var tooltip = bar.querySelector(".toolbar-tooltip:not([hidden])");
+    if (tooltip) tooltip.hidden = true;
+  });
   stage.appendChild(bar);
   return bar;
+}
+
+function mountToolbarTooltip(bar, control, id, text) {
+  var tooltip = document.createElement("span");
+  tooltip.id = id; tooltip.className = "toolbar-tooltip"; tooltip.textContent = text; tooltip.hidden = true;
+  tooltip.setAttribute("role", "tooltip");
+  control.setAttribute("aria-describedby", id);
+  bar.appendChild(tooltip);
+
+  function show() {
+    var previous = bar.querySelector(".toolbar-tooltip:not([hidden])");
+    if (previous && previous !== tooltip) previous.hidden = true;
+    tooltip.hidden = false;
+    var rect = control.getBoundingClientRect();
+    var width = tooltip.offsetWidth;
+    var left = rect.left + (rect.width - width) / 2 - bar.getBoundingClientRect().left;
+    tooltip.style.left = Math.max(0, Math.min(left, bar.clientWidth - width)) + "px";
+  }
+  control.addEventListener("mouseenter", show);
+  control.addEventListener("focus", show);
+  control.addEventListener("mouseleave", function (event) {
+    if (!tooltip.contains(event.relatedTarget) && !control.matches(":focus-visible")) tooltip.hidden = true;
+  });
+  tooltip.addEventListener("mouseleave", function (event) {
+    if (event.relatedTarget !== control && !control.matches(":focus-visible")) tooltip.hidden = true;
+  });
+  control.addEventListener("blur", function () { tooltip.hidden = true; });
+  return tooltip;
 }
 
 function mountArchitectureMinimap(stage, hooks) {
@@ -5492,7 +5533,7 @@ function bootCanvas(initialLayoutRequest) {
       fitSelection: function () { fitVisible(); },
       setIsolation: function (active) {
         hideOthers = active; hob.textContent = active ? "show others" : "hide others";
-        hob.title = active ? "Show nodes outside the current selection." : "Hide nodes outside the current selection.";
+        visibilityTooltip.textContent = active ? "Show nodes outside the current selection." : "Hide nodes outside the current selection.";
         draw(); if (minimap) minimap.refreshViewport();
       },
       setSupplyChainScope: function (ids) {
@@ -5568,14 +5609,14 @@ function bootCanvas(initialLayoutRequest) {
       }
     }
     var fit = mkbtn("fit", fitVisible);
-    fit.title = "Zoom to fit the visible graph.";
     bar.appendChild(fit);
+    mountToolbarTooltip(bar, fit, "fit-tooltip", "Zoom to fit the visible graph.");
     var fitSel = mkbtn("fit sel", fitVisible);
-    fitSel.title = "Fit the visible graph. Use Hide others to frame only the current selection.";
     bar.appendChild(fitSel);
+    mountToolbarTooltip(bar, fitSel, "fit-selection-tooltip", "Fit the visible graph. Use Hide others to frame only the current selection.");
     var hob = mkbtn("hide others", function () { api.setIsolation(!hideOthers); });
-    hob.title = "Hide nodes outside the current selection.";
     bar.appendChild(hob);
+    var visibilityTooltip = mountToolbarTooltip(bar, hob, "visibility-tooltip", "Hide nodes outside the current selection.");
     mountUI(api);
     openInitialFocus();
     api.setActive(ARCH_ACTIVE);
