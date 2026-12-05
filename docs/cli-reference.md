@@ -179,13 +179,13 @@ reference views.
 
 ### Choose an Analysis Tab
 
-**Network map** opens the graph. Click a node to inspect its details. The
+**Network map** opens the graph. Click a node to open its details in the right sidebar. The
 **Requests** group contains the function picker and path queries.
 **Analysis** groups code and dependency checks.
 **Evidence** contains documentation search, measurements, build comparisons,
 and test candidates.
 
-Use the chevron at the bottom of either feature panel to collapse or reopen it.
+Use the chevron at the bottom of a sidebar to collapse or reopen it.
 On wide screens, the navigation chevron switches between labeled tabs and icons.
 
 | Tab | Start here |

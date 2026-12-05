@@ -8,7 +8,7 @@ const disclosure=h=>{const p=descendants(panel(h)).find(e=>e.tagName==='pre'&&e.
 async function until(fn){const end=performance.now()+6000;while(!fn()){assert(performance.now()<end,'comment UI completed');await new Promise(r=>setTimeout(r,5));}}
 function realNavigation(h,renderer,isolation,pins){
  const html=fs.readFileSync(require.resolve('../src/viewer.html'),'utf8'),c=h.context,id='item:portable:p06',other='item:portable:p03';
- for(const name of ['esc','mkbtn','pinKey','recordedPinAnalysis','functionFocusIds','refreshFunctionFocus','showFunctionDetail']){
+ for(const name of ['esc','mkbtn','pinKey','recordedPinAnalysis','functionFocusIds','refreshFunctionFocus','setDetailPanelVisible','showFunctionDetail']){
   const start=html.indexOf('function '+name+'('),end=html.indexOf('\nfunction ',start+1);assert(start>=0&&end>start,name);vm.runInNewContext(html.slice(start,end),c);
  }
  const selectors=new Map(),detail=c.document.getElementById('detail');detail.querySelector=selector=>{if(!selectors.has(selector))selectors.set(selector,element());return selectors.get(selector);};
@@ -26,14 +26,14 @@ function realNavigation(h,renderer,isolation,pins){
  const rendererStart=html.indexOf(marker);assert(rendererStart>=0,renderer);const start=html.indexOf('setIsolation: function (active) {',rendererStart),end=start+html.slice(start).search(/\n\s*},/);
  assert(start>=rendererStart&&end>start,'actual renderer isolation method');vm.runInNewContext('UIAPI.setIsolation = '+html.slice(start+'setIsolation: '.length,end)+'\n};',c);
  const filter=c.ARCH_NODE_FILTER,edges=c.ARCH_EDGE_FILTER,tree=c.ARCH_TREE_OVERRIDES;
- return {id,detail,selected,check(){assert.equal(c.hideOthers,isolation);assert.equal(c.hob.textContent,isolation?'show others':'hide others');assert.equal(c.minimap.visible,visible);assert.deepEqual(visible,['keep-tree']);assert.equal(c.camera,camera);assert.deepEqual(camera,{x:10,y:20,k:2});assert.equal(c.fitCalls,0);assert.equal(c.measurementPicks,0);assert.equal(c.STATE_UI.pins,pins);assert.equal(c.ARCH_PIN_ANALYSIS,owner);assert.equal(c.ENTRY_EFFECT_HIGHLIGHT_OWNER,owner);assert.equal(c.ARCH_PROJECTION,layout);assert.equal(c.ARCH_NODE_FILTER,filter);assert.equal(c.ARCH_EDGE_FILTER,edges);assert.equal(c.ARCH_TREE_OVERRIDES,tree);}};
+ return {id,detail,detailPanel:c.document.getElementById('node-details-panel'),selected,check(){assert.equal(c.hideOthers,isolation);assert.equal(c.hob.textContent,isolation?'show others':'hide others');assert.equal(c.minimap.visible,visible);assert.deepEqual(visible,['keep-tree']);assert.equal(c.camera,camera);assert.deepEqual(camera,{x:10,y:20,k:2});assert.equal(c.fitCalls,0);assert.equal(c.measurementPicks,0);assert.equal(c.STATE_UI.pins,pins);assert.equal(c.ARCH_PIN_ANALYSIS,owner);assert.equal(c.ENTRY_EFFECT_HIGHLIGHT_OWNER,owner);assert.equal(c.ARCH_PROJECTION,layout);assert.equal(c.ARCH_NODE_FILTER,filter);assert.equal(c.ARCH_EDGE_FILTER,edges);assert.equal(c.ARCH_TREE_OVERRIDES,tree);}};
 }
 for(const worker of [false,true]){
  const mode=worker?'worker':'fallback';
  for(const renderer of ['gpu','canvas'])for(const isolation of [false,true])for(const pins of [[],['keep-pin']])test(mode+': real '+renderer+' comment navigation preserves isolation '+isolation+' with '+pins.length+' pins',async()=>{
   const h=await harness(worker,F.graph(),{allowEmptyEntries:true});try{
    const nav=realNavigation(h,renderer,isolation,pins),built=await h.ui.runCommentQuery({op:'indexComments',repositoryScope:scope}),result=await h.ui.runCommentQuery({op:'searchComments',repositoryScope:scope,index:normalized(built.data.index),query:'credential'}),hit=result.data.results.find(r=>r.graphNodeId===nav.id);assert(hit,'related function result');
-   button(h,hit.record.declaration.path+' · '+hit.record.kind).listeners.click();nav.check();assert.equal(h.context.DETAIL_ID,nav.id);assert.equal(h.context.ARCH_FOCUS_ID,nav.id);assert.equal(h.context.COMMENT_SELECTION.occurrenceId,hit.record.occurrenceId);assert.deepEqual(nav.selected,[nav.id,'item:portable:p03']);assert.equal(nav.detail.style.display,'block');assert.match(nav.detail.innerHTML,/p06/);
+   button(h,hit.record.declaration.path+' · '+hit.record.kind).listeners.click();nav.check();assert.equal(h.context.DETAIL_ID,nav.id);assert.equal(h.context.ARCH_FOCUS_ID,nav.id);assert.equal(h.context.COMMENT_SELECTION.occurrenceId,hit.record.occurrenceId);assert.deepEqual(nav.selected,[nav.id,'item:portable:p03']);assert.equal(nav.detailPanel.hidden,false);assert.match(nav.detail.innerHTML,/p06/);
    const details=await h.ui.queryCommentDetails({op:'commentDetails',nodeId:nav.id,occurrenceId:hit.record.occurrenceId});assert.equal(details.data.records[0].record.text,hit.record.text);
    h.context.STATE_UI.pins=[];h.context.showFunctionDetail(nav.id,true);assert.equal(h.context.hideOthers,true,'ordinary graph selection retains legacy isolation');assert.equal(h.context.measurementPicks,1,'ordinary selection retains measurement navigation');
   }finally{h.dispose();}

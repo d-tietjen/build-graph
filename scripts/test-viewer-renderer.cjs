@@ -304,6 +304,7 @@ const pendingCPUColors=verifyCPUColors();
 {
   const ArchitectureOrganization = require('../src/architecture-organization.js');
   const counts = { textContent: 'Field counts' };
+  const detailPanel = { hidden: true };
   const endpointCalls = [];
   const detail = {
     innerHTML: '', style: {},
@@ -325,7 +326,9 @@ const pendingCPUColors=verifyCPUColors();
     FLOW_UI: { setCallEndpoint(kind, id) { endpointCalls.push([kind, id]); } },
     UIAPI: { fitSelection() {} },
     document: {
-      getElementById(id) { return id === 'counts' ? counts : id === 'detail' ? detail : null; },
+      getElementById(id) {
+        return { counts, detail, 'node-details-panel': detailPanel }[id] || null;
+      },
       createElement() { return { textContent: '', className: '' }; }
     },
     buildG(data) {
@@ -352,7 +355,7 @@ const pendingCPUColors=verifyCPUColors();
   const projectBegin = html.indexOf('function setFunctionProjection(overview, model) {');
   const projectEnd = html.indexOf('function functionFocusIds()', projectBegin);
   const focusEnd = html.indexOf(refreshFunctionFocusStart, projectEnd);
-  const detailBegin = html.indexOf('\nfunction showFunctionDetail(');
+  const detailBegin = html.indexOf('\nfunction setDetailPanelVisible(');
   const detailEnd = html.indexOf('\nfunction showDetail(', detailBegin);
   assert.ok(projectBegin >= 0 && projectEnd > projectBegin && focusEnd > projectEnd &&
     detailBegin >= 0 && detailEnd > detailBegin);
@@ -418,6 +421,7 @@ const pendingCPUColors=verifyCPUColors();
     ['call', 'native_call'], 'parallel alternatives to one target remain separate projected links');
   context.G = context.ARCH_FUNCTION_G;
   context.showFunctionDetail('boundary');
+  assert.equal(detailPanel.hidden, false, 'opening function details shows the docked panel');
   assert.match(detail.innerHTML, /Body unavailable · named MIR callee/);
   assert.match(detail.innerHTML, /external::foo::&lt;T&gt;/);
   assert.doesNotMatch(detail.innerHTML, /opaque-symbol-id/, 'opaque ID is not shown as a human callee');

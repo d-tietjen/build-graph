@@ -15,7 +15,7 @@
   .sidebar-content[hidden] { display: none; }
   .sidebar-footer { flex: none; display: flex; justify-content: flex-end; padding: 5px;
     border-top: 1px solid #232a33; }
-  :is(#sidebar-nav, #left-sidebar, #request-panel).is-collapsed { flex-basis: 46px; width: 46px; }
+  :is(#sidebar-nav, #left-sidebar, .right-sidebar).is-collapsed { flex-basis: 46px; width: 46px; }
   .viewer-sidebar.is-collapsed .sidebar-footer { margin-top: auto; justify-content: center; }
   .viewer-sidebar .sidebar-toggle { display: grid; place-items: center; width: 34px; height: 34px;
     padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent;
@@ -119,11 +119,10 @@
   button.facet-label { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   #connectionlist .row { cursor: default; }
   #connectionlist .sw { height: 2px; border-radius: 0; }
-  #request-panel { flex: 0 0 clamp(230px, 23vw, 350px); --collapse-arrow: 180deg;
+  .right-sidebar { flex: 0 0 clamp(230px, 23vw, 350px); --collapse-arrow: 180deg;
     border-left: 1px solid #30363d; background: #10161e; }
-  #request-sidebar-content { padding: 14px; }
-  #request-panel .sidebar-footer { justify-content: flex-start; }
-  #request-panel.is-collapsed .sidebar-footer { justify-content: center; }
+  .right-sidebar .sidebar-content { padding: 14px; }
+  .right-sidebar .sidebar-footer { justify-content: flex-start; }
   #request-panel h2 { margin: 0 0 12px; font-size: 15px; }
   #request-panel .muted { color: #a1adbc; overflow-wrap: anywhere; }
   #request-sidebar-content button { background: #1a222d; color: #e6edf3; border: 1px solid #384552; border-radius: 5px; padding: 5px 8px; cursor: pointer; text-align: left; }
@@ -135,15 +134,16 @@
   #request-order { margin: 8px 0; padding-left: 24px; }
   #request-order li { margin-bottom: 6px; overflow-wrap: anywhere; }
   #request-order small { display: block; color: #a1adbc; }
-  #request-panel[hidden],
-  #app:is(.flow-active, .call-active, .state-active, .waterfall-active) #request-panel { display: none; }
+  .right-sidebar[hidden],
+  #request-panel:not([hidden]) + #node-details-panel,
+  #app:is(.flow-active, .call-active, .state-active, .waterfall-active) .right-sidebar { display: none; }
   @media (max-width: 800px) {
     #app { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: auto minmax(180px, 1fr) auto; }
     #sidebar-nav { grid-area: 1 / 1 / 4 / 2; }
     #left-sidebar { grid-area: 1 / 2; max-height: 25vh; --collapse-arrow: 90deg; }
     #stage { grid-area: 2 / 2; }
-    #request-panel { grid-area: 3 / 2; max-height: 35vh; border-left: 0; --collapse-arrow: -90deg; }
-    #left-sidebar.is-collapsed, #request-panel.is-collapsed { width: auto; }
+    .right-sidebar { grid-area: 3 / 2; max-height: 35vh; border-left: 0; --collapse-arrow: -90deg; }
+    :is(#left-sidebar, .right-sidebar).is-collapsed { width: auto; }
     #request-functions { max-height: 100px; }
   }
   #stage { flex: 1; position: relative; overflow: hidden; }
@@ -163,8 +163,7 @@
   #stage.flow-active > .architecture-minimap, #stage.call-active > .architecture-minimap,
   #stage.state-active > .architecture-minimap, #stage.waterfall-active > .architecture-minimap { display: none !important; }
   .swatch-legend { display: inline-block; width: 18px; height: 2px; background: #e3b341; vertical-align: middle; margin-right: 5px; }
-  #detail { position: absolute; top: 10px; left: 12px; width: 320px; max-height: calc(100% - 24px); overflow: auto;
-    background: rgba(13,17,23,.94); border: 1px solid #30363d; border-radius: 8px; padding: 10px 12px; z-index: 7; display: none; font-size: 12px; }
+  #detail { font-size: 12px; overflow-wrap: anywhere; }
   #detail .dh { font-weight: 600; color: #58a6ff; font-size: 13px; }
   #detail .dk { color: #8b949e; } #detail .dsrc { color: #8b949e; font-size: 11px; margin: 1px 0 6px; word-break: break-all; }
   #detail .depth { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; color: #8b949e; font-size: 11px; margin: 7px 0 2px; }
@@ -174,7 +173,9 @@
   #detail .ne { padding: 2px 4px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
   #detail .ne:hover { background: #161b22; } #detail .ne .nn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #detail .ne .nx { color: #8b949e; font-size: 10px; } #detail .more { color: #8b949e; font-size: 11px; padding: 2px 4px; }
-  #detail .close { float: right; cursor: pointer; color: #8b949e; padding: 0 3px; } #detail .close:hover { color: #e6edf3; }
+  #node-details-close { float: right; margin-left: 8px; cursor: pointer; color: #b4c0cf;
+    padding: 0 6px; background: transparent; border: 1px solid transparent; border-radius: 5px; font-size: 16px; }
+  #node-details-close:hover { color: #e6edf3; background: #1b2532; }
   #modebar { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
   #modebar button, #state-side button, #state-stage button, #waterfall-side button, #waterfall-stage button, #call-side button, #call-stage button, #flow-side button, #flow-stage button { background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #c9d1d9; cursor: pointer; padding: 4px 7px; }
   #modebar button.active { background: #173153; border-color: #58a6ff; color: #e6edf3; }
@@ -297,19 +298,19 @@
   .flow-event.body_unavailable { border-color: #e3b341; }
   .flow-event.pinned { background: #173153; border-color: #58a6ff; }
   .flow-event:hover { background: #1d2b3b; opacity: 1; }
-  #stage.flow-active > #cv, #stage.flow-active > #tip, #stage.flow-active > #detail,
+  #stage.flow-active > #cv, #stage.flow-active > #tip,
   #stage.flow-active > #overlay, #stage.flow-active > #hint, #stage.flow-active > .architecture-bar { display: none !important; }
   #stage.flow-active #flow-stage { display: flex; }
   #app.flow-active #flow-side { display: block; }
-  #stage.call-active > #cv, #stage.call-active > #detail,
+  #stage.call-active > #cv,
   #stage.call-active > #overlay, #stage.call-active > #hint, #stage.call-active > .architecture-bar { display: none !important; }
   #stage.call-active > #tip { z-index: 11; }
   #stage.call-active #call-stage, #app.call-active #call-side { display: block; }
-  #stage.state-active > #cv, #stage.state-active > #tip, #stage.state-active > #detail,
+  #stage.state-active > #cv, #stage.state-active > #tip,
   #stage.state-active > #overlay, #stage.state-active > #hint, #stage.state-active > .architecture-bar { display: none !important; }
   #stage.state-active #state-stage { display: flex; }
   #app.state-active #state-side { display: block; }
-  #stage.waterfall-active > #cv, #stage.waterfall-active > #tip, #stage.waterfall-active > #detail,
+  #stage.waterfall-active > #cv, #stage.waterfall-active > #tip,
   #stage.waterfall-active > #overlay, #stage.waterfall-active > #hint, #stage.waterfall-active > .architecture-bar { display: none !important; }
   #stage.waterfall-active #waterfall-stage { display: flex; }
   #app.waterfall-active #waterfall-side { display: block; }
@@ -430,7 +431,6 @@
   </div>
   <div id="stage">
     <div id="tip"></div>
-    <div id="detail"></div>
     <div id="overlay">loading…</div>
     <div id="hint">scroll to zoom · drag to pan · hover a node · <b>click a node</b> to see its callers/uses</div>
     <div id="state-stage"><div id="state-head"><strong>Whole-application execution statechart</strong><div id="state-render-counts">Indexing compiler MIR…</div><div id="state-notes">Rounded states are recorded MIR operations; arrows are guarded transitions. Orange paths unwind or terminate; curved arrows loop. Calls share procedure bodies; dotted return and unwind continuations belong to their exact callsites. Unknown external bodies remain explicit boundaries. Branch feasibility is not symbolically solved.</div><button id="state-fit-entries" type="button">Application entries</button><button id="state-fit-all" type="button">Whole model overview</button><button id="state-waterfall" type="button">Compare bounded traces</button></div><canvas id="state-canvas"></canvas><div id="state-detail"></div></div>
@@ -438,7 +438,7 @@
     <div id="call-stage"><canvas id="call-canvas"></canvas><div id="call-toolbar"><strong>Radial whole-codebase call graph</strong><div id="call-render-counts">Indexing callable symbols…</div><div>Concentric rings follow call depth; crate sectors group callables. Outer rings show functions with unknown callees and disconnected functions. Solid curved links are known calls; dashed links are callback candidates.</div><button id="call-fit" type="button">Fit all</button></div><div id="call-detail"></div></div>
     <div id="flow-stage"><div id="flow-head"><h2>Compiler call-flow map</h2><div id="flow-status"></div><div id="flow-map-counts"></div><details id="flow-coverage"><summary>Coverage and limits</summary><div id="flow-coverage-list"></div></details><div id="flow-nav"><label>Direction <select id="flow-direction"><option value="lr">Left to right</option><option value="td">Top down</option></select></label><button id="flow-fit" type="button">Fit graph</button><button id="flow-fit-pins" type="button">Focus pins</button><label>Spacing <input id="flow-spacing" type="range" min="0.6" max="2" step="0.1" value="1" /></label><label>Zoom <input id="flow-zoom" type="range" min="0.05" max="2" step="0.01" value="1" /></label><span id="flow-zoom-value">100%</span></div><div id="flow-notes">Collected from MIR by rustc during cargo check, without running the application. Normal successors are shown by default; turn on panic/unwind paths to include cleanup and unwinding. Named calls without a MIR body are marked as partial body coverage while their recorded callsite continuations remain visible. Dynamic targets stay uncertain. Bounds limit view expansion; ordered details retain every event and source location.</div></div><div id="flow-graph"></div><details id="flow-detail"><summary>Ordered path details</summary><div id="flow-traces"></div></details></div>
   </div>
-  <aside id="request-panel" class="viewer-sidebar" aria-labelledby="request-title" hidden>
+  <aside id="request-panel" class="viewer-sidebar right-sidebar" aria-labelledby="request-title" hidden>
     <div id="request-sidebar-content" class="sidebar-content">
     <h2 id="request-title">Request path</h2>
     <label class="sidebar-field"><span>Find a function</span><input id="request-search" type="search" autocomplete="off" /></label>
@@ -454,6 +454,15 @@
     </div>
     <div class="sidebar-footer">
       <button class="sidebar-toggle" type="button" data-sidebar-toggle="request path panel" aria-controls="request-sidebar-content" aria-expanded="true" aria-label="Collapse request path panel" title="Collapse request path panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    </div>
+  </aside>
+  <aside id="node-details-panel" class="viewer-sidebar right-sidebar" aria-label="Node details" hidden>
+    <div id="node-details-content" class="sidebar-content">
+      <button id="node-details-close" type="button" aria-label="Close node details" title="Close node details">×</button>
+      <div id="detail"></div>
+    </div>
+    <div class="sidebar-footer">
+      <button class="sidebar-toggle" type="button" data-sidebar-toggle="node details" aria-controls="node-details-content" aria-expanded="true" aria-label="Collapse node details" title="Collapse node details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
     </div>
   </aside>
 </div>
@@ -1979,13 +1988,16 @@ function neighborhoodIds(id, depth) {
   }
   return Object.keys(seen);
 }
+function setDetailPanelVisible(visible) {
+  document.getElementById("node-details-panel").hidden = !visible;
+  if (UIAPI && UIAPI.resize) UIAPI.resize();
+}
 function showFunctionDetail(id, noFit, preserveContext) {
   var n = G && G.byId[id];
   if (!n || !ARCH_PROJECTION) return;
   ARCH_FOCUS_ID = id; DETAIL_ID = id;
   if (!preserveContext && typeof MEASUREMENT_PICK === "function") MEASUREMENT_PICK(id);
   refreshFunctionFocus(preserveContext);
-  if (!noFit && UIAPI && UIAPI.fitSelection) UIAPI.fitSelection();
   var path = n.flowPaths && n.flowPaths[0] || n.path;
   var d = document.getElementById("detail");
   var selected = functionFocusIds();
@@ -2058,16 +2070,14 @@ function showFunctionDetail(id, noFit, preserveContext) {
     n.nativeSymbol ? "native symbol " + n.nativeSymbol : "",
     n.nativeArtifact || n.calleeArtifact ? "artifact " + (n.nativeArtifact || n.calleeArtifact) : "",
     n.nativeAbi || n.calleeAbi ? "ABI " + (n.nativeAbi || n.calleeAbi) : ""].filter(Boolean).map(esc).join("<br>");
-  d.innerHTML = "<span class='close' title='close'>×</span><div class='dh'>" + esc(n.label) +
+  d.innerHTML = "<div class='dh'>" + esc(n.label) +
     " <span class='dk'>" + esc(n.kind) + "</span></div><div class='dk'>" + esc(n.crate || "") +
     "</div><div class='dsrc'>" + pathDetail + "</div><div class='dk'>" +
     metadata + "<br>" + summary + (referenceDetails.length ? "<br>" + referenceDetails.join("<br>") : "") +
     (n.source_file ? "<br>" + esc(n.source_file) + (n.source_location ? ":" + n.source_location : "") : "") +
     (typeof measurementDetail === "function" ? measurementDetail(id) : "") +
     "</div><div id='function-actions'></div><div id='function-pins'></div>";
-  d.style.display = "block";
   if(typeof renderCommentsForDetail==="function")renderCommentsForDetail(id,d);
-  d.querySelector(".close").onclick = function () { ARCH_FOCUS_ID = null; hideDetail(); refreshFunctionFocus(); };
   var actions = d.querySelector("#function-actions");
   function action(label, callback) { actions.appendChild(mkbtn(label, callback)); }
   action("Use as call-path start", function () { if (FLOW_UI) FLOW_UI.setCallEndpoint("from", id); });
@@ -2093,6 +2103,8 @@ function showFunctionDetail(id, noFit, preserveContext) {
       pinsBox.appendChild(button);
     });
   }
+  setDetailPanelVisible(true);
+  if (!noFit && UIAPI && UIAPI.fitSelection) UIAPI.fitSelection();
 }
 function showDetail(id, preserveContext) {
   if (ARCH_PROJECTION && ARCH_PROJECTION.byId.has(id)) { showFunctionDetail(id,preserveContext,preserveContext); return; }
@@ -2100,8 +2112,7 @@ function showDetail(id, preserveContext) {
   DETAIL_ID = id;
   var d = document.getElementById("detail"), nb = G.adj[id] || [], groups = {};
   nb.forEach(function (e) { var k = e.rel + "|" + e.dir; (groups[k] = groups[k] || []).push(e.other); });
-  var html = "<span class='close' title='close'>×</span>";
-  html += "<div class='dh'>" + esc(n.label) + " <span class='dk'>" + esc(n.kind) + "</span></div>";
+  var html = "<div class='dh'>" + esc(n.label) + " <span class='dk'>" + esc(n.kind) + "</span></div>";
   html += "<div class='dk'>" + esc(packageDescription(n)) + "</div>";
   var declaration = declarationDescription(n);
   if (declaration) html += "<div class='dk'>" + esc(declaration) + "</div>";
@@ -2129,13 +2140,12 @@ function showDetail(id, preserveContext) {
     html += renderGroup(p[0] + " (" + p[1] + ")", "#8b949e", groups[key]);
   });
   if (!nb.length) html += "<div class='dk' style='margin-top:6px'>No captured relations</div>";
-  d.innerHTML = html; d.style.display = "block";
+  d.innerHTML = html;
   if(typeof renderCommentsForDetail==="function")renderCommentsForDetail(id,d);
   var flowButton = d.querySelector("#explore-flow");
   if (flowButton) flowButton.addEventListener("click", function () {
     if (capturedFlow) FLOW_UI.exploreFullPath(n.path); else FLOW_UI.exploreRequestFromSymbol(id);
   });
-  d.querySelector(".close").addEventListener("click", function () { d.style.display = "none"; if (UIAPI) UIAPI.clear(); });
   d.querySelectorAll(".ne").forEach(function (el) { el.addEventListener("click", function () { showDetail(el.getAttribute("data-id")); }); });
   function setDepth(value) {
     var depth = Number(value) || 0;
@@ -2147,8 +2157,10 @@ function showDetail(id, preserveContext) {
   var ctl = d.querySelector("#depthctl");
   if (ctl) ctl.addEventListener("input", function () { setDepth(ctl.value); });
   if(!preserveContext)setDepth(ctl ? ctl.value : 1);
+  setDetailPanelVisible(true);
 }
-function hideDetail() { DETAIL_ID = null; var d = document.getElementById("detail"); if (d) d.style.display = "none"; }
+function hideDetail() { DETAIL_ID = null; setDetailPanelVisible(false); }
+function closeDetail() { ARCH_FOCUS_ID = null; hideDetail(); refreshFunctionFocus(); }
 window.__showDetail = showDetail; // programmatic / test handle (like window.__graph)
 function openInitialFocus() {
   var id = new URLSearchParams(location.search).get("focus");
@@ -2745,7 +2757,8 @@ function navigateCommentResult(hit){
   if(id&&typeof G!=="undefined"&&G&&G.byId&&G.byId[id]){var n=G.byId[id];if(n.kind==="function"||n.kind==="method")showFunctionDetail(id,true,true);else showDetail(id,true);return true;}
   // File records are selectable source evidence even when file nodes are folded
   // out of the current architecture projection. No filters/layout are changed.
-  var parent=document.getElementById("detail");parent.replaceChildren();parent.style.display="block";var heading=document.createElement("strong");heading.textContent=hit.record.file||"Unattached source occurrence";parent.appendChild(heading);appendCommentRows(parent,[hit]);
+  var parent=document.getElementById("detail");parent.replaceChildren();var heading=document.createElement("strong");heading.textContent=hit.record.file||"Unattached source occurrence";parent.appendChild(heading);appendCommentRows(parent,[hit]);
+  setDetailPanelVisible(true);
   if(typeof DETAIL_ID!=="undefined")DETAIL_ID=id;return false;
 }
 function setupCommentsUI(query,cancel,configure){
@@ -5607,6 +5620,7 @@ STATE_UI = deferStatechart(ExecutionModelView.mount(document, function (pins) {
   refreshFunctionFocus();
 }, function (path) { if (FLOW_UI) FLOW_UI.openWaterfall(path); }));
 var graphStage = document.getElementById("stage");
+document.getElementById("node-details-close").addEventListener("click", closeDetail);
 mountSidebarCollapses(document, function () {
   if (UIAPI) UIAPI.resize();
   if (graphStage.classList.contains("call-active")) CALL_UI.resize();

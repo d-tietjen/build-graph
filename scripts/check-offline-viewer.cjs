@@ -79,6 +79,30 @@ async function check() {
     const canvas = page.locator("#cv");
     assert.equal(await requestPanel.isVisible(), false);
     const mapWidth = (await canvas.boundingBox()).width;
+    const detailsPanel = page.locator("#node-details-panel");
+    assert.equal(await detailsPanel.isVisible(), false);
+    const standaloneGraph = JSON.parse(fs.readFileSync(path.join(capture, "graph.json"), "utf8"));
+    const packageNode = standaloneGraph.nodes.find(node => node.attributes.kind === "crate");
+    assert.ok(packageNode, "the capture contains a package node");
+    await page.evaluate(id => window.__showDetail(id), packageNode.id);
+    assert.equal(await detailsPanel.isVisible(), true);
+    assert.equal(await page.locator("#stage #detail").count(), 0);
+    const detailHeading = detailsPanel.locator(".dh");
+    assert.ok((await detailHeading.textContent()).includes(packageNode.label));
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth < width, mapWidth);
+    await page.getByRole("button", { name: "Collapse node details", exact: true }).click();
+    assert.equal(await detailHeading.isVisible(), false);
+    await page.getByRole("button", { name: "Expand node details", exact: true }).click();
+    assert.equal(await detailHeading.isVisible(), true);
+    await page.getByRole("tab", { name: "Request path", exact: true }).click();
+    assert.equal(await requestPanel.isVisible(), true);
+    assert.equal(await detailsPanel.isVisible(), false);
+    await page.getByRole("tab", { name: "Network map", exact: true }).click();
+    assert.equal(await detailHeading.isVisible(), true);
+    await page.getByRole("button", { name: "Close node details", exact: true }).click();
+    assert.equal(await detailsPanel.isVisible(), false);
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth === width, mapWidth);
+
     await page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
     assert.equal(await page.locator("#sidebar-graph .nav-label").isVisible(), false);
     assert.equal(await page.getByRole("tab", { name: "Network map", exact: true }).isVisible(), true);
@@ -152,9 +176,8 @@ async function check() {
 
     // Force the separately served capture path with graph data large enough to
     // exceed the inline limit, while retaining the same known graph topology.
-    const graph = JSON.parse(fs.readFileSync(path.join(capture, 'graph.json'), 'utf8'));
-    graph.hyperedges = [' '.repeat(33 * 1024 * 1024)];
-    fs.writeFileSync(path.join(scratch, 'graph.json'), JSON.stringify(graph));
+    standaloneGraph.hyperedges = [' '.repeat(33 * 1024 * 1024)];
+    fs.writeFileSync(path.join(scratch, 'graph.json'), JSON.stringify(standaloneGraph));
     fs.writeFileSync(path.join(scratch, 'graph.html'), '<title>Legacy capture</title>');
     const external = startViewer(scratch);
     viewers.push(external.child);
