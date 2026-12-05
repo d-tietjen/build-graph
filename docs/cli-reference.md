@@ -129,8 +129,8 @@ placement available when the server cannot provide it.
 ### Browse Structure and Calls
 
 The Field uses the **Network** layout for architecture relationships and
-directed calls. The node and connection type filters in **Graph controls**
-let you narrow what the map displays. The package tree groups Rust
+directed calls. Use the eye icons in **Kinds** and **Connections** to control
+which nodes and edges the map displays. The package tree groups Rust
 toolchain code, workspace code, and dependencies. Select a folder to focus it,
 or use its eye icon to change visibility. **Show all** and **Hide all** reset
 folder visibility. Use the minimap to navigate while keeping the main zoom.
@@ -190,7 +190,7 @@ On wide screens, the navigation chevron switches between labeled tabs and icons.
 
 | Tab | Start here |
 | --- | --- |
-| **Graph controls** | Choose what to show and how to lay out the graph. |
+| **Network map** | Browse packages, source files, node kinds, and connections. |
 | **Call paths** | Pick a start and destination to see the captured connecting calls. |
 | **Dependency advisories** | Load a local OSV snapshot and check whether captured routes reach affected dependencies. |
 | **Comments and documentation** | Search by keyword and select a match to open its symbol or source. Expand semantic options to configure a trusted embedding endpoint. |

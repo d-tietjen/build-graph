@@ -102,7 +102,8 @@ test('grouped navigation opens the map and request panel first and retains panel
   assert.deepEqual(Array.from(markup.matchAll(/class="nav-section" role="group" aria-label="([^"]+)"/g),
     match => match[1]), ['Requests', 'Analysis', 'Evidence']);
   const side = { scrollTop: 27 };
-  const title = { textContent: 'Graph controls' };
+  const networkDescription = { hidden: false };
+  const requestDescription = { hidden: true };
   const requestSearch = { focus() { this.focused = true; } };
   const panels = new Map(tabs.map((tab, index) => {
     assert.ok(html.includes('id="' + tab.panel + '"'), 'tab controls a real panel');
@@ -110,7 +111,8 @@ test('grouped navigation opens the map and request panel first and retains panel
   }));
   const doc = { getElementById(id) {
     if (id === 'side') return side;
-    if (id === 'sidebar-title') return title;
+    if (id === 'network-description') return networkDescription;
+    if (id === 'request-description') return requestDescription;
     if (id === 'request-search') return requestSearch;
     if (id === 'sidebar-nav') return { querySelectorAll: () => tabs };
     return panels.get(id);
@@ -124,7 +126,6 @@ test('grouped navigation opens the map and request panel first and retains panel
   assert.deepEqual(active(), ['graph-panel']);
   comments.listeners.click();
   assert.deepEqual(active(), ['comments-panel']);
-  assert.equal(title.textContent, 'Comments and documentation');
   assert.equal(comments.title, 'Comments and documentation');
   assert.equal(comments.attributes['aria-selected'], 'true');
   assert.equal(comments.tabIndex, 0);
@@ -133,7 +134,7 @@ test('grouped navigation opens the map and request panel first and retains panel
   let prevented = false;
   comments.listeners.keydown({ key: 'Home', preventDefault() { prevented = true; } });
   assert.deepEqual(active(), ['graph-panel']);
-  assert.equal(title.textContent, 'Graph controls');
+  assert.equal(networkDescription.hidden, false);
   assert.equal(side.scrollTop, 27);
   assert.ok(prevented && tabs[0].focused);
   open('comments-panel');
@@ -149,9 +150,12 @@ test('grouped navigation opens the map and request panel first and retains panel
   assert.equal(requestSearch.focused, undefined, 'arrow navigation retains focus on the tab');
   tabs[1].listeners.click();
   assert.ok(requestSearch.focused, 'activating Request path focuses its function picker');
-  assert.equal(title.textContent, 'Graph controls');
+  assert.equal(networkDescription.hidden, true);
+  assert.equal(requestDescription.hidden, false);
   tabs[0].listeners.click();
   assert.deepEqual(active(), ['graph-panel'], 'returning to Network map hides the request panel');
+  assert.equal(networkDescription.hidden, false);
+  assert.equal(requestDescription.hidden, true);
   assert.deepEqual(changes, ['comments-panel', 'graph-panel', 'comments-panel', 'ordered-path-panel',
     'graph-panel', 'request-panel', 'request-panel', 'graph-panel']);
 });

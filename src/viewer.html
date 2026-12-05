@@ -50,7 +50,6 @@
     stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   #left-sidebar { flex: 0 0 300px; border-right: 1px solid #232a33; }
   #side { padding: 16px; }
-  #side h1 { font-size: 18px; line-height: 1.25; margin: 0 0 10px; overflow-wrap: anywhere; }
   #side .muted { color: #a1adbc; font-size: 12px; }
   #sidebar-panels > section[hidden] { display: none; }
   .sidebar-lead { margin: 0 0 14px; color: #b4c1d0; line-height: 1.5; }
@@ -110,19 +109,16 @@
   .tree-visibility-actions { display: flex; justify-content: space-between; gap: 6px; margin: 4px 0 7px; }
   .tree-visibility-actions button { background: #161b22; color: #c9d1d9; border: 1px solid #30363d;
     border-radius: 5px; padding: 3px 7px; cursor: pointer; font: inherit; }
-  #architecture-controls select { width: 100%; margin: 3px 0 7px; padding: 5px 6px; background: #161b22;
-    border: 1px solid #30363d; border-radius: 5px; color: inherit; }
-  #architecture-controls > label { display: block; }
   #graph-search { margin-top: 12px; }
   #graph-search #search, #state-side #state-search { margin: 0; }
-  #architecture-controls .visibility-option { display: flex; align-items: center; gap: 7px; padding: 2px 3px;
-    color: #b8c8da; font-size: 11px; }
-  #architecture-controls .visibility-option input { accent-color: #58a6ff; }
-  #architecture-controls details { margin: 4px 0; }
-  #architecture-controls details > summary { color: #8b949e; font-size: 11px; cursor: pointer; }
   #entry-effects-panel a { display: block; color: #58a6ff; overflow-wrap: anywhere; }
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .c { color: #8b949e; font-size: 11px; }
+  .facet-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .facet-label .n { white-space: normal; }
+  button.facet-label { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  #connectionlist .row { cursor: default; }
+  #connectionlist .sw { height: 2px; border-radius: 0; }
   #request-panel { flex: 0 0 clamp(230px, 23vw, 350px); --collapse-arrow: 180deg;
     border-left: 1px solid #30363d; background: #10161e; }
   #request-sidebar-content { padding: 14px; }
@@ -167,9 +163,6 @@
   #stage.flow-active > .architecture-minimap, #stage.call-active > .architecture-minimap,
   #stage.state-active > .architecture-minimap, #stage.waterfall-active > .architecture-minimap { display: none !important; }
   .swatch-legend { display: inline-block; width: 18px; height: 2px; background: #e3b341; vertical-align: middle; margin-right: 5px; }
-  #edgekey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 2px; font-size: 11px; color: #8b949e; }
-  #edgekey span { display: inline-flex; align-items: center; gap: 5px; }
-  #edgekey i { width: 16px; height: 2px; display: inline-block; }
   #detail { position: absolute; top: 10px; left: 12px; width: 320px; max-height: calc(100% - 24px); overflow: auto;
     background: rgba(13,17,23,.94); border: 1px solid #30363d; border-radius: 8px; padding: 10px 12px; z-index: 7; display: none; font-size: 12px; }
   #detail .dh { font-weight: 600; color: #58a6ff; font-size: 13px; }
@@ -308,23 +301,19 @@
   #stage.flow-active > #overlay, #stage.flow-active > #hint, #stage.flow-active > .architecture-bar { display: none !important; }
   #stage.flow-active #flow-stage { display: flex; }
   #app.flow-active #flow-side { display: block; }
-  #app.flow-active #search, #app.flow-active #cratelist, #app.flow-active #kindlist, #app.flow-active #edgekey, #app.flow-active #architecture-controls { display: none; }
   #stage.call-active > #cv, #stage.call-active > #detail,
   #stage.call-active > #overlay, #stage.call-active > #hint, #stage.call-active > .architecture-bar { display: none !important; }
   #stage.call-active > #tip { z-index: 11; }
   #stage.call-active #call-stage, #app.call-active #call-side { display: block; }
-  #app.call-active #search, #app.call-active #cratelist, #app.call-active #kindlist, #app.call-active #edgekey, #app.call-active #architecture-controls { display: none; }
   #stage.state-active > #cv, #stage.state-active > #tip, #stage.state-active > #detail,
   #stage.state-active > #overlay, #stage.state-active > #hint, #stage.state-active > .architecture-bar { display: none !important; }
   #stage.state-active #state-stage { display: flex; }
   #app.state-active #state-side { display: block; }
-  #app.state-active #search, #app.state-active #cratelist, #app.state-active #kindlist, #app.state-active #edgekey, #app.state-active #architecture-controls { display: none; }
   #stage.waterfall-active > #cv, #stage.waterfall-active > #tip, #stage.waterfall-active > #detail,
   #stage.waterfall-active > #overlay, #stage.waterfall-active > #hint, #stage.waterfall-active > .architecture-bar { display: none !important; }
   #stage.waterfall-active #waterfall-stage { display: flex; }
   #app.waterfall-active #waterfall-side { display: block; }
-  #app.waterfall-active #search, #app.waterfall-active #cratelist, #app.waterfall-active #kindlist, #app.waterfall-active #edgekey, #app.waterfall-active #architecture-controls { display: none; }
-  #app:is(.flow-active, .call-active, .state-active, .waterfall-active) :is(#graph-intro, #graph-search, #graph-legend, #graph-stats) { display: none; }
+  #app:is(.flow-active, .call-active, .state-active, .waterfall-active) :is(#graph-intro, #graph-map-controls, #graph-stats) { display: none; }
 </style>
 </head>
 <body>
@@ -361,19 +350,22 @@
   </div>
   <div id="left-sidebar" class="viewer-sidebar">
   <div id="side" class="sidebar-content">
-    <h1 id="sidebar-title">Graph controls</h1>
     <div id="modebar"><button id="mode-architecture" class="active" type="button">Architecture</button><button id="mode-state" type="button" hidden>Execution flow</button><button id="mode-waterfall" type="button" hidden>Request flow</button><button id="mode-call" type="button" hidden>Call graph</button><button id="mode-flow" type="button" hidden>Sampled paths</button></div>
     <div id="field-scope" class="muted" aria-live="polite" hidden></div>
     <div id="sidebar-panels">
     <section id="graph-panel" role="tabpanel" aria-labelledby="sidebar-graph">
-    <p class="sidebar-lead" id="graph-intro">Browse the full structure or focus on function calls. Select a node to inspect its connections.</p>
+    <p class="sidebar-lead" id="graph-intro">
+      <span id="network-description">See how packages, types, and functions are connected in this build.</span>
+      <span id="request-description" hidden>Trace the recorded call order from a function to a dependent function.</span>
+    </p>
     <div id="graph-stats"><div class="muted" id="counts"></div><div id="engine"></div></div>
     <div id="capture-coverage" class="muted" role="status"></div>
-    <div id="architecture-controls"></div>
-    <label class="sidebar-field" id="graph-search"><span>Find a symbol</span><input id="search" placeholder="Function, type, or module name" autocomplete="off" /></label>
-    <div id="cratelist"></div>
-    <div id="kindlist"></div>
-    <details id="graph-legend" class="sidebar-options"><summary>Connection legend</summary><div id="edgekey"></div></details>
+    <div id="graph-map-controls">
+      <label class="sidebar-field" id="graph-search"><span>Find a symbol</span><input id="search" placeholder="Function, type, or module name" autocomplete="off" /></label>
+      <div id="cratelist"></div>
+      <section aria-labelledby="kinds-heading"><h2 class="sidebar-section-title" id="kinds-heading">Kinds</h2><div id="kindlist"></div></section>
+      <section aria-labelledby="connections-heading"><h2 class="sidebar-section-title" id="connections-heading">Connections</h2><div id="connectionlist"></div></section>
+    </div>
     <div id="state-side"><p>Explore captured branches, loops, and calls. Select a procedure to focus the map, or pin procedures to find the flow that includes all of them.</p><div id="state-counts" class="muted">Indexing MIR states…</div><label class="sidebar-field"><span>Find a procedure</span><input id="state-search" placeholder="Function or source file" autocomplete="off" /></label><div id="state-search-results" class="muted"></div><h2 class="sidebar-section-title">Pinned procedures</h2><div id="state-pins"></div><button id="state-reset" type="button">Reset to whole application</button><div id="state-status" class="muted">All recorded branches and cycles stay in the model.</div><details id="state-evidence" class="sidebar-options"><summary>Analysis evidence appears after a query</summary></details></div>
     <div id="waterfall-side"><div class="listhdr">Request flow variants</div><div id="waterfall-status">Choose a compiled entry or open a function from Architecture.</div><label>Entry / local witness<select id="waterfall-entry"></select></label><label><input id="waterfall-unwind" type="checkbox" /> Include panic and unwind paths</label><button id="waterfall-reset" type="button">Reset entry and variant</button><div class="listhdr">Shared AND pins</div><div id="waterfall-pins"></div><div class="listhdr">Search bounds</div><div class="muted">24 paths · 160 MIR steps · 2 block visits · call depth 12 · 30,000 states. These limits apply to request flow examples; the execution statechart retains the full captured CFG.</div><div class="listhdr">Coverage and limits</div><div id="waterfall-diagnostics"></div></div>
     <div id="call-side"><div class="listhdr">Whole codebase</div><div id="call-counts" class="muted">Indexing callable symbols…</div><div class="listhdr">Find a function</div><input id="call-search" placeholder="function, crate, or source…" autocomplete="off" /><div id="call-results"></div></div>
@@ -1750,53 +1742,87 @@ window.addEventListener("message", function (e) {
 // shared sidebar + tooltip; renderer supplies selectIds(idArray|null) and clearSel()
 function mountUI(api) {
   var selSource = null, selKind = null, sourceSelectionIds = null;
-  function renderArchitectureControls() {
-    var box = document.getElementById("architecture-controls"); box.innerHTML = "";
-    function section(label) { var details = document.createElement("details");
-      details.className = "sidebar-options";
-      var summary = document.createElement("summary"); summary.textContent = label;
-      details.appendChild(summary); box.appendChild(details); return details; }
-    function option(target, name, label, checked, onChange) {
-      var row = document.createElement("label"); row.className = "visibility-option";
-      var input = document.createElement("input"); input.type = "checkbox"; input.checked = checked;
-      input.setAttribute("data-visibility", name);
-      input.addEventListener("change", function () { onChange(input.checked); });
-      var caption = document.createElement("span"); caption.textContent = label;
-      row.appendChild(input); row.appendChild(caption); target.appendChild(row);
+  function visibilityEye(label, state, setVisible) {
+    var eye = document.createElement("button"); eye.type = "button";
+    function paint(next) {
+      state = next;
+      eye.className = "tree-eye " + state;
+      var action = (state === "on" ? "Hide " : "Show ") + label;
+      eye.setAttribute("aria-label", action);
+      eye.setAttribute("aria-pressed", state === "mixed" ? "mixed" : String(state === "on"));
+      eye.title = state === "mixed" ? "Some contents visible" : action;
+      eye.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z'/><circle cx='12' cy='12' r='3'/>" +
+        (state === "off" ? "<path d='M3 21 21 3'/>" : "") + "</svg>";
     }
-    var layout = document.createElement("div");
-    layout.className = "muted sidebar-section-title";
-    layout.textContent = "Network layout";
-    box.appendChild(layout);
-    var nodeSection = section("Filter node types");
-    Object.keys(G.kinds).sort().forEach(function (kind) {
-      option(nodeSection, "node:" + kind, kind.replace(/_/g, " "), !ARCH_NODE_FILTER || ARCH_NODE_FILTER.has(kind),
-        function (enabled) {
-          if (!ARCH_NODE_FILTER) ARCH_NODE_FILTER = new Set(Object.keys(G.kinds));
-          if (enabled) ARCH_NODE_FILTER.add(kind); else ARCH_NODE_FILTER.delete(kind);
-          applyTreeVisibility();
-        });
+    paint(state);
+    eye.addEventListener("click", function (event) {
+      event.stopPropagation();
+      var visible = state !== "on";
+      setVisible(visible);
+      paint(visible ? "on" : "off");
     });
+    return eye;
+  }
+  function facetRow(key, label, count, color, eye, pick) {
+    var row = document.createElement("div"); row.className = "row"; row.setAttribute("data-v", key);
+    var item = document.createElement(pick ? "button" : "span"); item.className = "facet-label";
+    var swatch = document.createElement("span"); swatch.className = "sw"; swatch.style.background = color;
+    var name = document.createElement("span"); name.className = "n"; name.textContent = label;
+    var total = document.createElement("span"); total.className = "c"; total.textContent = count.toLocaleString();
+    item.appendChild(swatch); item.appendChild(name); item.appendChild(total);
+    if (pick) { item.type = "button"; item.addEventListener("click", pick); }
+    row.appendChild(item); row.appendChild(eye);
+    return row;
+  }
+  function renderKinds() {
+    var box = document.getElementById("kindlist"); box.innerHTML = "";
+    var kinds = Object.keys(G.kinds).sort(function (a, b) { return G.kinds[b] - G.kinds[a]; });
+    kinds.forEach(function (kind) {
+      var label = kind.replace(/_/g, " ");
+      var visible = !ARCH_NODE_FILTER || ARCH_NODE_FILTER.has(kind);
+      var eye = visibilityEye(label, visible ? "on" : "off", function (enabled) {
+        if (!ARCH_NODE_FILTER) ARCH_NODE_FILTER = new Set(kinds);
+        if (enabled) ARCH_NODE_FILTER.add(kind); else ARCH_NODE_FILTER.delete(kind);
+        applyTreeVisibility();
+      });
+      box.appendChild(facetRow(kind, label, G.kinds[kind], KIND_COLORS[kind] || DEFAULT_COLOR, eye,
+        function () { pickKind(kind); }));
+    });
+  }
+  function renderConnections() {
+    var box = document.getElementById("connectionlist"); box.innerHTML = "";
     var labels = { call: "Captured calls", native_call: "Proven native calls",
       boundary: "Named callee boundaries", candidate: "Possible dispatch / callback",
       reference: "Callback registration · nonexecution", trait_reference: "Trait capability · nonexecution",
       architecture_call: "Unverified architecture calls", aggregate_call: "Aggregate member calls",
       dependency: "Cargo dependencies", native_link: "Native links", contains: "Contains",
       use: "Uses", impl: "Implements", struct: "Structural / type" };
-    var cats = new Set(G.links.map(function (link) { return link.cat || relCat(link.rel); }));
-    var edgeSection = section("Filter connection types");
-    Array.from(cats).sort().forEach(function (cat) {
-      option(edgeSection, "edge:" + cat, labels[cat] || cat.replace(/_/g, " "),
-        !ARCH_EDGE_FILTER || ARCH_EDGE_FILTER.has(cat), function (enabled) {
-          if (!ARCH_EDGE_FILTER) ARCH_EDGE_FILTER = new Set(cats);
-          if (enabled) ARCH_EDGE_FILTER.add(cat); else ARCH_EDGE_FILTER.delete(cat);
-          if (api.setConnectionVisibility) api.setConnectionVisibility();
-        });
+    var counts = new Map();
+    G.links.forEach(function (link) {
+      var cat = link.cat || relCat(link.rel);
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    });
+    var categories = Array.from(counts.keys()).sort(function (a, b) {
+      return counts.get(b) - counts.get(a) || a.localeCompare(b);
+    });
+    categories.forEach(function (cat) {
+      var label = labels[cat] || cat.replace(/_/g, " ");
+      var visible = !ARCH_EDGE_FILTER || ARCH_EDGE_FILTER.has(cat);
+      var eye = visibilityEye(label, visible ? "on" : "off", function (enabled) {
+        if (!ARCH_EDGE_FILTER) ARCH_EDGE_FILTER = new Set(categories);
+        if (enabled) ARCH_EDGE_FILTER.add(cat); else ARCH_EDGE_FILTER.delete(cat);
+        if (api.setConnectionVisibility) api.setConnectionVisibility();
+      });
+      box.appendChild(facetRow(cat, label, counts.get(cat), EDGE_COLORS[cat] || DEFAULT_COLOR, eye));
     });
   }
   function mark() {
     document.querySelectorAll("#cratelist .row").forEach(function (r) { r.classList.toggle("sel", r.getAttribute("data-v") === selSource); });
-    document.querySelectorAll("#kindlist .row").forEach(function (r) { r.classList.toggle("sel", r.getAttribute("data-v") === selKind); });
+    document.querySelectorAll("#kindlist .row").forEach(function (r) {
+      var selected = r.getAttribute("data-v") === selKind;
+      r.classList.toggle("sel", selected);
+      r.querySelector(".facet-label").setAttribute("aria-pressed", String(selected));
+    });
   }
   function clearFacets() {
     selSource = null; selKind = null; sourceSelectionIds = null;
@@ -1881,21 +1907,9 @@ function mountUI(api) {
       count.className = "c"; count.textContent = n.count;
       row.appendChild(count);
 
-      if (n.kind === "folder") {
-        var eye = document.createElement("button"); eye.type = "button";
-        eye.className = "tree-eye " + n.visibilityState;
-        eye.setAttribute("aria-label", (n.visibilityState === "on" ? "Hide " : "Show ") + n.label);
-        eye.setAttribute("aria-pressed", n.visibilityState === "mixed" ? "mixed" :
-          n.visibilityState === "on" ? "true" : "false");
-        eye.title = n.visibilityState === "mixed" ? "Some contents visible" :
-          n.visibilityState === "on" ? "Hide folder" : "Show folder";
-        eye.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z'/><circle cx='12' cy='12' r='3'/>" +
-          (n.visibilityState === "off" ? "<path d='M3 21 21 3'/>" : "") + "</svg>";
-        eye.addEventListener("click", function (event) {
-          event.stopPropagation(); setTreeVisibility(n, n.visibilityState !== "on"); renderSourceTree();
-        });
-        row.appendChild(eye);
-      }
+      if (n.kind === "folder") row.appendChild(visibilityEye(n.label, n.visibilityState, function (visible) {
+        setTreeVisibility(n, visible); renderSourceTree();
+      }));
 
       row.addEventListener("click", function () { pickSource(n); });
       row.addEventListener("dblclick", function () { if (n.children.length) { n.open = !n.open; renderSourceTree(); } });
@@ -1904,17 +1918,6 @@ function mountUI(api) {
     }
     G.sourceTree.forEach(addNode);
     mark();
-  }
-  function buildList(id, header, entries, colorFn, onPick) {
-    var box = document.getElementById(id); box.innerHTML = "";
-    var h = document.createElement("div"); h.className = "listhdr"; h.textContent = header; box.appendChild(h);
-    entries.forEach(function (e) {
-      var row = document.createElement("div"); row.className = "row"; row.setAttribute("data-v", e.key);
-      row.innerHTML = "<span class='sw' style='background:" + colorFn(e.key) + "'></span><span class='n'></span><span class='c'></span>";
-      row.querySelector(".n").textContent = e.key; row.querySelector(".c").textContent = e.count;
-      row.addEventListener("click", function () { onPick(e.key); });
-      box.appendChild(row);
-    });
   }
   function refreshSidebar() {
     if (selSource) {
@@ -1930,9 +1933,9 @@ function mountUI(api) {
       } else { selSource = null; sourceSelectionIds = null; ARCH_SOURCE_REVEAL_IDS = null; }
     }
     applyTreeVisibility();
-    renderArchitectureControls();
     renderSourceTree();
-    buildList("kindlist", "kinds · click to select", Object.keys(G.kinds).sort(function (a, b) { return G.kinds[b] - G.kinds[a]; }).map(function (k) { return { key: k, count: G.kinds[k] }; }), function (k) { return KIND_COLORS[k] || DEFAULT_COLOR; }, pickKind);
+    renderKinds();
+    renderConnections();
     if (applySearch()) return;
     if (selKind && !G.idsByKind[selKind]) selKind = null;
     if (selSource) api.select(sourceSelectionIds);
@@ -1945,25 +1948,6 @@ function mountUI(api) {
     if (!e.target.value) { selSource = null; selKind = null; sourceSelectionIds = null;
       ARCH_SOURCE_REVEAL_IDS = null; applyTreeVisibility(); mark(); api.clear(); return; }
     applySearch();
-  });
-  // edge color key
-  var ek = document.getElementById("edgekey"); ek.innerHTML = "";
-  [["call", "captured calls →"], ["native_call", "proven native calls →"],
-    ["candidate", "possible call →"], ["boundary", "body unavailable →"],
-    ["architecture_call", "unverified architecture call →"],
-    ["aggregate_call", "aggregate member call →"],
-    ["reference", "callback reference →"], ["trait_reference", "trait capability →"],
-    ["dependency", "Cargo depends on"], ["native_link", "links native library"],
-    ["contains", "package contains"], ["use", "uses"], ["impl", "implements"],
-    ["struct", "structural"]].forEach(function (e) {
-    var s = document.createElement("span");
-    s.innerHTML = "<i style='background:" + EDGE_COLORS[e[0]] + "'></i>" + e[1];
-    ek.appendChild(s);
-  });
-  [["#58a6ff", "workspace package"], ["#a371f7", "dependency package"],
-    ["#ffa657", "native function"], ["#56d4dd", "native library"]].forEach(function (e) {
-    var s = document.createElement("span");
-    s.innerHTML = "<i style='background:" + e[0] + "'></i>" + e[1]; ek.appendChild(s);
   });
 }
 
@@ -2594,8 +2578,9 @@ function showFieldPanel(panel, userSelection) {
 }
 function mountSidebarNavigation(doc, onChange) {
   var side = doc.getElementById("side");
-  var title = doc.getElementById("sidebar-title");
   var requestPanel = doc.getElementById("request-panel");
+  var networkDescription = doc.getElementById("network-description");
+  var requestDescription = doc.getElementById("request-description");
   var tabs = Array.from(doc.getElementById("sidebar-nav").querySelectorAll("[role=tab]"));
   var controls = tabs.map(function (tab) { return tab.getAttribute("aria-controls"); });
   // The request tab foregrounds the right panel while retaining the map controls.
@@ -2613,10 +2598,11 @@ function mountSidebarNavigation(doc, onChange) {
         side.scrollTop = offsets.get(next.id) || 0;
       }
       active = index;
-      requestPanel.hidden = controls[active] !== "request-panel";
+      var requestActive = controls[active] === "request-panel";
+      requestPanel.hidden = requestDescription.hidden = !requestActive;
+      networkDescription.hidden = requestActive;
       tabs[active].setAttribute("aria-selected", "true");
       tabs[active].tabIndex = 0;
-      title.textContent = next.id === "graph-panel" ? "Graph controls" : tabs[active].getAttribute("aria-label");
     }
     if (onChange) onChange(controls[active], !!userSelection);
     if (focus) tabs[active].focus();

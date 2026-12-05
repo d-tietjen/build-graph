@@ -62,8 +62,16 @@ async function check() {
     await page.locator('#cv').waitFor({ state: 'visible' });
     await page.waitForFunction(() => window.forceStarts > 0);
     assert.match(await page.locator('#capture-coverage').textContent(), /captured/);
-    assert.equal(await page.locator('#architecture-controls select').count(), 0);
-    assert.match(await page.locator('#architecture-controls').textContent(), /Network layout/);
+    assert.equal(await page.getByText('Graph controls', { exact: true }).count(), 0);
+    assert.equal(await page.locator('#network-description').isVisible(), true);
+    assert.equal(await page.getByRole('heading', { name: 'Packages and source files', exact: true }).isVisible(), true);
+    assert.equal(await page.getByRole('heading', { name: 'Kinds', exact: true }).isVisible(), true);
+    assert.equal(await page.getByRole('heading', { name: 'Connections', exact: true }).isVisible(), true);
+    const callsEye = page.locator('#connectionlist [data-v="call"] button');
+    await callsEye.click();
+    assert.equal(await callsEye.getAttribute('aria-pressed'), 'false');
+    await callsEye.click();
+    assert.equal(await callsEye.getAttribute('aria-pressed'), 'true');
 
     // Use a real compiled capture to exercise the same request query and map in
     // standalone mode, without depending on a server or an external script.
@@ -83,11 +91,14 @@ async function check() {
     assert.equal(await page.locator("#ordered-path-panel").isVisible(), false);
     await page.getByRole("button", { name: "Expand feature panel", exact: true }).click();
     assert.equal(await page.locator("#ordered-path-panel").isVisible(), true);
+    assert.match(await page.locator("#ordered-path-panel .sidebar-lead").textContent(), /captured execution path/);
     await page.getByRole("tab", { name: "Network map", exact: true }).click();
     await page.waitForFunction(width => document.querySelector("#cv").clientWidth === width, mapWidth);
 
     await page.getByRole("tab", { name: "Request path", exact: true }).click();
     assert.equal(await requestPanel.isVisible(), true);
+    assert.equal(await page.locator("#request-description").isVisible(), true);
+    assert.equal(await page.locator("#network-description").isVisible(), false);
     await page.waitForFunction(width => document.querySelector("#cv").clientWidth < width, mapWidth);
     await page.locator("#request-search").fill("ordered_fixture::ordered");
     await page.getByRole("button", { name: /ordered$/ }).click();
