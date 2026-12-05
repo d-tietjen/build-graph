@@ -18,7 +18,7 @@ async function harness(useWorker,raw=F.fixture(),html=template){
  if(useWorker){context.Blob=class{constructor(parts){this.source=parts.join('');}};context.URL={createObjectURL(blob){const key='blob:'+blobs.size;blobs.set(key,blob.source);return key;}};
   context.Worker=class{constructor(url){this.context={TextEncoder,Uint8Array,Int32Array,setTimeout,clearTimeout,setImmediate,MessageChannel,self:{postMessage:data=>setImmediate(()=>this.onmessage&&this.onmessage({data:structuredClone(data)}))}};vm.runInNewContext(blobs.get(url),this.context);observe(this.context);workers.push(this);}postMessage(data){const copy=structuredClone(data);messages.push(copy);setImmediate(()=>this.context.self.onmessage({data:copy}));}terminate(){this.onmessage=null;}};
  }
- const begin=html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;'),end=html.indexOf('// ---- GPU renderer (Cosmos) ----',begin);assert(begin>=0&&end>begin);vm.runInNewContext(html.slice(begin,end),context);
+ const begin=html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;'),end=html.indexOf('// ---- Canvas renderer',begin);assert(begin>=0&&end>begin);vm.runInNewContext(html.slice(begin,end),context);
  context.STATE_UI={pins:['app::investigate'],setData(){catalogs++;},hasProcedure(){return true;},setAnalysis(v){highlights.push(v);},focus(v){focus.push(v);},activate(){}};
  const rawText=JSON.stringify(raw),ui=context.setupFlowUI(rawText,ready.resolve);await ready.promise;context.FLOW_UI=ui;
  return {ui,context,elements,workers,messages,highlights,focus,gate(){const gate={started:deferred(),release:deferred()};nextGate=gate;return gate;},async refresh(next=raw){const old=catalogs;ui.refresh(JSON.stringify(next));await until(()=>catalogs>old);}};

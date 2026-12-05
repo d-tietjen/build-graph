@@ -1,0 +1,131 @@
+// Real-browser smoke for the release workflow. Only loopback requests are allowed.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+const [cli, capture] = process.argv.slice(2).map(value => path.resolve(value));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'build-graph-viewer-'));
+const nativePath = '/_build-graph/field-layout';
+
+function startViewer(directory) {
+  const child = spawn(cli, ['view', '--out', directory], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let output = '';
+  const address = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Viewer did not start: ' + output)), 10000);
+    child.stderr.setEncoding('utf8').on('data', text => {
+      output += text;
+      const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/graph\.html\?layout=rust/);
+      if (match) {
+        clearTimeout(timer);
+        resolve(match[0]);
+      }
+    });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('exit', code => { clearTimeout(timer); reject(new Error(`Viewer exited ${code}: ${output}`)); });
+  });
+  return { child, address };
+}
+
+async function check() {
+  const browser = await chromium.launch();
+  const viewers = [];
+  const externalRequests = [];
+  try {
+    const context = await browser.newContext();
+    const pageErrors = [];
+    context.on('page', page => page.on('pageerror', error => pageErrors.push(error.message)));
+    await context.addInitScript(() => {
+      window.forceStarts = 0;
+      window.d3 = new Proxy({}, {
+        set(target, key, value) {
+          target[key] = key === 'forceSimulation'
+            ? (...args) => { window.forceStarts++; return value(...args); }
+            : value;
+          return true;
+        }
+      });
+    });
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.protocol === 'file:' || url.hostname === '127.0.0.1') return route.continue();
+      externalRequests.push(url.href);
+      return route.abort();
+    });
+
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(path.join(capture, 'graph.html')).href);
+    await page.locator('#cv').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => window.forceStarts > 0);
+    assert.match(await page.locator('#capture-coverage').textContent(), /captured/);
+
+    const native = startViewer(capture);
+    viewers.push(native.child);
+    const url = await native.address;
+    const rustPage = await context.newPage();
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await rustPage.route('**' + nativePath, async route => { await pending; await route.continue(); });
+    try {
+      await rustPage.goto(url);
+      await rustPage.locator('#cv').waitFor({ state: 'visible' });
+      await rustPage.waitForFunction(() => document.querySelector('#engine').textContent.includes('Computing Rust layout'));
+      assert.equal(await rustPage.evaluate(() => window.forceStarts), 0);
+    } finally {
+      release();
+    }
+    await rustPage.waitForFunction(() => document.querySelector('#engine').textContent.includes('Rust layout ('));
+    assert.equal(await rustPage.evaluate(() => window.forceStarts), 0);
+
+    const fallback = await context.newPage();
+    await fallback.route('**' + nativePath, route => route.fulfill({ status: 503 }));
+    await fallback.goto(url);
+    await fallback.waitForFunction(() => window.forceStarts > 0);
+    assert.match(await fallback.locator('#engine').textContent(), /CPU \(canvas\)/);
+
+    // Force the separately served capture path with graph data large enough to
+    // exceed the inline limit, while retaining the same known graph topology.
+    const graph = JSON.parse(fs.readFileSync(path.join(capture, 'graph.json'), 'utf8'));
+    graph.hyperedges = [' '.repeat(33 * 1024 * 1024)];
+    fs.writeFileSync(path.join(scratch, 'graph.json'), JSON.stringify(graph));
+    fs.writeFileSync(path.join(scratch, 'graph.html'), '<title>Legacy capture</title>');
+    const external = startViewer(scratch);
+    viewers.push(external.child);
+    const largePage = await context.newPage();
+    await largePage.goto(await external.address);
+    await largePage.locator('#cv').waitFor({ state: 'visible' });
+    assert.match(await largePage.locator('#capture-coverage').textContent(), /captured/);
+
+    const size = 12000;
+    const field = {
+      nodes: Array.from({ length: size }, (_, index) => ({ group: String(Math.floor(index / 300)) })),
+      edges: Array.from({ length: size - 1 }, (_, index) => ({ source: index, target: index + 1 }))
+    };
+    const endpoint = new URL(nativePath, url).href;
+    const origin = new URL(endpoint).origin;
+    const benchmark = async () => {
+      const start = performance.now();
+      const res = await fetch(endpoint, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify(field) });
+      assert.ok(res.ok);
+      const coordinates = Buffer.from(await res.arrayBuffer());
+      assert.equal(coordinates.length, size * 8);
+      return { coordinates, ms: Math.round(performance.now() - start), backend: res.headers.get('x-build-graph-layout') };
+    };
+    const cold = await benchmark(), warm = await benchmark();
+    assert.deepEqual(warm.coordinates, cold.coordinates);
+    assert.deepEqual(pageErrors, []);
+    assert.deepEqual(externalRequests, []);
+    console.log(`Offline Chromium passed. ${size} nodes, ${cold.backend}: cold ${cold.ms} ms, warm ${warm.ms} ms.`);
+  } finally {
+    await browser.close();
+    for (const child of viewers) child.kill();
+  }
+}
+
+check().catch(error => { console.error(error); process.exitCode = 1; })
+  .finally(() => fs.rmSync(scratch, { recursive: true, force: true }));

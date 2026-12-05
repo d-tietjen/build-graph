@@ -197,6 +197,7 @@ for (const external of [false, true]) test(`Architecture bootstrap uses ${extern
     location: { protocol: 'http:', href: 'http://localhost/graph.html' },
     URL,
     Worker: function () {},
+    showCaptureCoverage(data) { actions.push('coverage:' + data.nodes.length); },
     setSupplyCatalog(data) { actions.push('catalog:' + data.nodes.length); },
     setupFlowUI(capture, ready, workerSource) {
       assert.equal(typeof ready, 'function');
@@ -214,7 +215,7 @@ for (const external of [false, true]) test(`Architecture bootstrap uses ${extern
   vm.runInContext('"use strict";\nvar G = null, ARCH_FIELD_G = null, FLOW_UI = null, ARCH_ACTIVE = false;\n' +
     html.slice(begin, end), context);
   return Promise.resolve().then(() => {
-    assert.deepEqual(actions, [...(external ? ['worker'] : []), 'catalog:1', 'build:1', 'seed:1', 'activate']);
+    assert.deepEqual(actions, [...(external ? ['worker'] : []), 'coverage:1', 'catalog:1', 'build:1', 'seed:1', 'activate']);
     assert.equal(requests.length, 0);
     assert.equal(context.G, context.ARCH_FIELD_G);
     assert.equal(context.G.nodes[0].id, 'fresh');
@@ -232,9 +233,11 @@ test('worker transport preserves Field topology and native evidence counts', () 
   ];
   const edges = [{ source: 'body', target: 'native', relation: 'native_calls', weight: 1 },
     { source: 'method', target: 'outside-capture', relation: 'uses' }];
-  const packed = context.displayCapture({ nodes, edges });
+  const capture_coverage = { items: "complete", references: "partial", references_produced: true };
+  const packed = context.displayCapture({ nodes, edges, capture_coverage });
   assert.equal(packed.edges.byteLength, edges.length * 3 * 4);
   const result = context.expandDisplayCapture(packed);
+  assert.deepEqual(result.capture_coverage, capture_coverage);
   assert.deepEqual(Array.from(result.nodes, n => n.id), nodes.map(n => n.id));
   assert.deepEqual({ ...result.nodes[0].attributes }, nodes[0].attributes);
   assert.equal(result.nodes[1].attributes.symbol_id, 'method');

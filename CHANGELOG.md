@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format loosely
 follows [Keep a Changelog](https://keepachangelog.com/); this project uses
 semantic versioning.
 
+## 0.5.0
+
+- Add `build --strict-capture` and enable it by default in the GitHub Action.
+  Report capture coverage in the CLI, export, and viewer.
+- Bundle the offline viewer assets. Use Rust Network placement with the local
+  viewer and Canvas for drawing on every platform.
+- Add the installed `analyze` command for local JSON requests, JSONL, and replay
+  using Node.js 22 or later.
+- Give the JetBrains plugin a standalone identity. Remove the previously
+  installed plugin before installing this version.
+
 ## 0.4.0
 
 ### Added

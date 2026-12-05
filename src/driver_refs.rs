@@ -197,10 +197,12 @@ fn free_toolchain(cmd: &mut std::process::Command) {
 /// Build the driver crate (its `rust-toolchain.toml` selects the nightly). Cargo
 /// caches, so this is a fast no-op after the first run.
 fn build_driver(src: &Utf8Path) -> Result<Utf8PathBuf> {
-    let bin = src.join("target/release/bg-driver");
+    let target = src.join("target");
+    let bin = target.join("release/bg-driver");
     eprintln!("[build-graph] driver: ensuring {src} is built (cargo caches)…");
     let mut cmd = std::process::Command::new("cargo");
-    cmd.args(["build", "--release"])
+    cmd.args(["build", "--release", "--target-dir"])
+        .arg(&target)
         .current_dir(src.as_std_path()); // so bg-driver's nightly toolchain pin applies
     free_toolchain(&mut cmd);
     let status = cmd.status().context("building the bg-driver crate")?;
@@ -427,6 +429,7 @@ pub fn add_references_layer(
     out: &Utf8Path,
     driver_bin: &Utf8Path,
     nightly: &str,
+    strict: bool,
 ) -> Result<ReferenceCounts> {
     let out = absolute_path(out)?;
     let driver_bin = absolute_path(driver_bin)?;
@@ -487,7 +490,7 @@ pub fn add_references_layer(
         }
     }
 
-    let counts = read_reference_edges(graph, &edges_dir)?;
+    let counts = read_reference_edges(graph, &edges_dir, strict)?;
     let workspace: HashSet<_> = meta.workspace_members.iter().collect();
     let targets_by_package: HashMap<String, HashSet<String>> = meta
         .packages
@@ -523,6 +526,7 @@ pub fn add_references_layer_selected(
     out: &Utf8Path,
     driver_bin: &Utf8Path,
     selected: &mut crate::cargo_launch::CargoLaunchSession,
+    strict: bool,
 ) -> Result<ReferenceCounts> {
     let out = absolute_path(out)?;
     let driver_bin = absolute_path(driver_bin)?;
@@ -545,7 +549,7 @@ pub fn add_references_layer_selected(
     if !status.success() {
         bail!("selected Cargo check (driver) failed (exit {status})");
     }
-    read_reference_edges(graph, &edges_dir)
+    read_reference_edges(graph, &edges_dir, strict)
 }
 
 pub(crate) fn selected_reference_command(
@@ -567,7 +571,11 @@ pub(crate) fn selected_reference_command(
     Ok(command)
 }
 
-fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<ReferenceCounts> {
+fn read_reference_edges(
+    graph: &mut Graph,
+    edges_dir: &Utf8Path,
+    strict: bool,
+) -> Result<ReferenceCounts> {
     // This layer is a full recompute from the persisted per-unit edge files.
     graph.remove_nodes_with_kind_and_incident_edges("flow_function");
     graph.remove_edges_with_relation("calls");
@@ -579,6 +587,7 @@ fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<Refer
     let mut seen: HashSet<(String, String, &str)> = HashSet::new();
     let (mut calls, mut uses) = (0usize, 0usize);
     let mut ambiguous_refs = 0usize;
+    let mut files = 0usize;
     for entry in std::fs::read_dir(edges_dir.as_std_path())
         .with_context(|| format!("reading driver edges in {edges_dir}"))?
         .flatten()
@@ -587,14 +596,26 @@ fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<Refer
         if path.extension().and_then(|e| e.to_str()) != Some("tsv") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if strict => {
+                return Err(error).with_context(|| format!("reading {}", path.display()));
+            }
+            Err(_) => continue,
         };
+        files += 1;
         for line in text.lines() {
             let mut it = line.split('\t');
             let (Some(kind), Some(caller), Some(callee)) = (it.next(), it.next(), it.next()) else {
+                if strict {
+                    bail!("malformed driver reference in {}", path.display());
+                }
                 continue;
             };
+            if strict && (!matches!(kind, "call" | "use") || caller.is_empty() || callee.is_empty())
+            {
+                bail!("malformed driver reference in {}", path.display());
+            }
             let caller_path = it.next();
             let callee_path = it.next();
             let is_call = kind == "call";
@@ -646,6 +667,9 @@ fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<Refer
 
     eprintln!("[build-graph] references(driver): {ambiguous_refs} ambiguous endpoints skipped");
 
+    if strict && files == 0 {
+        bail!("rustc driver did not emit reference files");
+    }
     let (member_calls, member_uses) = add_member_reference_edges(graph);
     Ok(ReferenceCounts {
         calls,
@@ -2619,8 +2643,8 @@ mod tests {
             "route-fixture",
             "generated::callee",
         ));
-        let counts =
-            super::read_reference_edges(&mut graph, &edges).expect("read macro-safe driver edges");
+        let counts = super::read_reference_edges(&mut graph, &edges, false)
+            .expect("read macro-safe driver edges");
         assert_eq!(counts.calls, 1);
         assert_eq!(counts.uses, 0);
         assert_eq!(graph.edge_count(), 1);

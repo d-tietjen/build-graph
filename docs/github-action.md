@@ -126,6 +126,7 @@ jobs:
 | `nightly` | `nightly-2026-02-27` | Must match the pinned `rustdoc-types` format. |
 | `references` | `true` | Adds Layer 3 `calls`/`uses` edges. Set to `false` for Layer 2 only. |
 | `references-backend` | `rust-analyzer` | Layer 3 backend when `references` is `true`: `rust-analyzer` or `rustc-driver`. |
+| `strict-capture` | `true` | Fail before refreshing the architecture document when a requested graph layer is unavailable. |
 | `driver-bin` | empty | Optional prebuilt `bg-driver` binary path for `references-backend: rustc-driver`. |
 | `no-derives` | `false` | Drop derive-generated impls from the rich symbol layer. |
 | `no-compress` | `false` | Write plain `graph.json` instead of `graph.json.gz`. |
@@ -136,6 +137,10 @@ jobs:
 | `architecture-limit` | `15` | Maximum rows in generated tables. |
 
 ## Layer 3 Backend Choice
+
+Use `strict-capture: false` to keep best-effort behavior or to use a pinned
+CLI older than 0.5.0. By default, failure to produce a requested layer stops the
+Action before it rewrites the architecture document.
 
 The default `references-backend: rust-analyzer` preserves the original action
 behavior: it installs `rust-analyzer` and runs `cargo build-graph build

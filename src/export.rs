@@ -82,6 +82,16 @@ pub enum ExtractionStatus {
     Partial,
 }
 
+/// Summary embedded in CLI-produced captures for offline consumers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureCoverage {
+    pub items: ExtractionStatus,
+    pub references: ExtractionStatus,
+    pub references_requested: bool,
+    pub references_produced: bool,
+    pub reference_note: Option<String>,
+}
+
 /// Relationship between exported artifacts and the observed source state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -201,6 +211,8 @@ pub struct ExportManifest {
     /// Exact package name -> source observation at extraction start.
     pub sources: BTreeMap<String, SourceSnapshot>,
     pub layers: Vec<LayerReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_coverage: Option<CaptureCoverage>,
     /// Ordered independently of legacy graph nodes; collisions are retained.
     pub definitions: Vec<DefinitionRecord>,
     /// Optional actual compiler observations. Absence preserves legacy JSON.
@@ -321,6 +333,7 @@ mod tests {
             compiler_invocations: None,
             sources: BTreeMap::new(),
             layers: Vec::new(),
+            capture_coverage: None,
             definitions: ["Foo", "foo"]
                 .into_iter()
                 .map(|name| DefinitionRecord {

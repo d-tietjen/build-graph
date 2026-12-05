@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="build-graph-layout" content="rust" />
+<meta name="build-graph-layout" content="rust-v2" />
 <title>__GRAPH_TITLE__ — code knowledge graph</title>
 <style>
   :root { color-scheme: dark; }
@@ -95,7 +95,7 @@
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .c { color: #8b949e; font-size: 11px; }
   #stage { flex: 1; position: relative; overflow: hidden; }
-  #gl, #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
   #tip { position: absolute; pointer-events: none; background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 380px; opacity: 0; z-index: 6; }
   #tip b { color: #58a6ff; } #tip .k { color: #8b949e; }
   #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8b949e; font-size: 13px; z-index: 4; pointer-events: none; }
@@ -248,22 +248,22 @@
   .flow-event.body_unavailable { border-color: #e3b341; }
   .flow-event.pinned { background: #173153; border-color: #58a6ff; }
   .flow-event:hover { background: #1d2b3b; opacity: 1; }
-  #stage.flow-active > #gl, #stage.flow-active > #cv, #stage.flow-active > #tip, #stage.flow-active > #detail,
+  #stage.flow-active > #cv, #stage.flow-active > #tip, #stage.flow-active > #detail,
   #stage.flow-active > #overlay, #stage.flow-active > #hint, #stage.flow-active > .architecture-bar { display: none !important; }
   #stage.flow-active #flow-stage { display: flex; }
   #app.flow-active #flow-side { display: block; }
   #app.flow-active #search, #app.flow-active #cratelist, #app.flow-active #kindlist, #app.flow-active #edgekey, #app.flow-active #architecture-controls { display: none; }
-  #stage.call-active > #gl, #stage.call-active > #cv, #stage.call-active > #detail,
+  #stage.call-active > #cv, #stage.call-active > #detail,
   #stage.call-active > #overlay, #stage.call-active > #hint, #stage.call-active > .architecture-bar { display: none !important; }
   #stage.call-active > #tip { z-index: 11; }
   #stage.call-active #call-stage, #app.call-active #call-side { display: block; }
   #app.call-active #search, #app.call-active #cratelist, #app.call-active #kindlist, #app.call-active #edgekey, #app.call-active #architecture-controls { display: none; }
-  #stage.state-active > #gl, #stage.state-active > #cv, #stage.state-active > #tip, #stage.state-active > #detail,
+  #stage.state-active > #cv, #stage.state-active > #tip, #stage.state-active > #detail,
   #stage.state-active > #overlay, #stage.state-active > #hint, #stage.state-active > .architecture-bar { display: none !important; }
   #stage.state-active #state-stage { display: flex; }
   #app.state-active #state-side { display: block; }
   #app.state-active #search, #app.state-active #cratelist, #app.state-active #kindlist, #app.state-active #edgekey, #app.state-active #architecture-controls { display: none; }
-  #stage.waterfall-active > #gl, #stage.waterfall-active > #cv, #stage.waterfall-active > #tip, #stage.waterfall-active > #detail,
+  #stage.waterfall-active > #cv, #stage.waterfall-active > #tip, #stage.waterfall-active > #detail,
   #stage.waterfall-active > #overlay, #stage.waterfall-active > #hint, #stage.waterfall-active > .architecture-bar { display: none !important; }
   #stage.waterfall-active #waterfall-stage { display: flex; }
   #app.waterfall-active #waterfall-side { display: block; }
@@ -296,6 +296,7 @@
     <section id="graph-panel" role="tabpanel" aria-labelledby="sidebar-graph">
     <p class="sidebar-lead" id="graph-intro">Browse the full structure or focus on function calls. Select a node to inspect its connections.</p>
     <div id="graph-stats"><div class="muted" id="counts"></div><div id="engine"></div></div>
+    <div id="capture-coverage" class="muted" role="status"></div>
     <div id="architecture-controls"></div>
     <label class="sidebar-field" id="graph-search"><span>Find a symbol</span><input id="search" placeholder="Function, type, or module name" autocomplete="off" /></label>
     <div id="cratelist"></div>
@@ -394,7 +395,7 @@
 <script id="performance-measurements-source">/*__PERFORMANCE_MEASUREMENTS_JS__*/</script>
 <script id="execution-model-view-source">/*__EXECUTION_MODEL_VIEW_JS__*/</script>
 <script id="trace-waterfall-source">/*__TRACE_WATERFALL_JS__*/</script>
-<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>/*__D3_JS__*/</script>
 <script type="module">
 var KIND_COLORS = {
   module: "#a371f7", struct: "#58a6ff", enum: "#bc8cff", union: "#58a6ff", trait: "#e3b341",
@@ -445,16 +446,6 @@ function architectureNodeColor(n) {
   return KIND_COLORS[n.kind] || DEFAULT_COLOR;
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
-function webglOK() {
-  try {
-    var c = document.createElement("canvas");
-    var gl = window.WebGLRenderingContext && (c.getContext("webgl") || c.getContext("experimental-webgl"));
-    if (!gl) return false;
-    var info = gl.getExtension("WEBGL_debug_renderer_info");
-    var renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-    return !/swiftshader|llvmpipe|lavapipe|softpipe|software/i.test(String(renderer));
-  } catch (e) { return false; }
-}
 function treeIcon(kind) {
   if (kind === "file")
     return "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/><path d='M14 2v4a2 2 0 0 0 2 2h4'/></svg>";
@@ -802,7 +793,7 @@ function setFunctionProjection(overview, model) {
       "trait_reference" : "reference";
     else if (edge.uncertain) link.cat = "candidate";
   });
-  // Cosmos uses an 8192² simulation box. Keep the radial projection inside it.
+  // Native placement uses an 8192² coordinate space. Keep the radial projection inside it.
   var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   ARCH_PROJECTION.nodes.forEach(function (n) {
     minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x);
@@ -1081,7 +1072,7 @@ function installUnifiedGraph() {
   }));
   var union = ArchitectureOrganization.unify(ARCH_FIELD_G, ARCH_FUNCTION_G);
   var next = indexRenderedGraph(union.nodes, union.links);
-  seedLayout(next); applyCosmosSeed(next, 8192);
+  seedLayout(next); fitSeedToLayoutSpace(next, 8192);
   next.nodes.forEach(function (node) {
     var old = oldPositions.get(node.id);
     if (old && isFinite(old.x) && isFinite(old.y)) { node.x = old.x; node.y = old.y; }
@@ -1241,8 +1232,8 @@ function seedLayout(G) {
   });
 }
 
-// Map the arbitrary-scale, centered seed into Cosmos' [0, space] box.
-function applyCosmosSeed(G, space) {
+// Map the arbitrary-scale, centered seed into the fixed layout coordinate space.
+function fitSeedToLayoutSpace(G, space) {
   if (!G.nodes.length) return;
   var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   G.nodes.forEach(function (n) {
@@ -1566,7 +1557,7 @@ function displayCapture(data) {
     edges[offset + 1] = endpoint(edge.target);
     edges[offset + 2] = relationIds.get(edge.relation);
   });
-  return { nodes: nodes, edges: edges, endpoints: endpoints, relations: relations };
+  return { nodes: nodes, edges: edges, endpoints: endpoints, relations: relations, capture_coverage: data.capture_coverage };
 }
 function expandDisplayCapture(graph) {
   var words = graph.edges, edges = new Array(words.length / 3);
@@ -1577,7 +1568,7 @@ function expandDisplayCapture(graph) {
     var offset = i * 3;
     edges[i] = { source: endpoint(words[offset]), target: endpoint(words[offset + 1]), relation: graph.relations[words[offset + 2]] };
   }
-  return { nodes: graph.nodes, edges: edges };
+  return { nodes: graph.nodes, edges: edges, capture_coverage: graph.capture_coverage };
 }
 
 function inlineCapture() {
@@ -1630,6 +1621,7 @@ function reloadGraphData() {
   overlay.style.display = "flex";
   overlay.textContent = "refreshing graph…";
   function updateArchitecture(parsed, raw) {
+    showCaptureCoverage(parsed);
     setSupplyCatalog(parsed);
     var replacement = buildG(parsed);
     seedLayout(replacement);
@@ -2097,7 +2089,21 @@ function openInitialFocus() {
   var id = new URLSearchParams(location.search).get("focus");
   if (id && G.byId[id]) setTimeout(function () { showDetail(id); }, 400);
 }
-function setEngine(name) { var extra = (name.indexOf("CPU") >= 0 && window.__gpuError) ? " — <span style='color:#f0883e'>GPU failed: " + esc(window.__gpuError) + "</span>" : ""; document.getElementById("engine").innerHTML = "renderer: <b>" + name + "</b>" + extra; }
+function setEngine(name) { document.getElementById("engine").textContent = "renderer: " + name; }
+function showCaptureCoverage(data) {
+  var panel = document.getElementById("capture-coverage"), coverage = data.capture_coverage;
+  if (!panel) return;
+  if (!coverage) {
+    panel.textContent = "Capture coverage unknown";
+    panel.title = "";
+    return;
+  }
+  var reference = !coverage.references_requested ? "not requested" :
+    coverage.references === "skipped" ? "unavailable" :
+    coverage.references_produced ? "captured (coverage unmeasured)" : "unverified";
+  panel.textContent = "Items: " + coverage.items + " · References: " + reference;
+  panel.title = coverage.reference_note || "";
+}
 function tipEl() { return document.getElementById("tip"); }
 function showTip(node, x, y) { var t = tipEl(); t.style.opacity = 1; t.style.left = (x + 14) + "px"; t.style.top = (y + 14) + "px"; t.innerHTML = "<b>" + esc(node.label) + "</b> <span class='k'>" + esc(node.kind) + "</span><br><span class='k'>" + esc(packageDescription(node)) + "</span>" + (node.source_file ? "<br>" + esc(node.source_file) + (node.source_location ? ":" + node.source_location : "") : ""); }
 function hideTip() { tipEl().style.opacity = 0; }
@@ -4823,7 +4829,8 @@ function requestRustFieldLayout(snapshot) {
   RUST_FIELD_QUEUE = RUST_FIELD_QUEUE.then(async function () {
     if (G !== snapshot) return null;
     var response = await fetch("/_build-graph/field-layout", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: encodeRustFieldRequest(snapshot)
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: encodeRustFieldRequest(snapshot), signal: AbortSignal.timeout(15000)
     });
     if (!response.ok) throw new Error("layout request returned " + response.status);
     var backend = response.headers.get("X-Build-Graph-Layout");
@@ -4855,357 +4862,7 @@ function applyRustFieldLayout(snapshot, layout, flipY) {
   if (ARCH_FUNCTION_LAYOUT === "network") applyFunctionPositions("network");
 }
 
-// ---- GPU renderer (Cosmos) ----
-function bootCosmos(Graph, initialLayoutRequest) {
-  var initialGraph = G, rustLayoutPending = !!initialLayoutRequest;
-  var nativeLayout = !!G.rustLayoutBackend || rustLayoutPending;
-  function describeEngine() {
-    setEngine(rustLayoutPending ? "Computing Rust layout · WebGL" :
-      G.rustLayoutBackend ? "Rust layout (" + G.rustLayoutBackend + ") · WebGL" :
-      nativeLayout ? "WebGL (Network layout unavailable)" : "GPU (WebGL / Cosmos)");
-  }
-  describeEngine();
-  var stage = document.getElementById("stage");
-  var glcv = document.createElement("canvas"); glcv.id = "gl"; stage.insertBefore(glcv, stage.firstChild);
-  var hovered = null;
-  // Cosmos' simulation space is a fixed 8192² box (GPU texture cap). With many
-  // nodes, strong repulsion pushes them until they clamp on the walls — a hard
-  // square edge. So weaken repulsion (and nudge gravity up a touch) as the graph
-  // grows, keeping the cloud an organic island that doesn't reach the walls.
-  var bigN = Math.max(0, Math.min(1, (G.nodes.length - 15000) / 105000));   // 0 at ≤15k … 1 at ≥120k nodes
-  var minimap = null;
-  function simCfg() { return { repulsion: 1.3 - 0.6 * bigN, repulsionTheta: 1.0, linkSpring: 1.7, linkDistance: 5, gravity: 0.6, decay: 1000, friction: 0.9,
-    onTick: function () { if (minimap) minimap.refreshPositions(false); },
-    onEnd: function () { finishFieldLayout(); if (minimap) minimap.refreshPositions(true); } }; }
-  // Edges fade/thin when zoomed out (all nodes visible) and ramp back up as you
-  // zoom in, so the node cloud reads clearly at a distance.
-  var fitZoom = 0, zoomReady = false;   // zoomReady gates the fade until the initial fits settle
-  function applyZoomFade() {
-    if (!zoomReady) return;             // never run during cosmos' programmatic init fits
-    try {
-      var z = graph.getZoomLevel();
-      if (!z || !isFinite(z)) return;
-      if (!fitZoom || z < fitZoom) fitZoom = z;                 // smallest zoom seen = most zoomed-out
-      var t = Math.max(0, Math.min(1, (z / fitZoom - 1) / 5));  // 0 at full-out → 1 by ~6x zoom-in
-      graph.setConfig({ linkWidthScale: 0.7 + 1.1 * t,
-        linkArrowsSizeScale: 0.65 + 0.55 * t });
-    } catch (e) {}
-  }
-  var supplyScopeIds = null, supplyVisibility = null, treeVisibleIds = null;
-  function graphNodeColor(n) {
-    if (treeVisibleIds && !treeVisibleIds.has(n.id)) return "rgba(0,0,0,0)";
-    return supplyVisibility && supplyVisibility.context.has(n.id) ? "#66717e" : architectureNodeColor(n);
-  }
-  function graphLinkColor(l) {
-    var source = linkSourceId(l), target = linkTargetId(l);
-    if (!architectureLinkEnabled(l)) return "rgba(0,0,0,0)";
-    if (treeVisibleIds && (!treeVisibleIds.has(source) || !treeVisibleIds.has(target)))
-      return "rgba(0,0,0,0)";
-    if (supplyVisibility && !supplyVisibility.edgePairs.has(source + "\t" + target))
-      return "rgba(0,0,0,0)";
-    if (supplyVisibility && (!supplyVisibility.body.has(source) || !supplyVisibility.body.has(target)))
-      return "#66717e";
-    if (ENTRY_EFFECT_ACTIVE) return ENTRY_EFFECT_ACTIVE.edges.has(source + "\t" + target) ? "#58a6ff" : "#252b33";
-    if (ARCH_FOCUS_ID && recordedPinAnalysis() &&
-        !functionEdgeActive(source + "\t" + target)) return "#2b3138";
-    if (typeof measurementEdgeColor === "function") { var measuredColor=measurementEdgeColor(l); if(measuredColor)return measuredColor; }
-    return EDGE_COLORS[l.cat] || "#2b3138";
-  }
-  function graphLinkWidth(l) {
-    if (!architectureLinkEnabled(l)) return 0;
-    if (treeVisibleIds && (!treeVisibleIds.has(linkSourceId(l)) || !treeVisibleIds.has(linkTargetId(l)))) return 0;
-    if (supplyVisibility && !supplyVisibility.edgePairs.has(linkSourceId(l) + "\t" + linkTargetId(l))) return 0;
-    return l.cat === "struct" ? (l.cross ? 0.8 : 0.3) : (l.cross ? 1.8 : 0.9);
-  }
-  var config = {
-    backgroundColor: "#0e1116",
-    // Cosmos otherwise rescales supplied coordinates even with setData(..., false).
-    disableSimulation: nativeLayout,
-    nodeSize: function (n) { return treeVisibleIds && !treeVisibleIds.has(n.id) ? 0 : sizeOf(n.kind); },
-    nodeColor: graphNodeColor,
-    nodeGreyoutOpacity: 0.04, renderLinks: true,
-    linkColor: graphLinkColor,
-    linkWidth: graphLinkWidth,
-    linkWidthScale: 0.7,
-    linkArrows: architectureLinkDirected,
-    linkGreyoutOpacity: 0.03, fitViewOnInit: false, spaceSize: 8192,
-    simulation: simCfg(),
-    events: {
-      onClick: function (node) { if (node) {
-        if ((!treeVisibleIds || treeVisibleIds.has(node.id)) &&
-            (!supplyVisibility || supplyVisibility.visible.has(node.id))) {
-          api.onExternalClear && api.onExternalClear(); showDetail(node.id);
-        }
-      } else { ARCH_FOCUS_ID = null; api.setIsolation(false); api.clear(); hideDetail(); api.onExternalClear && api.onExternalClear(); } },
-      onZoom: function (e, userDriven) {
-        if (userDriven) { userCameraGeneration++; applyZoomFade(); }
-        if (minimap) minimap.refreshViewport();
-      },   // fade never runs during programmatic fitView
-      onNodeMouseOver: function (node) {
-        hovered = node && (!treeVisibleIds || treeVisibleIds.has(node.id)) &&
-          (!supplyVisibility || supplyVisibility.visible.has(node.id)) ? node : null;
-      },
-      onNodeMouseOut: function () { hovered = null; hideTip(); }
-    }
-  };
-  var graph = new Graph(glcv, config);
-  window.__graph = graph;
-  if (!G.rustLayoutBackend) applyCosmosSeed(G, 8192);
-  if (!ARCH_FUNCTION_POSITIONS.network.size) rememberFunctionPositions("network");
-  graph.setData(G.nodes, G.links, !nativeLayout && ARCH_FUNCTION_LAYOUT === "network");
-  OK = true;
-  if (!nativeLayout) [3000, 6000, 10000].forEach(function (t) { setTimeout(function () {
-    if (ARCH_ACTIVE && organizationGeneration === 0 &&
-        pendingFieldCompletion === 0 && !paused)
-      queueOrganizationFit(organizationGeneration);
-  }, t); });
-  setTimeout(function () { zoomReady = true; }, 11000);   // enable zoom-driven edge fade only after init fits
-  var lastSel = null, hideOthers = false, fieldSel = null, fieldHidden = false;
-  function refreshSupplyVisibility() {
-    supplyVisibility = maskGraphVisibility(supplyGraphVisibility(G, supplyScopeIds, lastSel), treeVisibleIds);
-    hovered = null; hideTip();
-    var selected = supplyVisibility ? Array.from(supplyVisibility.visible) : lastSel &&
-      lastSel.filter(function (id) { return !treeVisibleIds || treeVisibleIds.has(id); });
-    if (selected != null) graph.selectNodesByIds(selected); else graph.unselectNodes();
-    graph.setConfig({ nodeGreyoutOpacity: supplyVisibility || hideOthers ? 0 : 0.04,
-      linkGreyoutOpacity: supplyVisibility || hideOthers ? 0 : 0.03,
-      nodeColor: function (n) { return graphNodeColor(n); },
-      nodeSize: function (n) { return treeVisibleIds && !treeVisibleIds.has(n.id) ? 0 : sizeOf(n.kind); },
-      linkColor: function (l) { return graphLinkColor(l); },
-      linkWidth: function (l) { return graphLinkWidth(l); } });
-  }
-  var functionSettling = false, organizationGeneration = 0, userCameraGeneration = 0, needsOrganizationFit = false;
-  var pendingFieldCompletion = nativeLayout ? null : 0;
-  function fitOrganization(mine, userGeneration, completion) {
-    if (mine !== organizationGeneration) return;
-    if (!completion && userGeneration !== userCameraGeneration) { needsOrganizationFit = false; return; }
-    if (!ARCH_ACTIVE) return;
-    try {
-      var fitIds = supplyVisibility ? Array.from(supplyVisibility.visible) :
-        hideOthers && lastSel && lastSel.length ? lastSel.filter(function (id) {
-          return !treeVisibleIds || treeVisibleIds.has(id);
-        }) : treeVisibleIds && treeVisibleIds.size < G.nodes.length ? Array.from(treeVisibleIds) : null;
-      if (fitIds && !fitIds.length) { needsOrganizationFit = false; return; }
-      if (fitIds && fitIds.length && graph.fitViewByNodeIds) graph.fitViewByNodeIds(fitIds, 300);
-      else graph.fitView(300);
-      if (completion) { fitZoom = 0; graph.setConfig({ linkWidthScale: 0.7 }); }
-      if (ARCH_FUNCTION_LAYOUT !== "network") graph.pause();
-      needsOrganizationFit = false;
-    } catch (e) {}
-  }
-  function queueOrganizationFit(mine, completion) {
-    needsOrganizationFit = true;
-    var userGeneration = userCameraGeneration;
-    requestAnimationFrame(function () { fitOrganization(mine, userGeneration, !!completion); });
-  }
-  function finishFieldLayout() {
-    var mine = pendingFieldCompletion;
-    if (mine == null || mine !== organizationGeneration) return;
-    pendingFieldCompletion = null;
-    queueOrganizationFit(mine, true);
-  }
-  function capturePositions(nodes) {
-    var positions = graph.getNodePositions();
-    nodes.forEach(function (node) {
-      var at = positions[node.id];
-      if (at && isFinite(at.x) && isFinite(at.y)) { node.x = at.x; node.y = at.y; }
-    });
-  }
-  var bar = controlBar(stage);
-  var lastMiniNode = null, lastMiniAt = -Infinity;
-  minimap = mountArchitectureMinimap(stage, {
-    flipY: true,
-    positions: function () { return graph.getNodePositions(); },
-    viewport: function () {
-      return ArchitectureOrganization.cosmosViewport(function (point) {
-        return graph.spaceToScreenPosition(point);
-      }, glcv.clientWidth || stage.clientWidth, glcv.clientHeight || stage.clientHeight);
-    },
-    focusId: function () { return ARCH_FOCUS_ID || DETAIL_ID; },
-    navigate: function (point, points) {
-      var nearest = ArchitectureOrganization.nearestMinimapNode(points, point);
-      if (!nearest) return;
-      var now = performance.now();
-      if (nearest.id === lastMiniNode && now - lastMiniAt < 250) return;
-      lastMiniNode = nearest.id; lastMiniAt = now;
-      userCameraGeneration++;
-      graph.zoomToNodeById(nearest.id, 0, graph.getZoomLevel(), true);
-    }
-  });
-  minimap.setGraph(G);
-  bar.appendChild(mkbtn("fit", function () { try {
-    var ids = supplyVisibility ? Array.from(supplyVisibility.visible) :
-      treeVisibleIds && treeVisibleIds.size < G.nodes.length ? Array.from(treeVisibleIds) : null;
-    if (ids && ids.length) graph.fitViewByNodeIds(ids, 400);
-    else if (!ids) graph.fitView(400);
-  } catch (e) {} }));
-  bar.appendChild(mkbtn("fit sel", function () {
-    try { var ids = supplyVisibility ? Array.from(supplyVisibility.visible) : lastSel &&
-      lastSel.filter(function (id) { return !treeVisibleIds || treeVisibleIds.has(id); });
-      if (ids && ids.length && graph.fitViewByNodeIds) graph.fitViewByNodeIds(ids, 400);
-      else if (!ids && (!treeVisibleIds || treeVisibleIds.size)) graph.fitView(400); }
-    catch (e) {}
-  }));
-  var hob = mkbtn("hide others", function () {
-    hideOthers = !hideOthers; hob.textContent = hideOthers ? "show others" : "hide others";
-    try { refreshSupplyVisibility(); } catch (e) {}
-  }); bar.appendChild(hob);
-  var paused = false;
-  function syncActivity() { try { if (ARCH_ACTIVE && !paused && !nativeLayout &&
-      ARCH_FUNCTION_LAYOUT === "network" &&
-      (functionSettling || !lastSel)) graph.start(); else graph.pause(); } catch (e) {} }
-  var pb = mkbtn("pause", function () { paused = !paused; pb.textContent = paused ? "resume" : "pause"; syncActivity(); }); bar.appendChild(pb);
-  function trackPointer(ev) {
-    if (!hovered) { hideTip(); return; }
-    var r = glcv.getBoundingClientRect();
-    showTip(hovered, ev.clientX - r.left, ev.clientY - r.top);
-  }
-  glcv.addEventListener("mousemove", trackPointer);
-  function enableBrowserLayout() {
-    if (!nativeLayout) return;
-    // Cosmos only creates its force programs when simulation is enabled at construction.
-    var canvas = document.createElement("canvas");
-    stage.insertBefore(canvas, glcv);
-    var browserGraph;
-    try {
-      browserGraph = new Graph(canvas, Object.assign({}, config, { disableSimulation: false }));
-    } catch (error) {
-      canvas.remove();
-      console.warn("[build-graph] Cosmos Network layout unavailable:", error);
-      return;
-    }
-    graph.destroy();
-    glcv.remove();
-    glcv = canvas;
-    glcv.id = "gl";
-    glcv.addEventListener("mousemove", trackPointer);
-    graph = window.__graph = browserGraph;
-    nativeLayout = false;
-  }
-  function watchRustLayout(snapshot, request) {
-    if (!request) return;
-    request.then(function (layout) {
-      if (G !== snapshot) return;
-      rustLayoutPending = false;
-      applyRustFieldLayout(snapshot, layout, false);
-      if (!layout && ARCH_FUNCTION_LAYOUT === "network") enableBrowserLayout();
-      if (ARCH_ACTIVE) describeEngine();
-      if (ARCH_FUNCTION_LAYOUT !== "network") return;
-      var mine = ++organizationGeneration;
-      pendingFieldCompletion = nativeLayout ? null : mine;
-      graph.setData(snapshot.nodes, snapshot.links, !nativeLayout);
-      minimap.setGraph(snapshot);
-      refreshSupplyVisibility();
-      syncActivity();
-      queueOrganizationFit(mine, nativeLayout);
-    });
-  }
-  var o = document.getElementById("overlay");
-  if (nativeLayout) {
-    o.style.display = "none";
-    queueOrganizationFit(organizationGeneration, true);
-  } else {
-    o.textContent = "running GPU force simulation…";
-    setTimeout(function () { o.style.display = "none"; }, 2500);
-  }
-  var api = {
-    setActive: function () {
-      syncActivity();
-      minimap.setActive(ARCH_ACTIVE);
-      if (ARCH_ACTIVE && (G.rustLayoutBackend || rustLayoutPending)) describeEngine();
-      if (ARCH_ACTIVE && needsOrganizationFit) queueOrganizationFit(organizationGeneration);
-    },
-    select: function (ids) {
-      lastSel = ids || []; refreshSupplyVisibility();
-      if (ARCH_FOCUS_ID) { functionSettling = false; syncActivity(); }
-      minimap.refreshViewport();
-    },
-    clear: function () { lastSel = null; refreshSupplyVisibility(); minimap.refreshViewport(); },
-    setTreeVisibility: function (ids) {
-      treeVisibleIds = ids == null ? null : new Set(ids);
-      refreshSupplyVisibility(); minimap.setVisibleIds(treeVisibleIds);
-    },
-    setConnectionVisibility: function () { graph.setConfig({
-      linkColor: function (link) { return graphLinkColor(link); },
-      linkWidth: function (link) { return graphLinkWidth(link); }
-    }); },
-    refreshRouteEdges: function () { graph.setConfig({ linkColor: function (l) { return graphLinkColor(l); },
-      nodeColor: function (n) { return graphNodeColor(n); } }); },
-    fitVisible: function () { var mine = ++organizationGeneration;
-      pendingFieldCompletion = ARCH_FUNCTION_LAYOUT === "network" && !nativeLayout ? mine : null;
-      queueOrganizationFit(mine, true); },
-    fitSelection: function () {
-      var fitIds = supplyVisibility ? Array.from(supplyVisibility.visible) : lastSel &&
-        lastSel.filter(function (id) { return !treeVisibleIds || treeVisibleIds.has(id); });
-      if (fitIds && fitIds.length && graph.fitViewByNodeIds) {
-        graph.fitViewByNodeIds(fitIds, 300); if (ARCH_FUNCTION_LAYOUT !== "network") graph.pause();
-      }
-    },
-    setIsolation: function (active) {
-      hideOthers = active; hob.textContent = active ? "show others" : "hide others";
-      refreshSupplyVisibility();
-      graph.setConfig({ linkArrowsSizeScale: active ? 1.2 : 0.85 });
-      minimap.refreshViewport();
-    },
-    setSupplyChainScope: function (ids) {
-      supplyScopeIds = ids == null ? null : new Set(ids);
-      refreshSupplyVisibility();
-      if (supplyVisibility && supplyVisibility.visible.size) queueOrganizationFit(organizationGeneration, true);
-    },
-    setLayout: function (next, layout, previous) {
-      var mine = ++organizationGeneration;
-      capturePositions(next.nodes);
-      rememberFunctionPositions(previous);
-      applyFunctionPositions(layout);
-      if (layout === "network" && !next.rustLayoutBackend && !rustLayoutPending) {
-        enableBrowserLayout();
-        if (ARCH_ACTIVE) describeEngine();
-      }
-      graph.pause();
-      var simulate = layout === "network" && !nativeLayout;
-      graph.setData(next.nodes, next.links, simulate);
-      minimap.setGraph(next);
-      refreshSupplyVisibility();
-      functionSettling = simulate && !(lastSel && lastSel.length);
-      syncActivity();
-      if (functionSettling) setTimeout(function () {
-        if (mine !== organizationGeneration || ARCH_FUNCTION_LAYOUT !== "network") return;
-        functionSettling = false; syncActivity();
-        queueOrganizationFit(mine, true);
-      }, 4500);
-      queueOrganizationFit(mine, layout !== "network" || !functionSettling);
-    },
-    updateGraph: function (next) {
-      applyCosmosSeed(next, 8192);
-      var previousBackend = G.rustLayoutBackend;
-      var merged = mergeGraph(G, next), diff = merged.diff;
-      G = merged.graph;
-      G.rustLayoutBackend = previousBackend;
-      if (ARCH_FUNCTION_LAYOUT !== "network") applyFunctionPositions(ARCH_FUNCTION_LAYOUT);
-      if (lastSel) lastSel = lastSel.filter(function (id) { return !!G.byId[id]; });
-      if (diffNeedsRenderer(diff) || rustLayoutPending) {
-        var snapshot = G, request = nativeLayout ? requestRustFieldLayout(snapshot) : null;
-        rustLayoutPending = !!request;
-        if (request && ARCH_ACTIVE) describeEngine();
-        graph.setData(G.nodes, G.links, !nativeLayout && ARCH_FUNCTION_LAYOUT === "network");
-        minimap.setGraph(G);
-        syncActivity();
-        queueOrganizationFit(++organizationGeneration, ARCH_FUNCTION_LAYOUT !== "network");
-        watchRustLayout(snapshot, request);
-      }
-      refreshSupplyVisibility();
-      if (api.refreshSidebar) api.refreshSidebar();
-      if (DETAIL_ID && G.byId[DETAIL_ID]) showDetail(DETAIL_ID); else if (DETAIL_ID) hideDetail();
-      return diff;
-    }
-  };
-  mountUI(api);
-  openInitialFocus();
-  syncActivity();
-  watchRustLayout(initialGraph, initialLayoutRequest);
-}
-
-// ---- CPU fallback (canvas + d3-force) ----
+// ---- Canvas renderer (canvas + d3-force) ----
 function bootCanvas(initialLayoutRequest) {
   if (!ARCH_ACTIVE) return;
   var initialGraph = G, rustLayoutPending = !!initialLayoutRequest;
@@ -5552,7 +5209,6 @@ function bootCanvas(initialLayoutRequest) {
     openInitialFocus();
     api.setActive(ARCH_ACTIVE);
     draw();
-    OK = true;
     return { refreshLayout: function (finished) {
       rebuildDrawIndexes();
       minimap.refreshPositions(finished);
@@ -5561,54 +5217,17 @@ function bootCanvas(initialLayoutRequest) {
   }
 }
 
-var STARTED = false, OK = false;
-function startCanvasOnce(layoutRequest) {
-  if (STARTED || !G || !ARCH_ACTIVE) return; STARTED = true;
-  var g = document.getElementById("gl"); if (g) g.remove();
-  try { bootCanvas(layoutRequest); } catch (e) { document.getElementById("overlay").textContent = "viewer error: " + (e && e.message || e); }
-}
-// Any WebGL/regl failure (sync, async, or rejected promise) → CPU fallback.
-window.addEventListener("error", function (e) { if (!OK && !ARCH_BOOTING && /webgl|regl/i.test((e && e.message) || "")) startCanvasOnce(); });
-window.addEventListener("unhandledrejection", function (e) { var m = e && e.reason ? (e.reason.message || e.reason) : ""; if (!OK && !ARCH_BOOTING && /webgl|regl/i.test("" + m)) startCanvasOnce(); });
-
-// Dispatch GPU (Cosmos) vs CPU (canvas). Runs only after G is populated.
+var STARTED = false;
 var ARCH_REQUESTED = false, ARCH_LOADING = false, ARCH_ACTIVE = false;
-var ARCH_BOOTING = false, ARCH_BOOT_TOKEN = 0;
 function setArchitectureActive(active) {
   ARCH_ACTIVE = active;
-  if (!active && ARCH_BOOTING) { ARCH_BOOT_TOKEN++; ARCH_BOOTING = false; }
   if (UIAPI && UIAPI.setActive) UIAPI.setActive(active);
 }
 function boot() {
-  if (!ARCH_ACTIVE || !G || STARTED || ARCH_BOOTING) return;
-  ARCH_BOOTING = true;
-  var mine = ++ARCH_BOOT_TOKEN, snapshot = G;
-  var layoutRequest = requestRustFieldLayout(snapshot), renderer = null;
-  var overlay = document.getElementById("overlay");
-  if (layoutRequest) overlay.textContent = "computing Network layout…";
-  if (webglOK()) {
-    if (!layoutRequest) overlay.textContent = "loading GPU engine…";
-    renderer = Promise.race([
-      import("https://esm.sh/@cosmograph/cosmos@1").then(function (m) { return m.Graph; }, function (e) {
-        window.__gpuError = "module load failed: " + ((e && e.message) || e);
-        return null;
-      }),
-      new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 4500); })
-    ]);
-  }
-  // A native solve can finish later. Show the seeded network as soon as the renderer can draw it.
-  Promise.resolve(renderer).then(function (Graph) {
-    if (mine !== ARCH_BOOT_TOKEN || !ARCH_ACTIVE || STARTED) return;
-    ARCH_BOOTING = false;
-    if (G !== snapshot) { boot(); return; }
-    if (!Graph) { startCanvasOnce(layoutRequest); return; }
-    try { STARTED = true; bootCosmos(Graph, layoutRequest); OK = true; }
-    catch (e) {
-      STARTED = false;
-      window.__gpuError = (e && e.message) || ("" + e);
-      startCanvasOnce(layoutRequest);
-    }
-  });
+  if (!ARCH_ACTIVE || !G || STARTED) return;
+  STARTED = true;
+  try { bootCanvas(requestRustFieldLayout(G)); }
+  catch (error) { document.getElementById("overlay").textContent = "viewer error: " + error.message; }
 }
 
 function ensureArchitecture() {
@@ -5641,6 +5260,7 @@ document.getElementById("mode-state").classList.remove("active");
 document.getElementById("mode-architecture").classList.add("active");
 setEngine("loading Architecture");
 function openArchitecture(parsed) {
+  showCaptureCoverage(parsed);
   setSupplyCatalog(parsed);
   G = buildG(parsed); ARCH_FIELD_G = G;
   seedLayout(G);

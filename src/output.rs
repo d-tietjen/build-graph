@@ -24,6 +24,7 @@ use flate2::write::GzEncoder;
 use crate::export::{EXPORT_FILE, EXPORT_SCHEMA_VERSION, ExportManifest};
 use crate::graph::GraphJson;
 
+const D3_JS: &str = include_str!("vendor/d3.v7.9.0.min.js");
 const VIEWER_TEMPLATE: &str = include_str!("viewer.html");
 const EXECUTION_FLOW_JS: &str = include_str!("execution-flow.js");
 const FLOW_MAP_JS: &str = include_str!("flow-map.js");
@@ -247,7 +248,11 @@ pub fn write_graph_with_title(
 /// Bundle the current viewer for a capture whose data is served as a separate
 /// file. This lets the CLI open captures exported with an older viewer.
 pub fn external_viewer_html(title: &str, compressed: bool) -> String {
-    let src_name = if compressed { GRAPH_JSON_GZ } else { GRAPH_JSON };
+    let src_name = if compressed {
+        GRAPH_JSON_GZ
+    } else {
+        GRAPH_JSON
+    };
     viewer_template(src_name, title).replace(PLACEHOLDER, "")
 }
 
@@ -257,10 +262,14 @@ fn viewer_template(src_name: &str, title: &str) -> String {
     VIEWER_TEMPLATE
         .replace(SRC_PLACEHOLDER, src_name)
         .replace(TITLE_PLACEHOLDER, &escape_html(title))
+        .replace("/*__D3_JS__*/", D3_JS)
         .replace(FLOW_JS_PLACEHOLDER, EXECUTION_FLOW_JS)
         .replace(FLOW_MAP_JS_PLACEHOLDER, FLOW_MAP_JS)
         .replace(CALL_GRAPH_JS_PLACEHOLDER, CALL_GRAPH_JS)
-        .replace(ARCHITECTURE_ORGANIZATION_JS_PLACEHOLDER, ARCHITECTURE_ORGANIZATION_JS)
+        .replace(
+            ARCHITECTURE_ORGANIZATION_JS_PLACEHOLDER,
+            ARCHITECTURE_ORGANIZATION_JS,
+        )
         .replace(SUPPLY_CHAIN_JS_PLACEHOLDER, SUPPLY_CHAIN_JS)
         .replace(EXECUTION_MODEL_JS_PLACEHOLDER, EXECUTION_MODEL_JS)
         .replace(VALUE_FLOW_JS_PLACEHOLDER, VALUE_FLOW_JS)

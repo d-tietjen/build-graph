@@ -16,11 +16,12 @@ cargo build-graph serve
 
 cargo build-graph build --rich
 cargo build-graph build --rich --references
-cargo build-graph build --driver
+cargo build-graph build --driver --strict-capture
 
 cargo build-graph context <name>
 cargo build-graph find <name>
 cargo build-graph refs <name-or-id>
+cargo build-graph analyze --graph target/build-graph/graph.json.gz --request '{"op":"capabilities"}'
 ```
 
 The binary is installed as `cargo-build-graph` and invoked as
@@ -39,6 +40,20 @@ Useful flags: `--manifest-path`, `--target-dir`, `--out <dir>`, `-p <crate>`,
 ```bash
 cargo install build-graph --locked --features rustc-driver
 ```
+
+### Capture coverage
+
+`build --strict-capture` requires usable output for each requested extraction
+layer. A missing selected rustdoc target or a failed reference backend stops
+the build before replacing the existing graph, viewer, or reports. A successful
+reference run may produce zero edges and still have unmeasured coverage.
+Strict driver captures use a fresh compiler directory under the output so
+prior artifacts cannot qualify a new run. Successful native evidence can
+reference files there, so keep that directory with the capture.
+
+Ordinary local builds can publish partial graphs. Check the CLI summary,
+`capture_coverage` in `graph-export.json`, or the viewer's capture status before
+using an exported graph.
 
 ## Layers
 
@@ -107,7 +122,9 @@ artifacts provide evidence.
 Run `cargo build-graph view` from the captured workspace. If you set
 `--out` during capture, pass it to `view` as well. Small graphs embed their
 data in `graph.html`. For larger captures, the viewer serves the HTML and
-graph data together over local HTTP.
+graph data together over local HTTP. The viewer bundles its rendering assets.
+The local server supplies native Rust Network placement, with browser
+placement available when the server cannot provide it.
 
 ### Browse Structure and Calls
 

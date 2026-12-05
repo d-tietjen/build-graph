@@ -9,6 +9,33 @@ node scripts/query-analysis.cjs --graph ./graph.json.gz --request '{"op":"schema
 
 For several queries against one loaded graph, use `--jsonl`. Send one JSON request per input line; receive one JSON response per line. Without `--request` or `--jsonl`, the CLI reads one JSON request from standard input. The CommonJS library exposes `require('./src/analysis-api.js').create(rawGraph, {sha256, source}).query(request)`, which returns a promise. CLI responses include a SHA-256 of the uncompressed graph bytes and its input path; library calls derive a SHA-256 from the supplied object unless one is provided.
 
+### Try an ordered path
+
+With the release CLI installed with `rustc-driver` and Node.js 22 or later on
+PATH, copy the public fixture to a scratch directory and capture it. Run these
+commands from the Build Graph repository so the fixture path resolves.
+
+```sh
+demo="$(mktemp -d)"
+cp -R tests/fixtures/ordered-execution/workspace "$demo/fixture"
+CARGO_TARGET_DIR="$demo/target" cargo build-graph build \
+  --manifest-path "$demo/fixture/Cargo.toml" --out "$demo/graph" \
+  --driver --strict-capture --no-compress
+cargo build-graph find ordered --graph "$demo/graph/graph.json"
+cargo build-graph analyze --graph "$demo/graph/graph.json" --request \
+  '{"op":"orderedPath","function":"ordered_fixture::ordered","waypoints":[{"kind":"procedure","id":"ordered_fixture::source"},{"kind":"procedure","id":"ordered_fixture::sink"}]}' \
+  > "$demo/ordered.json"
+jq '.witness.steps' "$demo/ordered.json"
+jq -c '{op:"replay",replay}' "$demo/ordered.json" |
+  cargo build-graph analyze --graph "$demo/graph/graph.json"
+```
+
+The waypoints describe the observed compiler structure. Each witness step
+identifies its source when the capture contains a matching location.
+Use `--jsonl` to run several requests in one process. The installed command
+also accepts `--comment-request-file` and `--comment-provider` for explicit
+comment search inputs.
+
 Every response has `schemaVersion: 1`, graph identity, and captured-graph semantics. Each paged list has `{total,offset,limit,items,nextOffset,truncated}`. The default page has 50 items and the maximum is 100. `page: {offset,limit}` applies to each list, or set per-list options, such as `page: {edges: {offset: 100, limit: 100}}`. Continue until `nextOffset` is `null`. Invalid requests produce a structured `error.code` and `error.message`; a single-request CLI error exits nonzero. `schema` returns the machine-readable request and response envelope.
 
 For the browser workflow, see the [viewer walkthrough](cli-reference.md#choose-an-analysis-tab).

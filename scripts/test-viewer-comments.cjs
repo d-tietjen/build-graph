@@ -22,7 +22,7 @@ function realNavigation(h,renderer,isolation,pins){
  c.UIAPI={select(ids){selected.splice(0,selected.length,...ids);},clear(){selected.length=0;},refreshRouteEdges(){},fitSelection(){c.fitCalls++;}};
  // Use each renderer's actual isolation mutator; the navigation chain above is
  // real. Canvas/GPU creation is covered by the separate renderer gate.
- const marker=renderer==='gpu'?'// ---- GPU renderer (Cosmos) ----':'function bootCanvas(';
+ const marker=renderer==='gpu'?'// ---- Canvas renderer':'function bootCanvas(';
  const rendererStart=html.indexOf(marker);assert(rendererStart>=0,renderer);const start=html.indexOf('setIsolation: function (active) {',rendererStart),end=start+html.slice(start).search(/\n\s*},/);
  assert(start>=rendererStart&&end>start,'actual renderer isolation method');vm.runInNewContext('UIAPI.setIsolation = '+html.slice(start+'setIsolation: '.length,end)+'\n};',c);
  const filter=c.ARCH_NODE_FILTER,edges=c.ARCH_EDGE_FILTER,tree=c.ARCH_TREE_OVERRIDES;

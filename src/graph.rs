@@ -135,6 +135,8 @@ pub struct GraphJson {
     pub hyperedges: Vec<serde_json::Value>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_coverage: Option<crate::export::CaptureCoverage>,
 }
 
 #[derive(Default)]
@@ -306,6 +308,7 @@ impl Graph {
             hyperedges: Vec::new(),
             input_tokens: 0,
             output_tokens: 0,
+            capture_coverage: None,
         }
     }
 }

@@ -78,8 +78,13 @@ pub fn add_references_layer(
          (the references layer needs it; there is no fallback)",
     )?;
 
-    let index_path = work_dir.join("index.scip");
-    std::fs::create_dir_all(work_dir.as_std_path()).ok();
+    std::fs::create_dir_all(work_dir.as_std_path())?;
+    // A successful process that failed to write its output must never read a
+    // previous run's index.
+    let work = tempfile::Builder::new()
+        .prefix("scip-")
+        .tempdir_in(work_dir)?;
+    let index_path = work.path().join("index.scip");
     eprintln!(
         "[build-graph] references: indexing the workspace with rust-analyzer (this can take minutes)…"
     );
@@ -87,18 +92,19 @@ pub fn add_references_layer(
         .arg("scip")
         .arg(ws_root.as_str())
         .arg("--output")
-        .arg(index_path.as_str())
+        .arg(&index_path)
         .status()
         .with_context(|| format!("running `{ra} scip`"))?;
     if !status.success() {
         bail!("`rust-analyzer scip` failed (exit {status})");
     }
 
-    let bytes = std::fs::read(index_path.as_std_path())
-        .with_context(|| format!("reading SCIP index {index_path}"))?;
+    let bytes = std::fs::read(&index_path)
+        .with_context(|| format!("reading SCIP index {}", index_path.display()))?;
     let index = Index::parse_from_bytes(&bytes).context("parsing the SCIP index")?;
-    // The index is large and transient; don't leave it in the output dir.
-    std::fs::remove_file(index_path.as_std_path()).ok();
+    if index.metadata.is_none() {
+        bail!("SCIP index has no producer metadata");
+    }
 
     // Replace any prior reference edges (this layer is a full recompute).
     graph.remove_edges_with_relation("calls");

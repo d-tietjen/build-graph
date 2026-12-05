@@ -1,0 +1,112 @@
+name: Public CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install toolchains
+        run: |
+          rustup toolchain install 1.85.0 --profile minimal
+          cargo +1.85.0 check --locked --features rustc-driver
+          rustup toolchain install nightly-2026-02-27 --profile minimal --component rustc-dev,llvm-tools
+          rustup component add rust-analyzer rust-src --toolchain stable
+      - name: Check the analysis and viewer contracts
+        run: node --test --test-concurrency=2 scripts/test-*.cjs
+      - name: Install from the packaged crate
+        env:
+          RELEASE_REFERENCE_PATTERN: ${{ secrets.RELEASE_REFERENCE_PATTERN }}
+        run: |
+          set -euo pipefail
+          cargo +stable package --locked
+          archive=$(find target/package -maxdepth 1 -name 'build-graph-*.crate' -print -quit)
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          source_dir="$RUNNER_TEMP/$(basename "$archive" .crate)"
+          if [[ -n "$RELEASE_REFERENCE_PATTERN" ]]; then
+            git log -1 --format='%an <%ae>%n%cn <%ce>' > "$RUNNER_TEMP/release-identities"
+            tar -tzf "$archive" > "$RUNNER_TEMP/release-paths"
+            git ls-files >> "$RUNNER_TEMP/release-paths"
+            if git grep -qiE -e "$RELEASE_REFERENCE_PATTERN" ||
+                grep -qiE -e "$RELEASE_REFERENCE_PATTERN" "$RUNNER_TEMP/release-identities" "$RUNNER_TEMP/release-paths" ||
+                grep -RiqIE -e "$RELEASE_REFERENCE_PATTERN" "$source_dir"; then
+              echo "::error::Private reference found in the release inputs."
+              exit 1
+            fi
+          fi
+          cd "$RUNNER_TEMP"
+          cargo +stable install --locked --path "$source_dir" --features rustc-driver --root "$RUNNER_TEMP/installed"
+          echo "$RUNNER_TEMP/installed/bin" >> "$GITHUB_PATH"
+      - name: Capture the public fixture with both backends
+        run: |
+          set -euo pipefail
+          cp -R tests/fixtures/ordered-execution/workspace "$RUNNER_TEMP/fixture"
+          cd "$RUNNER_TEMP"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/fixture-target"
+          cargo +stable build-graph build --manifest-path fixture/Cargo.toml --out driver --driver --strict-capture --no-compress
+          cargo +stable build-graph build --manifest-path fixture/Cargo.toml --out scip --references --nightly nightly-2026-02-27 --strict-capture --no-compress
+          node -e "const g=require('./scip/graph.json'); const paths=new Map(g.nodes.map(n=>[n.id,n.attributes.path])); if (!g.capture_coverage.references_produced || !g.edges.some(e=>e.relation==='calls' && paths.get(e.source)==='ordered' && paths.get(e.target)==='sink')) process.exit(1)"
+      - name: Check the installed CLI
+        run: node scripts/check-installed.cjs "$RUNNER_TEMP/installed/bin/cargo-build-graph" "$RUNNER_TEMP/driver" "$RUNNER_TEMP/fixture"
+      - name: Prepare a failing reference backend
+        run: |
+          mkdir -p "$RUNNER_TEMP/reference-shim"
+          cat > "$RUNNER_TEMP/reference-shim/rust-analyzer" <<'SH'
+          #!/bin/sh
+          if [ "$1" = "--version" ]; then exit 0; fi
+          printf '%s\n' "$1" > "$REFERENCE_ATTEMPT"
+          exit 0
+          SH
+          chmod +x "$RUNNER_TEMP/reference-shim/rust-analyzer"
+          echo "$RUNNER_TEMP/reference-shim" >> "$GITHUB_PATH"
+          cp -R tests/fixtures/ordered-execution/workspace "$RUNNER_TEMP/action-fixture"
+          printf '%s\n' '# Keep this on failed capture' > "$RUNNER_TEMP/ARCHITECTURE.md"
+          cp "$RUNNER_TEMP/ARCHITECTURE.md" "$RUNNER_TEMP/architecture.before"
+      - uses: ./
+        id: failed_capture
+        continue-on-error: true
+        with:
+          install-source: skip
+          manifest-path: ${{ runner.temp }}/action-fixture/Cargo.toml
+          architecture-path: ${{ runner.temp }}/ARCHITECTURE.md
+          graph-dir: ${{ runner.temp }}/action-graph
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/action-target
+          REFERENCE_ATTEMPT: ${{ runner.temp }}/reference-attempt
+      - name: Check that the Action left architecture docs intact
+        env:
+          CAPTURE_OUTCOME: ${{ steps.failed_capture.outcome }}
+        run: |
+          test "$CAPTURE_OUTCOME" = failure
+          test "$(cat "$RUNNER_TEMP/reference-attempt")" = scip
+          cmp "$RUNNER_TEMP/architecture.before" "$RUNNER_TEMP/ARCHITECTURE.md"
+      - name: Check offline viewer in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/viewer" --no-save --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/viewer/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/viewer/node_modules" node scripts/check-offline-viewer.cjs "$RUNNER_TEMP/installed/bin/cargo-build-graph" "$RUNNER_TEMP/driver"
+
+  jetbrains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the standalone plugin
+        working-directory: integrations/jetbrains
+        run: ./gradlew --no-daemon buildPlugin

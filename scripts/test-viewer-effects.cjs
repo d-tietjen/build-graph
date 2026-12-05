@@ -10,7 +10,7 @@ const Analysis = require('../src/analysis-api.js');
 const { fixture, callable } = require('../tests/fixtures/entry-effects/fixture-graphs.cjs');
 const src = path.join(__dirname, '..', 'src'), html = fs.readFileSync(path.join(src, 'viewer.html'), 'utf8');
 const begin = html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;');
-const end = html.indexOf('// ---- GPU renderer (Cosmos) ----', begin);
+const end = html.indexOf('// ---- Canvas renderer', begin);
 const modules = { 'flow-engine-source': 'execution-flow', 'flow-map-source': 'flow-map',
   'call-graph-source': 'call-graph', 'architecture-organization-source': 'architecture-organization',
   'execution-model-source': 'execution-model',
@@ -76,7 +76,7 @@ async function harness(useWorker, data = fixture(), options = {}) {
     };
   }
   const wiringBegin = documentHtml.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;');
-  const wiringEnd = documentHtml.indexOf('// ---- GPU renderer (Cosmos) ----', wiringBegin);
+  const wiringEnd = documentHtml.indexOf('// ---- Canvas renderer', wiringBegin);
   assert(wiringBegin >= 0 && wiringEnd > wiringBegin, 'emitted viewer wiring');
   vm.runInNewContext(documentHtml.slice(wiringBegin, wiringEnd), context);
   let delayed = null, panelUI, emptyEntriesReady = false;
@@ -298,12 +298,12 @@ for (const worker of [false, true]) {
   });
 }
 
-test('Rust output embeds the shared model and both renderers retain route ghosts', () => {
+test('Rust output embeds the shared model and Canvas retains route ghosts', () => {
   const output = fs.readFileSync(path.join(src, 'output.rs'), 'utf8');
   assert.match(output, /include_str!\("entry-effects\.js"\)/);
   assert.match(output, /\.replace\(ENTRY_EFFECTS_JS_PLACEHOLDER, ENTRY_EFFECTS_JS\)/);
   assert.match(html, /id="entry-effects-source">\/\*__ENTRY_EFFECTS_JS__\*\//);
-  assert.match(html, /if \(ENTRY_EFFECT_ACTIVE\) return ENTRY_EFFECT_ACTIVE.edges.has/);
+  assert.match(html, /if \(!ENTRY_EFFECT_ACTIVE.edges.has/);
   assert.match(html, /ctx.globalAlpha = ENTRY_EFFECT_ACTIVE \? 0\.08/);
   assert.match(html, /ENTRY_EFFECT_ACTIVE\.nodes\.has\(n.id\)/);
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Exercise the Architecture GPU adapter with the Cosmos v1 setData/zoom/simulation contract.
+// Exercise the Canvas renderer and native placement lifecycle.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,11 +11,10 @@ const supplyBegin = html.indexOf('function supplyGraphVisibility(graph, scopeIds
 const supplyEnd = html.indexOf(refreshFunctionFocusStart, supplyBegin);
 assert.ok(supplyBegin >= 0 && supplyEnd > supplyBegin, 'supply visibility helper found');
 const supplyHelper = html.slice(supplyBegin, supplyEnd);
-const begin = html.indexOf('function bootCosmos(');
 const layoutBegin = html.indexOf('// ---- Rust Network layout ----');
-const layoutSource = html.slice(layoutBegin, begin);
-const end = html.indexOf('// ---- CPU fallback', begin);
-assert.ok(begin >= 0 && end > begin, 'GPU renderer source found');
+const layoutEnd = html.indexOf('// ---- Canvas renderer', layoutBegin);
+assert.ok(layoutBegin >= 0 && layoutEnd > layoutBegin);
+const layoutSource = html.slice(layoutBegin, layoutEnd);
 const highlightStart = 'var ENTRY_EFFECT_ACTIVE = null, ENTRY_EFFECT_HIGHLIGHT_OWNER = null, ENTRY_EFFECT_HIGHLIGHT_CATALOG = 0;';
 const highlightEnd = 'function setupEntryEffectsUI(query) {';
 const highlightBegin = html.indexOf(highlightStart), highlightFinish = html.indexOf(highlightEnd, highlightBegin);
@@ -26,397 +25,6 @@ const highlightHelper = 'var SIDEBAR_NAV = null;\n' + html.slice(highlightBegin,
 for (const signature of ['function ownsEntryEffectHighlight(owner) {', 'function claimEntryEffectHighlight(actor, generation, panel) {',
   'function resetEntryEffectHighlight() {', 'function applyEntryEffectHighlight(result, owner) {'])
   assert.ok(highlightHelper.includes(signature), `actual shared lease definition found: ${signature}`);
-
-function makeRenderer(fieldOverride, extraGlobals) {
-  const frames = [], timers = [], fits = [], details = [], buttons = new Map();
-  const field = fieldOverride || { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
-  const functions = { nodes: [{ id: 'fn', kind: 'function', x: 3, y: 4 }], links: [] };
-  const stage = { firstChild: null, insertBefore() {}, appendChild() {} };
-  const canvas = { addEventListener() {}, remove() {}, getBoundingClientRect() { return { left: 0, top: 0 }; } };
-  const overlay = { textContent: '', style: {} };
-  const context = {
-    Graph: class {
-      constructor(_canvas, config) { this.config = config; this.zoom = 1; this.starts = 0;
-        this.linkCallbackRefreshes = 0; this.nodeCallbackRefreshes = 0; this.dataCalls = []; context.graph = this; }
-      setData(nodes, links, runSimulation = true) {
-        this.nodes = nodes; this.links = links; this.dataCalls.push({ runSimulation, positions: nodes.map(n => [n.x, n.y]) });
-        this.nodeColors = nodes.map(n => this.config.nodeColor(n));
-        this.linkColors = links.map(l => this.config.linkColor(l));
-        if (runSimulation) this.start();
-      }
-      setConfig(config) {
-        const nodeChanged = config.nodeColor && config.nodeColor !== this.config.nodeColor;
-        const linkChanged = config.linkColor && config.linkColor !== this.config.linkColor;
-        for (const key of ['linkColor', 'linkWidth'])
-          if (config[key] && config[key] !== this.config[key]) this.linkCallbackRefreshes++;
-        Object.assign(this.config, config);
-        if (nodeChanged) { this.nodeCallbackRefreshes++; this.nodeColors = this.nodes.map(n => config.nodeColor(n)); }
-        if (linkChanged) this.linkColors = this.links.map(l => config.linkColor(l));
-      }
-      getNodePositions() { return Object.fromEntries(this.nodes.map(n => [n.id, { x: n.x, y: n.y }])); }
-      getZoomLevel() { return this.zoom; }
-      zoomToNodeById(id, duration, scale, canZoomOut) {
-        this.navigation = { id, duration, scale, canZoomOut };
-      }
-      fitView() { fits.push({ kind: 'all', nodes: this.nodes.map(n => n.id) }); }
-      fitViewByNodeIds(ids) { fits.push({ kind: 'selected', nodes: ids.slice() }); }
-      start() { this.starts++; }
-      pause() {}
-      destroy() { this.destroyed = true; }
-      unselectNodes() { this.selected = null; }
-      selectNodesByIds(ids) { this.selected = ids.slice(); }
-    },
-    document: {
-      createElement() { return canvas; },
-      getElementById(id) { return id === 'stage' ? stage : id === 'overlay' ? overlay : null; }
-    },
-    window: {},
-    G: field, ARCH_FIELD_G: field, ARCH_FUNCTION_G: functions,
-    ArchitectureOrganization: require('../src/architecture-organization.js'),
-    ARCH_ORGANIZATION: 'field', ARCH_ACTIVE: true, ARCH_FOCUS_ID: null,
-    ARCH_FUNCTION_LAYOUT: 'network', ARCH_LAYOUT_SELECT: null,
-    ARCH_FUNCTION_POSITIONS: { network: new Map([['field', { x: 1, y: 2 }]]),
-      radial: new Map([['field', { x: 50, y: 60 }]]),
-      tree: new Map([['field', { x: 100, y: 200 }]]) },
-    ARCH_PIN_ACTIVE: null,
-    KIND_COLORS: { function: '#ffffff' }, DEFAULT_COLOR: '#ffffff', EDGE_COLORS: { call: '#ffffff' },
-    architectureNodeColor() { return '#ffffff'; },
-    sizeOf() { return 2; }, recordedPinAnalysis() { return false; },
-    linkSourceId(l) { return l.source; }, linkTargetId(l) { return l.target; },
-    architectureLinkEnabled(l) { return !context.ARCH_EDGE_FILTER || context.ARCH_EDGE_FILTER.has(l.cat); },
-    architectureLinkDirected(l) { return l.cat !== 'struct' && l.cat !== 'contains'; },
-    setEngine() {}, applyCosmosSeed() {}, hideDetail() {}, showDetail(id) { details.push(id); }, hideTip() {}, showTip() {},
-    controlBar() { return { appendChild(button) { buttons.set(button.textContent, button); } }; },
-    mkbtn(label, fn) { return { textContent: label, onclick: fn }; },
-    mountArchitectureMinimap(_stage, hooks) {
-      context.minimapHooks = hooks;
-      return { setGraph() {}, setVisibleIds(ids) { context.minimapVisibleIds = ids; },
-        refreshPositions() {}, refreshViewport() {}, setActive() {} };
-    },
-    mountUI(api) { context.api = context.UIAPI = api; }, openInitialFocus() {},
-    requestAnimationFrame(fn) { frames.push(fn); },
-    setTimeout(fn, delay) { timers.push({ fn, delay }); },
-    performance: { now() { return 1000; } },
-  };
-  const helpersBegin = html.indexOf('function rememberFunctionPositions(layout) {');
-  const helpersEnd = html.indexOf('function functionFocusIds()', helpersBegin);
-  vm.runInNewContext(supplyHelper + html.slice(helpersBegin, helpersEnd), context);
-  vm.runInNewContext(html.slice(html.indexOf('function architectureNodeColor(n) {'), html.indexOf('function esc(s) {')), context);
-  vm.runInNewContext(highlightHelper, context);
-  Object.assign(context, extraGlobals);
-  vm.runInNewContext(layoutSource + html.slice(begin, end) + '\nbootCosmos(Graph, window.initialLayoutRequest);', context);
-  function runFrame() { while (frames.length) frames.shift()(); }
-  function runTimer(delay) { const i = timers.findIndex(t => t.delay === delay); assert.ok(i >= 0, `timer ${delay} pending`); timers.splice(i, 1)[0].fn(); }
-  function userZoom() { context.graph.config.events.onZoom(null, true); }
-  function simulationEnd() { context.graph.config.simulation.onEnd(); }
-  return { context, fits, details, buttons, runFrame, runTimer, userZoom, simulationEnd };
-}
-
-{
-  const field = { nodes: [{ id: 'entry', kind: 'function', x: 1, y: 2 },
-    { id: 'effect', kind: 'function', x: 3, y: 4 }, { id: 'other', kind: 'function', x: 5, y: 6 }],
-    links: [{ source: 'entry', target: 'effect', cat: 'call' }, { source: 'entry', target: 'other', cat: 'call' }] };
-  const r = makeRenderer(field), originalNodes = field.nodes, originalLinks = field.links;
-  const actor = {}, owner = r.context.claimEntryEffectHighlight(actor, 1);
-  assert.equal(owner.actor, actor); assert.equal(owner.generation, 1);
-  assert.equal(owner.catalog, r.context.ENTRY_EFFECT_HIGHLIGHT_CATALOG);
-  assert.equal(r.context.ownsEntryEffectHighlight(owner), true);
-  function rejectsLease(lease, label) {
-    const active = r.context.ENTRY_EFFECT_ACTIVE, nodeColor = r.context.graph.config.nodeColor, linkColor = r.context.graph.config.linkColor;
-    const nodeColors = r.context.graph.nodeColors, linkColors = r.context.graph.linkColors;
-    for (const result of [{ activeNodeIds: ['other'], activeEdgePairs: ['entry\tother'] }, null]) {
-      r.context.applyEntryEffectHighlight(result, lease);
-      assert.equal(r.context.ENTRY_EFFECT_ACTIVE, active, `${label} cannot write or clear shared membership`);
-      assert.equal(r.context.graph.config.nodeColor, nodeColor, `${label} cannot refresh node colors`);
-      assert.equal(r.context.graph.config.linkColor, linkColor, `${label} cannot refresh link colors`);
-      assert.equal(r.context.graph.nodeColors, nodeColors); assert.equal(r.context.graph.linkColors, linkColors);
-    }
-  }
-  const beforeNodeCallback = r.context.graph.config.nodeColor;
-  const beforeLinkCallback = r.context.graph.config.linkColor;
-  r.context.applyEntryEffectHighlight({ activeNodeIds: ['entry', 'effect'], activeEdgePairs: ['entry\teffect'] }, owner);
-  assert.notEqual(r.context.graph.config.nodeColor, beforeNodeCallback, 'fresh wrapper refreshes Cosmos node color buffer');
-  assert.notEqual(r.context.graph.config.linkColor, beforeLinkCallback, 'fresh wrapper refreshes Cosmos link color buffer');
-  assert.deepEqual(r.context.graph.nodeColors, ['#ffffff', '#ffffff', '#30363d']);
-  assert.deepEqual(r.context.graph.linkColors, ['#58a6ff', '#252b33']);
-  assert.equal(field.nodes, originalNodes); assert.equal(field.links, originalLinks);
-  rejectsLease(undefined, 'unowned caller');
-  const nextOwner = r.context.claimEntryEffectHighlight(actor, 2);
-  assert.equal(nextOwner.actor, actor); assert.equal(nextOwner.generation, 2);
-  assert.equal(r.context.ownsEntryEffectHighlight(owner), false);
-  r.context.applyEntryEffectHighlight({ activeNodeIds: ['entry', 'effect'], activeEdgePairs: ['entry\teffect'] }, nextOwner);
-  rejectsLease(owner, 'stale generation lease');
-  rejectsLease({ ...nextOwner }, 'copied actor/generation/catalog lease');
-  r.context.applyEntryEffectHighlight(null, nextOwner);
-  assert.deepEqual(r.context.graph.nodeColors, ['#ffffff', '#ffffff', '#ffffff']);
-  assert.deepEqual(r.context.graph.linkColors, ['#ffffff', '#ffffff']);
-  r.context.applyEntryEffectHighlight({ activeNodeIds: ['entry', 'effect'], activeEdgePairs: ['entry\teffect'] }, nextOwner);
-  const catalog = nextOwner.catalog;
-  r.context.resetEntryEffectHighlight();
-  assert.equal(r.context.ENTRY_EFFECT_HIGHLIGHT_CATALOG, catalog + 1);
-  assert.equal(r.context.ENTRY_EFFECT_HIGHLIGHT_OWNER, null); assert.equal(r.context.ENTRY_EFFECT_ACTIVE, null);
-  assert.equal(r.context.ownsEntryEffectHighlight(nextOwner), false);
-  assert.deepEqual(r.context.graph.nodeColors, ['#ffffff', '#ffffff', '#ffffff']);
-  assert.deepEqual(r.context.graph.linkColors, ['#ffffff', '#ffffff']);
-  rejectsLease(nextOwner, 'prior capture lease after reset');
-  const freshOwner = r.context.claimEntryEffectHighlight(actor, 2);
-  assert.equal(freshOwner.catalog, catalog + 1);
-  r.context.applyEntryEffectHighlight({ activeNodeIds: ['entry', 'effect'], activeEdgePairs: ['entry\teffect'] }, freshOwner);
-  assert.deepEqual(r.context.graph.nodeColors, ['#ffffff', '#ffffff', '#30363d']);
-  assert.deepEqual(r.context.graph.linkColors, ['#58a6ff', '#252b33']);
-  rejectsLease(nextOwner, 'prior capture lease after a fresh claim');
-  assert.equal(field.nodes, originalNodes); assert.equal(field.links, originalLinks);
-}
-
-{
-  const r = makeRenderer();
-  r.runTimer(3000); r.runTimer(6000); r.runTimer(10000);
-  const before = r.fits.length;
-  r.userZoom(); // A user zooms out while the first Field layout is still building.
-  r.simulationEnd(); r.runFrame();
-  assert.equal(r.fits.length, before + 1, 'final Field fit follows the completed v1 simulation');
-  assert.deepEqual(r.fits.at(-1).nodes, ['field']);
-  r.simulationEnd(); r.runFrame();
-  assert.equal(r.fits.length, before + 1, 'later zoom is not overridden by repeated completion events');
-}
-
-{
-  const r = makeRenderer();
-  r.context.switchArchitectureLayout('tree');
-  r.runFrame();
-  assert.equal(r.context.G, r.context.ARCH_FIELD_G, 'layout uses the canonical graph object');
-  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, false,
-    'Tree sends Cosmos static coordinates without starting force');
-  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[100, 200]]);
-  const before = r.fits.length;
-  r.userZoom(); r.runFrame();
-  assert.equal(r.fits.length, before, 'manual zoom after static layout fit stays untouched');
-  r.context.switchArchitectureLayout('radial'); r.runFrame();
-  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, false);
-  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[50, 60]]);
-  assert.deepEqual(r.fits.at(-1).nodes, ['field']);
-  r.context.switchArchitectureLayout('network'); r.runFrame();
-  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, true);
-  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[1, 2]]);
-  const afterNetwork = r.fits.length;
-  r.userZoom(); r.runFrame();
-  r.runTimer(4500); r.runFrame();
-  assert.equal(r.fits.length, afterNetwork + 1,
-    'current Network layout fits after settling even if the user zoomed during build');
-  assert.deepEqual(r.fits.at(-1).nodes, ['field']);
-}
-
-{
-  const r = makeRenderer();
-  r.simulationEnd(); r.runFrame();
-  const before = r.fits.length;
-  r.userZoom();
-  r.runTimer(3000); r.runTimer(6000); r.runTimer(10000);
-  r.runFrame();
-  assert.equal(r.fits.length, before, 'initial interim timers cannot override a post-completion zoom');
-}
-
-{
-  const r = makeRenderer();
-  assert.ok(r.context.graph.config.linkWidthScale >= 0.6, 'existing GPU links remain visible at overview fit');
-  assert.equal(r.context.graph.config.linkArrows({ cat: 'native_call' }), true,
-    'proven native calls retain direction');
-  assert.equal(r.context.graph.config.linkArrows({ cat: 'struct' }), false,
-    'structural links remain visually distinct from directed calls');
-}
-
-{
-  const r = makeRenderer();
-  const pinState = { nodeIds: new Set(['field']) };
-  r.context.ARCH_PIN_ACTIVE = pinState;
-  r.context.api.select(['field']);
-  r.context.api.setSupplyChainScope(['field']);
-  assert.deepEqual(Array.from(r.context.graph.selected), ['field'], 'GPU supply scope composes with existing selection');
-  r.buttons.get('fit').onclick();
-  assert.deepEqual(Array.from(r.fits.at(-1).nodes), ['field'], 'GPU fit button respects the scoped view');
-  r.context.api.setSupplyChainScope([]);
-  assert.deepEqual(Array.from(r.context.graph.selected), [], 'empty scope isolates every GPU node');
-  assert.equal(r.context.graph.config.linkColor({ source: 'field', target: 'outside', cat: 'call' }),
-    'rgba(0,0,0,0)', 'GPU hidden links have transparent color even when antialiased at zero width');
-  r.context.graph.config.events.onNodeMouseOver({ id: 'field' });
-  r.context.graph.config.events.onClick({ id: 'field' });
-  assert.deepEqual(r.details, [], 'hidden GPU node cannot open detail');
-  const before = r.fits.length;
-  r.context.api.fitSelection();
-  r.buttons.get('fit').onclick();
-  assert.equal(r.fits.length, before, 'empty scope does not fit the unrelated full graph');
-  r.context.api.setSupplyChainScope(null);
-  assert.deepEqual(Array.from(r.context.graph.selected), ['field'], 'clearing scope restores prior selection');
-  r.context.graph.config.events.onClick({ id: 'field' });
-  assert.deepEqual(r.details, ['field'], 'visible GPU node remains selectable');
-  assert.equal(r.context.ARCH_PIN_ACTIVE, pinState, 'scope changes preserve pin proof state');
-}
-
-{
-  const field = { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 },
-    { id: 'hidden', kind: 'function', x: 10, y: 20 }],
-  links: [{ source: 'field', target: 'hidden', cat: 'call' }] };
-  const r = makeRenderer(field);
-  const pinState = { nodeIds: new Set(['hidden']) };
-  r.context.ARCH_PIN_ACTIVE = pinState;
-  r.context.api.select(['hidden']);
-  r.context.api.setTreeVisibility(['field']);
-  assert.deepEqual(Array.from(r.context.graph.selected), [],
-    'GPU tree visibility masks a selected hidden node without changing selection state');
-  assert.equal(r.context.graph.config.nodeSize(field.nodes[1]), 0);
-  assert.equal(r.context.graph.config.nodeColor(field.nodes[1]), 'rgba(0,0,0,0)',
-    'GPU alpha hides nodes even if Cosmos clamps zero size');
-  assert.equal(r.context.graph.config.linkWidth(field.links[0]), 0);
-  assert.equal(r.context.graph.config.linkColor(field.links[0]), 'rgba(0,0,0,0)');
-  r.context.graph.config.events.onClick(field.nodes[1]);
-  assert.deepEqual(r.details, [], 'hidden GPU node cannot be clicked');
-  assert.deepEqual(Array.from(r.context.minimapVisibleIds), ['field']);
-  r.buttons.get('fit').onclick();
-  assert.deepEqual(Array.from(r.fits.at(-1).nodes), ['field'], 'GPU fit excludes hidden nodes');
-  r.context.api.setTreeVisibility([]);
-  assert.equal(r.context.graph.config.nodeColor(field.nodes[0]), 'rgba(0,0,0,0)');
-  const before = r.fits.length;
-  r.buttons.get('fit').onclick();
-  assert.equal(r.fits.length, before, 'Hide all cannot fit hidden GPU data');
-  r.context.api.setTreeVisibility(['field']);
-  r.context.ARCH_FUNCTION_POSITIONS.tree = new Map([
-    ['field', { x: 100, y: 200 }], ['hidden', { x: 300, y: 400 }]]);
-  r.context.switchArchitectureLayout('tree');
-  assert.deepEqual(Array.from(r.context.minimapVisibleIds), ['field'],
-    'tree visibility survives GPU layout changes on the same graph');
-  assert.equal(r.context.G, field, 'layout never swaps the canonical dataset');
-  r.context.api.setTreeVisibility(['field', 'hidden']);
-  const previousColor = r.context.graph.config.linkColor;
-  const previousWidth = r.context.graph.config.linkWidth;
-  const refreshed = r.context.graph.linkCallbackRefreshes;
-  r.context.ARCH_EDGE_FILTER = new Set(); r.context.api.setConnectionVisibility();
-  assert.notEqual(r.context.graph.config.linkColor, previousColor,
-    'Cosmos receives a new color callback when connection visibility changes');
-  assert.notEqual(r.context.graph.config.linkWidth, previousWidth,
-    'Cosmos receives a new width callback when connection visibility changes');
-  assert.equal(r.context.graph.linkCallbackRefreshes, refreshed + 2,
-    'identity-cached link buffers refresh for both color and width');
-  assert.equal(r.context.graph.config.linkWidth(field.links[0]), 0,
-    'connection toggle hides the link without deleting its endpoints');
-  assert.equal(field.links.length, 1, 'connection toggle never mutates canonical links');
-  assert.equal(r.context.ARCH_PIN_ACTIVE, pinState, 'eye changes preserve AND-pin state');
-}
-
-{
-  const r = makeRenderer();
-  r.context.ARCH_FOCUS_ID = 'field';
-  const pinState = { nodeIds: new Set(['field']), edgePairs: new Set() };
-  r.context.ARCH_PIN_ACTIVE = pinState;
-  r.context.api.select(['field']); r.context.api.setIsolation(true);
-  r.context.graph.zoom = 2;
-  r.context.minimapHooks.navigate({ x: 1, y: 2 }, [{ id: 'field', x: 1, y: 2 }]);
-  assert.deepEqual(r.context.graph.navigation, { id: 'field', duration: 0, scale: 2, canZoomOut: true },
-    'GPU minimap uses public nearest-node navigation at the existing zoom');
-  assert.deepEqual(r.context.graph.selected, ['field'], 'minimap navigation does not change selection');
-  assert.equal(r.context.graph.zoom, 2);
-  const beforeStarts = r.context.graph.starts;
-  r.context.switchArchitectureLayout('tree');
-  const treeData = r.context.graph.dataCalls.at(-1);
-  assert.equal(treeData.runSimulation, false, 'Cosmos v1 receives static setData for Tree');
-  assert.deepEqual(treeData.positions, [[100, 200]], 'Tree coordinates reach the same canvas');
-  assert.equal(r.context.graph.starts, beforeStarts, 'Tree never starts GPU force');
-  assert.deepEqual(r.context.graph.selected, ['field'], 'Tree retains the focused function');
-  assert.equal(r.context.ARCH_FOCUS_ID, 'field');
-  assert.equal(r.context.ARCH_PIN_ACTIVE, pinState, 'Tree preserves AND-pin analysis state');
-  r.runFrame();
-  assert.equal(r.fits.at(-1).kind, 'selected', 'Tree auto-fits current isolation');
-  const pauseButton = r.buttons.get('pause');
-  pauseButton.onclick(); pauseButton.onclick();
-  r.context.api.setActive();
-  assert.equal(r.context.graph.starts, beforeStarts, 'resume/reactivation cannot start Tree force');
-  r.context.switchArchitectureLayout('network');
-  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, true);
-  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[1, 2]],
-    'Network restores its positions rather than using Tree coordinates');
-  assert.deepEqual(r.context.graph.selected, ['field']);
-  assert.equal(r.context.ARCH_PIN_ACTIVE, pinState, 'Network return preserves AND-pin analysis state');
-  r.runFrame();
-  assert.equal(r.fits.at(-1).kind, 'selected', 'Network switch also fits isolation');
-  r.context.switchArchitectureLayout('tree');
-  assert.equal(r.context.G, r.context.ARCH_FIELD_G, 'preset/layout round trips keep one graph object');
-}
-
-{
-  const r = makeRenderer();
-  r.context.switchArchitectureLayout('radial'); r.runFrame();
-  r.context.switchArchitectureLayout('network'); r.runFrame();
-  r.context.switchArchitectureLayout('tree'); r.runFrame();
-  const before = r.fits.length;
-  r.runTimer(4500); r.runFrame();
-  assert.equal(r.fits.length, before, 'a stale Network completion cannot refit Tree');
-}
-
-{
-  const r=makeRenderer(),starts=r.context.graph.starts,fits=r.fits.length;
-  r.context.MEASUREMENT_HEAT={nodes:new Map([['field','#profile']]),edges:new Map()};r.context.api.refreshRouteEdges();assert.deepEqual(r.context.graph.nodeColors,['#profile']);
-  r.context.MEASUREMENT_HEAT={nodes:new Map([['field','#benchmark']]),edges:new Map()};r.context.api.refreshRouteEdges();assert.deepEqual(r.context.graph.nodeColors,['#benchmark']);
-  r.context.MEASUREMENT_HEAT=null;r.context.api.refreshRouteEdges();assert.deepEqual(r.context.graph.nodeColors,['#ffffff']);assert.equal(r.context.graph.starts,starts);assert.equal(r.fits.length,fits);
-}
-
-async function verifyRustNetwork() {
-  const field = {
-    nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }],
-    links: [], rustLayoutBackend: 'Metal'
-  };
-  const requests = [];
-  let busy = false, engine = null;
-  const r = makeRenderer(field, {
-    DETAIL_ID: null,
-    console: { warn() {} },
-    location: { hostname: '127.0.0.1', search: '?layout=rust' },
-    URLSearchParams,
-    setEngine(name) { engine = name; },
-    mergeGraph(_prev, next) { return { graph: next, diff: { nodesAdded: 1 } }; },
-    diffNeedsRenderer(diff) { return diff.nodesAdded; },
-    async fetch(url, options) {
-      requests.push({ url, ...options });
-      if (busy) return { ok: false, status: 503 };
-      const data = new ArrayBuffer(16), points = new DataView(data);
-      [11, 22, 33, 44].forEach((value, i) => points.setFloat32(4 * i, value, true));
-      return { ok: true, headers: { get() { return 'CPU'; } }, arrayBuffer: async () => data };
-    }
-  });
-  assert.equal(r.context.graph.config.disableSimulation, true, 'Cosmos draws native coordinates without rescaling them');
-  assert.equal(r.context.graph.dataCalls[0].runSimulation, false, 'native positions skip the WebGL solver');
-  r.context.switchArchitectureLayout('tree');
-  r.context.switchArchitectureLayout('network');
-  assert.equal(r.context.graph.starts, 0, 'returning to Network keeps native positions');
-  const next = {
-    nodes: [{ id: 'field', layoutGroup: 'package:a' }, { id: 'added', crate: 'b' }],
-    links: [{ source: 'field', target: 'added', cat: 'native_call' }]
-  };
-  r.context.api.updateGraph(next);
-  await r.context.requestRustFieldLayout(next);
-  r.runFrame();
-  assert.equal(requests.length, 1, 'refresh uses one native layout request');
-  assert.equal(requests[0].url, '/_build-graph/field-layout');
-  assert.equal(requests[0].method, 'POST');
-  assert.deepEqual(JSON.parse(requests[0].body), {
-    nodes: [{ group: '1' }, { group: '0' }],
-    edges: [{ source: 0, target: 1 }]
-  });
-  assert.equal(next.rustLayoutBackend, 'CPU');
-  assert.equal(r.context.graph.links, next.links, 'native layout keeps original edges for drawing');
-  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, false);
-  assert.deepEqual(JSON.parse(JSON.stringify(r.context.graph.dataCalls.at(-1).positions)), [[11, 22], [33, 44]]);
-
-  busy = true;
-  const nativeGraph = r.context.graph;
-  const failed = { nodes: next.nodes.slice(), links: next.links.slice() };
-  r.context.api.updateGraph(failed);
-  await r.context.requestRustFieldLayout(failed);
-  r.runFrame();
-  assert.equal(failed.rustLayoutBackend, null);
-  assert.equal(nativeGraph.destroyed, true, 'the static renderer is released on fallback');
-  assert.equal(r.context.graph.config.disableSimulation, false, 'the replacement has force programs');
-  assert.equal(r.context.graph.dataCalls.at(-1).runSimulation, true, 'a busy refresh resumes browser layout');
-  assert.equal(engine, 'GPU (WebGL / Cosmos)');
-}
 
 {
   const groups = ['z', '\u{10001}', '\uE000', '\u{10000}', 'app', 'app/a',
@@ -435,45 +43,21 @@ async function verifyRustNetwork() {
   assert.deepEqual(snapshot.nodes.map(node => node.layoutGroup), groups, 'drawing still sees the original groups');
 }
 
-async function verifySeededNetworkWhileRustRuns() {
-  let finishLayout, renderRequest;
-  const pending = new Promise(resolve => { finishLayout = resolve; });
+function verifySeededNetworkWhileRustRuns() {
+  const pending = new Promise(() => {});
+  let renderRequest;
   const bootContext = {
-    ARCH_ACTIVE: true, STARTED: false, ARCH_BOOTING: false, ARCH_BOOT_TOKEN: 0, G: {},
+    ARCH_ACTIVE: true, STARTED: false, G: {},
     requestRustFieldLayout() { return pending; },
-    document: { getElementById() { return {}; } },
-    webglOK() { return false; },
-    startCanvasOnce(request) { renderRequest = request; }
+    bootCanvas(request) { renderRequest = request; }
   };
   const start = html.indexOf('function boot() {');
   const end = html.indexOf('function ensureArchitecture()', start);
   vm.runInNewContext(html.slice(start, end) + '\nboot();', bootContext);
-  await Promise.resolve();
-  assert.equal(renderRequest, pending, 'startup can mount the renderer before Rust returns');
-
-  let engine;
-  const field = { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 }], links: [] };
-  const r = makeRenderer(field, {
-    window: { initialLayoutRequest: pending },
-    setEngine(name) { engine = name; }
-  });
-  r.runFrame();
-  assert.equal(engine, 'Computing Rust layout · WebGL');
-  assert.equal(r.context.graph.dataCalls[0].runSimulation, false);
-  assert.deepEqual(r.context.graph.dataCalls[0].positions, [[1, 2]], 'the seed is visible before layout completes');
-  assert.equal(r.context.graph.starts, 0, 'only the native solver runs while the layout is pending');
-  assert.equal(r.fits.length, 1, 'the initial seeded network is already fitted');
-
-  const positions = new DataView(new ArrayBuffer(8));
-  positions.setFloat32(0, 11, true);
-  positions.setFloat32(4, 22, true);
-  finishLayout({ backend: 'CPU', positions });
-  await pending;
-  r.runFrame();
-  assert.deepEqual(r.context.graph.dataCalls.at(-1).positions, [[11, 22]]);
-  assert.equal(r.context.graph.starts, 0);
-  assert.equal(engine, 'Rust layout (CPU) · WebGL');
+  assert.equal(renderRequest, pending, 'mount Canvas while Rust placement is pending');
 }
+
+verifySeededNetworkWhileRustRuns();
 
 {
   const frames = [], baseRects = [], overlayEvents = new Map(), navigations = [];
@@ -1023,5 +607,5 @@ const pendingCPUColors=verifyCPUColors();
   assert.equal(merged.byId.a.architecturePath, 'app::a');
 }
 
-Promise.all([pendingCPUColors, verifyRustNetwork(), verifySeededNetworkWhileRustRuns()])
+pendingCPUColors
   .then(()=>console.log('viewer renderer contract: passed'),error=>{console.error(error);process.exitCode=1;});

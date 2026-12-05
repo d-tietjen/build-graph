@@ -83,8 +83,8 @@ describes the recorded branches, loops, calls, and unwind paths of that build.
 `cargo build-graph view` opens the dashboard through a loopback server.
 The Network view draws an initial graph while Rust computes the settled
 positions, using Metal on supported Macs and the Rust CPU solver elsewhere.
-Press Ctrl-C to stop the server. Opening
-or hosting the generated `graph.html` separately uses the browser's layout engine.
+Viewer assets are bundled for offline use. Press Ctrl-C to stop the server.
+Small `graph.html` exports also open directly with browser placement.
 
 - Open **Graph controls** to switch between **Field** and **Function graph**,
   choose a layout, or adjust package visibility.
@@ -114,7 +114,7 @@ crate you want graphed:
 
 ```toml
 [build-dependencies]
-build-graph = "0.3"
+build-graph = "0.5"
 ```
 
 ```rust
