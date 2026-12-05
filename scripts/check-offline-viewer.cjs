@@ -71,6 +71,21 @@ async function check() {
     const canvas = page.locator("#cv");
     assert.equal(await requestPanel.isVisible(), false);
     const mapWidth = (await canvas.boundingBox()).width;
+    await page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
+    assert.equal(await page.locator("#sidebar-graph .nav-label").isVisible(), false);
+    assert.equal(await page.getByRole("tab", { name: "Network map", exact: true }).isVisible(), true);
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth > width, mapWidth);
+    await page.getByRole("button", { name: "Expand navigation", exact: true }).click();
+    assert.equal(await page.locator("#sidebar-graph .nav-label").isVisible(), true);
+    await page.getByRole("button", { name: "Collapse feature panel", exact: true }).click();
+    assert.equal(await page.locator("#graph-panel").isVisible(), false);
+    await page.getByRole("tab", { name: "Ordered paths", exact: true }).click();
+    assert.equal(await page.locator("#ordered-path-panel").isVisible(), false);
+    await page.getByRole("button", { name: "Expand feature panel", exact: true }).click();
+    assert.equal(await page.locator("#ordered-path-panel").isVisible(), true);
+    await page.getByRole("tab", { name: "Network map", exact: true }).click();
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth === width, mapWidth);
+
     await page.getByRole("tab", { name: "Request path", exact: true }).click();
     assert.equal(await requestPanel.isVisible(), true);
     await page.waitForFunction(width => document.querySelector("#cv").clientWidth < width, mapWidth);
@@ -85,6 +100,13 @@ async function check() {
     assert.match(calls.join("\n"), /ordered[\s\S]*source[\s\S]*identity[\s\S]*sink/);
     assert.equal(await canvas.isVisible(), true);
     assert.equal(await page.locator("#stage").evaluate(stage => stage.classList.contains("state-active")), false);
+    const requestWidth = (await canvas.boundingBox()).width;
+    await page.getByRole("button", { name: "Collapse request path panel", exact: true }).click();
+    assert.equal(await page.locator("#request-search").isVisible(), false);
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth > width, requestWidth);
+    await page.getByRole("button", { name: "Expand request path panel", exact: true }).click();
+    assert.equal(await page.locator("#request-target").inputValue(), "ordered_fixture::sink");
+    assert.deepEqual(await page.locator("#request-order li").allTextContents(), calls);
     await page.getByRole("tab", { name: "Network map", exact: true }).click();
     assert.equal(await requestPanel.isVisible(), false);
     await page.waitForFunction(width => document.querySelector("#cv").clientWidth === width, mapWidth);

@@ -185,6 +185,9 @@ reference views.
 **Evidence** contains documentation search, measurements, build comparisons,
 and test candidates.
 
+Use the chevron at the bottom of either feature panel to collapse or reopen it.
+On wide screens, the navigation chevron switches between labeled tabs and icons.
+
 | Tab | Start here |
 | --- | --- |
 | **Graph controls** | Choose what to show and how to lay out the graph. |

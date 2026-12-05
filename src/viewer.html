@@ -10,25 +10,46 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; background: #0e1116; color: #e6edf3; }
   #app { display: flex; height: 100%; }
-  #sidebar-nav { flex: 0 0 172px; display: flex; flex-direction: column; gap: 11px;
-    padding: 12px 8px; border-right: 1px solid #232a33; background: #11161e; overflow-y: auto; }
+  .viewer-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .sidebar-content { flex: 1; min-height: 0; overflow: auto; }
+  .sidebar-content[hidden] { display: none; }
+  .sidebar-footer { flex: none; display: flex; justify-content: flex-end; padding: 5px;
+    border-top: 1px solid #232a33; }
+  :is(#sidebar-nav, #left-sidebar, #request-panel).is-collapsed { flex-basis: 46px; width: 46px; }
+  .viewer-sidebar.is-collapsed .sidebar-footer { margin-top: auto; justify-content: center; }
+  .viewer-sidebar .sidebar-toggle { display: grid; place-items: center; width: 34px; height: 34px;
+    padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent;
+    color: #b4c0cf; cursor: pointer; }
+  .viewer-sidebar .sidebar-toggle:hover { background: #1b2532; color: #e6edf3; }
+  .viewer-sidebar .sidebar-toggle:focus-visible { outline: 2px solid #58a6ff; outline-offset: 1px; }
+  .sidebar-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+    stroke-linecap: round; stroke-linejoin: round; transform: rotate(var(--collapse-arrow, 0deg)); }
+  .sidebar-toggle[aria-expanded="false"] svg { transform: rotate(calc(var(--collapse-arrow, 0deg) + 180deg)); }
+  #sidebar-nav { flex: 0 0 172px; border-right: 1px solid #232a33; background: #11161e; }
+  #sidebar-tabs { display: flex; flex-direction: column; gap: 11px; padding: 12px 8px; }
   .nav-section { display: grid; gap: 3px; border-top: 1px solid #232a33; padding-top: 9px; }
   .nav-section-title { padding: 0 8px 3px; color: #9ba9bb; font-size: 11px; font-weight: 600; }
-  #sidebar-nav button { width: 100%; min-height: 34px; display: flex; align-items: center; gap: 8px;
+  #sidebar-tabs button { width: 100%; min-height: 34px; display: flex; align-items: center; gap: 8px;
     padding: 5px 7px; text-align: left; line-height: 1.25;
     color: #b4c0cf; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+  #sidebar-nav.is-collapsed #sidebar-tabs { gap: 7px; padding: 9px 5px; }
+  #sidebar-nav.is-collapsed :is(.nav-section-title, .nav-label) { display: none; }
+  #sidebar-nav.is-collapsed #sidebar-tabs button { justify-content: center; padding: 4px; }
   @media (max-width: 1100px) {
-    #sidebar-nav { flex-basis: 46px; padding: 9px 5px; gap: 7px; }
+    #sidebar-nav { flex-basis: 46px; }
+    #sidebar-tabs { gap: 7px; padding: 9px 5px; }
+    #sidebar-nav .sidebar-footer { display: none; }
     .nav-section { padding-top: 6px; }
     .nav-section-title, .nav-label { display: none; }
-    #sidebar-nav button { justify-content: center; padding: 4px; }
+    #sidebar-tabs button { justify-content: center; padding: 4px; }
   }
-  #sidebar-nav button:hover { background: #1b2532; color: #e6edf3; }
-  #sidebar-nav button[aria-selected="true"] { color: #79c0ff; background: #172a43; border-color: #284769; }
-  #sidebar-nav button:focus-visible { outline: 2px solid #58a6ff; outline-offset: 1px; }
-  #sidebar-nav svg { flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  #sidebar-tabs button:hover { background: #1b2532; color: #e6edf3; }
+  #sidebar-tabs button[aria-selected="true"] { color: #79c0ff; background: #172a43; border-color: #284769; }
+  #sidebar-tabs button:focus-visible { outline: 2px solid #58a6ff; outline-offset: 1px; }
+  #sidebar-tabs svg { flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
     stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  #side { width: 300px; flex: 0 0 300px; border-right: 1px solid #232a33; padding: 16px; overflow: auto; }
+  #left-sidebar { flex: 0 0 300px; border-right: 1px solid #232a33; }
+  #side { padding: 16px; }
   #side h1 { font-size: 18px; line-height: 1.25; margin: 0 0 10px; overflow-wrap: anywhere; }
   #side .muted { color: #a1adbc; font-size: 12px; }
   #sidebar-panels > section[hidden] { display: none; }
@@ -69,7 +90,7 @@
     background: #10161f; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 ui-monospace, monospace; }
   .analysis-panel a { color: #79c0ff; }
   @media (max-width: 640px) {
-    #side { width: min(300px, 49vw); flex-basis: min(300px, 49vw); padding-inline: 9px; }
+    #side { padding-inline: 9px; }
   }
   #engine { font-size: 11px; color: #8b949e; margin-top: 4px; }
   #engine b { color: #58a6ff; }
@@ -102,11 +123,14 @@
   #entry-effects-panel a { display: block; color: #58a6ff; overflow-wrap: anywhere; }
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .c { color: #8b949e; font-size: 11px; }
-  #request-panel { flex: 0 0 clamp(230px, 23vw, 350px); min-width: 0; overflow: auto; padding: 14px;
+  #request-panel { flex: 0 0 clamp(230px, 23vw, 350px); --collapse-arrow: 180deg;
     border-left: 1px solid #30363d; background: #10161e; }
+  #request-sidebar-content { padding: 14px; }
+  #request-panel .sidebar-footer { justify-content: flex-start; }
+  #request-panel.is-collapsed .sidebar-footer { justify-content: center; }
   #request-panel h2 { margin: 0 0 12px; font-size: 15px; }
   #request-panel .muted { color: #a1adbc; overflow-wrap: anywhere; }
-  #request-panel button { background: #1a222d; color: #e6edf3; border: 1px solid #384552; border-radius: 5px; padding: 5px 8px; cursor: pointer; text-align: left; }
+  #request-sidebar-content button { background: #1a222d; color: #e6edf3; border: 1px solid #384552; border-radius: 5px; padding: 5px 8px; cursor: pointer; text-align: left; }
   #request-functions { display: grid; gap: 5px; margin: 8px 0; max-height: min(32vh, 280px); overflow: auto; }
   #request-functions button { width: 100%; overflow-wrap: anywhere; }
   #request-functions button[aria-pressed="true"] { background: #173153; border-color: #58a6ff; }
@@ -120,9 +144,10 @@
   @media (max-width: 800px) {
     #app { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: auto minmax(180px, 1fr) auto; }
     #sidebar-nav { grid-area: 1 / 1 / 4 / 2; }
-    #side { grid-area: 1 / 2; width: auto; max-height: 25vh; }
+    #left-sidebar { grid-area: 1 / 2; max-height: 25vh; --collapse-arrow: 90deg; }
     #stage { grid-area: 2 / 2; }
-    #request-panel { grid-area: 3 / 2; max-height: 35vh; border-left: 0; border-top: 1px solid #30363d; }
+    #request-panel { grid-area: 3 / 2; max-height: 35vh; border-left: 0; --collapse-arrow: -90deg; }
+    #left-sidebar.is-collapsed, #request-panel.is-collapsed { width: auto; }
     #request-functions { max-height: 100px; }
   }
   #stage { flex: 1; position: relative; overflow: hidden; }
@@ -304,7 +329,8 @@
 </head>
 <body>
 <div id="app">
-  <div id="sidebar-nav" role="tablist" aria-label="Viewer navigation" aria-orientation="vertical">
+  <div id="sidebar-nav" class="viewer-sidebar">
+    <div id="sidebar-tabs" class="sidebar-content" role="tablist" aria-label="Viewer navigation" aria-orientation="vertical">
     <button id="sidebar-graph" type="button" role="tab" aria-label="Network map" aria-controls="graph-panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 7 4m-7 8 7-4M6 9v6"/><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg><span class="nav-label">Network map</span></button>
     <div class="nav-section" role="group" aria-label="Requests">
       <div class="nav-section-title" aria-hidden="true">Requests</div>
@@ -328,8 +354,13 @@
       <button id="sidebar-revision-comparison" type="button" role="tab" aria-label="Compare builds" aria-controls="revision-comparison-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9v6m3 2a9 9 0 0 0 9-9"/><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/></svg><span class="nav-label">Compare builds</span></button>
       <button id="sidebar-test-candidates" type="button" role="tab" aria-label="Test candidates" aria-controls="test-candidates-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5.5 8a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 10V3M8 14h8m-4 3h.01"/></svg><span class="nav-label">Test candidates</span></button>
     </div>
+    </div>
+    <div class="sidebar-footer">
+      <button class="sidebar-toggle" type="button" data-sidebar-toggle="navigation" aria-controls="sidebar-tabs" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    </div>
   </div>
-  <div id="side">
+  <div id="left-sidebar" class="viewer-sidebar">
+  <div id="side" class="sidebar-content">
     <h1 id="sidebar-title">Graph controls</h1>
     <div id="modebar"><button id="mode-architecture" class="active" type="button">Architecture</button><button id="mode-state" type="button" hidden>Execution flow</button><button id="mode-waterfall" type="button" hidden>Request flow</button><button id="mode-call" type="button" hidden>Call graph</button><button id="mode-flow" type="button" hidden>Sampled paths</button></div>
     <div id="field-scope" class="muted" aria-live="polite" hidden></div>
@@ -401,6 +432,10 @@
     </section>
     </div>
   </div>
+    <div class="sidebar-footer">
+      <button class="sidebar-toggle" type="button" data-sidebar-toggle="feature panel" aria-controls="side" aria-expanded="true" aria-label="Collapse feature panel" title="Collapse feature panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    </div>
+  </div>
   <div id="stage">
     <div id="tip"></div>
     <div id="detail"></div>
@@ -411,7 +446,8 @@
     <div id="call-stage"><canvas id="call-canvas"></canvas><div id="call-toolbar"><strong>Radial whole-codebase call graph</strong><div id="call-render-counts">Indexing callable symbols…</div><div>Concentric rings follow call depth; crate sectors group callables. Outer rings show functions with unknown callees and disconnected functions. Solid curved links are known calls; dashed links are callback candidates.</div><button id="call-fit" type="button">Fit all</button></div><div id="call-detail"></div></div>
     <div id="flow-stage"><div id="flow-head"><h2>Compiler call-flow map</h2><div id="flow-status"></div><div id="flow-map-counts"></div><details id="flow-coverage"><summary>Coverage and limits</summary><div id="flow-coverage-list"></div></details><div id="flow-nav"><label>Direction <select id="flow-direction"><option value="lr">Left to right</option><option value="td">Top down</option></select></label><button id="flow-fit" type="button">Fit graph</button><button id="flow-fit-pins" type="button">Focus pins</button><label>Spacing <input id="flow-spacing" type="range" min="0.6" max="2" step="0.1" value="1" /></label><label>Zoom <input id="flow-zoom" type="range" min="0.05" max="2" step="0.01" value="1" /></label><span id="flow-zoom-value">100%</span></div><div id="flow-notes">Collected from MIR by rustc during cargo check, without running the application. Normal successors are shown by default; turn on panic/unwind paths to include cleanup and unwinding. Named calls without a MIR body are marked as partial body coverage while their recorded callsite continuations remain visible. Dynamic targets stay uncertain. Bounds limit view expansion; ordered details retain every event and source location.</div></div><div id="flow-graph"></div><details id="flow-detail"><summary>Ordered path details</summary><div id="flow-traces"></div></details></div>
   </div>
-  <aside id="request-panel" aria-labelledby="request-title" hidden>
+  <aside id="request-panel" class="viewer-sidebar" aria-labelledby="request-title" hidden>
+    <div id="request-sidebar-content" class="sidebar-content">
     <h2 id="request-title">Request path</h2>
     <label class="sidebar-field"><span>Find a function</span><input id="request-search" type="search" autocomplete="off" /></label>
     <div id="request-functions" aria-label="Functions"></div>
@@ -423,6 +459,10 @@
     <div id="request-status" class="muted" role="status">Indexing functions…</div>
     <ol id="request-order" aria-label="Recorded call order"></ol>
     <button id="request-clear" type="button" hidden>Clear path</button>
+    </div>
+    <div class="sidebar-footer">
+      <button class="sidebar-toggle" type="button" data-sidebar-toggle="request path panel" aria-controls="request-sidebar-content" aria-expanded="true" aria-label="Collapse request path panel" title="Collapse request path panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    </div>
   </aside>
 </div>
 
@@ -2605,6 +2645,21 @@ function mountSidebarNavigation(doc, onChange) {
     var index = controls.indexOf(panelId);
     if (index !== -1) select(index, false);
   };
+}
+function mountSidebarCollapses(doc, onResize) {
+  doc.querySelectorAll("[data-sidebar-toggle]").forEach(function (button) {
+    var sidebar = button.closest(".viewer-sidebar");
+    var content = doc.getElementById(button.getAttribute("aria-controls"));
+    button.addEventListener("click", function () {
+      var collapsed = sidebar.classList.toggle("is-collapsed");
+      if (content.id !== "sidebar-tabs") content.hidden = collapsed;
+      var label = (collapsed ? "Expand " : "Collapse ") + button.dataset.sidebarToggle;
+      button.setAttribute("aria-expanded", String(!collapsed));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      onResize();
+    });
+  });
 }
 var MEASUREMENT_HEAT = null, MEASUREMENT_PICK = null;
 function measurementDetail(id) {
@@ -4844,7 +4899,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
         schedule();
       }
     }, { passive: false });
-    mapUI = { fitAll: fitAll, focusPins: focusPins, zoomTo: zoomTo,
+    mapUI = { fitAll: fitAll, focusPins: focusPins, zoomTo: zoomTo, resize: schedule,
       stats: function () { return { totalNodes: laid.nodeCount, totalEdges: laid.edgeCount,
         renderedNodes: rendered.nodes, renderedEdges: rendered.edges, direction: directionInput.value,
         renderedDomElements: rendered.domElements, viewportLimited: rendered.limited,
@@ -4999,6 +5054,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
     exploreFullPath: function (path) { return requestPaths.open(path); },
     exploreRequestFromSymbol: function (id) { return requestPaths.open(symbolPaths.get(id)); },
     refreshRequestPath: requestPaths.refreshPath,
+    resizeFlowMap: function () { if (mapUI) mapUI.resize(); },
     activateArchitecture: function () { setMode(false); ensureArchitecture(); },
     hasSymbol: function (id) { return symbolPaths.has(id); },
     pinFromGraph: function (path) {
@@ -5237,9 +5293,10 @@ function bootCanvas(initialLayoutRequest) {
     d3.select(cv).call(zoom).call(zoom.transform, transform).on("dblclick.zoom", null);
     function resizeStage() {
       var width = W, height = H;
-      if (!resize()) return;
+      if (!resize()) return false;
       var centered = d3.zoomIdentity.translate(transform.x + (W - width) / 2, transform.y + (H - height) / 2);
       d3.select(cv).call(zoom.transform, centered.scale(transform.k));
+      return true;
     }
     window.addEventListener("resize", resizeStage);
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(resizeStage).observe(stage);
@@ -5415,13 +5472,14 @@ function bootCanvas(initialLayoutRequest) {
         refreshSupplyVisibility(); if (minimap) minimap.refreshViewport();
       },
       clear: function () { focus = null; refreshSupplyVisibility(); if (minimap) minimap.refreshViewport(); },
+      resize: resizeStage,
       setRequestPath: function (steps) {
         var hadPath = requestPath.length > 0;
         requestPath = steps;
         var visible = Array.from(new Set(steps.map(function (step) { return G.byId[step.id]; }).filter(Boolean)));
         if (visible.length > 1) applyFit(visible);
         else if (hadPath && !steps.length) fitVisible();
-        else draw();
+        else if (!resizeStage()) draw();
       },
       setTreeVisibility: function (ids) {
         treeVisibleIds = ids == null ? null : new Set(ids);
@@ -5562,6 +5620,13 @@ STATE_UI = deferStatechart(ExecutionModelView.mount(document, function (pins) {
   if (WATERFALL_UI) WATERFALL_UI.setPins(pins);
   refreshFunctionFocus();
 }, function (path) { if (FLOW_UI) FLOW_UI.openWaterfall(path); }));
+var graphStage = document.getElementById("stage");
+mountSidebarCollapses(document, function () {
+  if (UIAPI) UIAPI.resize();
+  if (graphStage.classList.contains("call-active")) CALL_UI.resize();
+  if (graphStage.classList.contains("state-active")) STATE_UI.resize();
+  if (graphStage.classList.contains("flow-active") && FLOW_UI) FLOW_UI.resizeFlowMap();
+});
 window.__statechartStats = function () { return STATE_UI ? STATE_UI.stats() : null; };
 window.__waterfallStats = function () { return WATERFALL_UI ? WATERFALL_UI.stats() : null; };
 document.getElementById("mode-state").classList.remove("active");
