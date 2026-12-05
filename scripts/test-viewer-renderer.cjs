@@ -43,6 +43,44 @@ for (const signature of ['function ownsEntryEffectHighlight(owner) {', 'function
   assert.deepEqual(snapshot.nodes.map(node => node.layoutGroup), groups, 'drawing still sees the original groups');
 }
 
+{
+  const nodes = [
+    { id: 'caller', kind: 'function' },
+    { id: 'second', kind: 'function' },
+    { id: 'missing', kind: 'boundary' },
+    { id: 'ffi', kind: 'function', nativeBoundaryKind: 'ffi_symbol' },
+    { id: 'library', kind: 'package' },
+    { id: 'orphan', kind: 'boundary' }
+  ];
+  const snapshot = { nodes, byId: Object.fromEntries(nodes.map(node => [node.id, node])),
+    links: [
+      { source: 'caller', target: 'missing', cat: 'boundary' },
+      { source: 'second', target: 'missing', cat: 'boundary' },
+      { source: 'caller', target: 'ffi', cat: 'native_call' },
+      { source: 'library', target: 'ffi', cat: 'contains' }
+    ] };
+  const context = {
+    linkSourceId: link => link.source, linkTargetId: link => link.target,
+    ARCH_FUNCTION_POSITIONS: {}, ARCH_FUNCTION_LAYOUT: 'network',
+    applyFunctionPositions(layout) {
+      for (const node of nodes) Object.assign(node, context.ARCH_FUNCTION_POSITIONS[layout].get(node.id));
+    }
+  };
+  vm.runInNewContext(layoutSource, context);
+  const coordinates = [[80, 80], [120, 80], [6000, 6000], [6001, 6001], [5000, 5000], [5500, 5500]];
+  const positions = new DataView(new ArrayBuffer(8 * coordinates.length));
+  coordinates.forEach(([x, y], i) => {
+    positions.setFloat32(i * 8, x, true);
+    positions.setFloat32(i * 8 + 4, y, true);
+  });
+  context.applyRustFieldLayout(snapshot, { backend: 'Metal', positions }, false);
+  assert.equal(snapshot.rustLayoutBackend, 'Metal');
+  assert.deepEqual([nodes[0].x, nodes[0].y], [80, 80], 'keep the native layout for captured callers');
+  assert.ok(Math.hypot(nodes[2].x - 100, nodes[2].y - 80) < 55, 'shared boundaries stay near their callers');
+  assert.ok(Math.hypot(nodes[3].x - 80, nodes[3].y - 80) < 55, 'FFI boundaries follow calls rather than package edges');
+  assert.deepEqual([nodes[5].x, nodes[5].y], [5500, 5500], 'boundaries without captured callers keep their placement');
+}
+
 function verifySeededNetworkWhileRustRuns() {
   const pending = new Promise(() => {});
   let renderRequest;
@@ -499,7 +537,7 @@ const pendingCPUColors=verifyCPUColors();
   const metadataBegin = html.indexOf('function supplyPackageType(pkg) {');
   const metadataEnd = html.indexOf('function supplyCaptureDescription(pkg)', metadataBegin);
   const seedBegin = html.indexOf('function seedLayout(G) {');
-  const seedEnd = html.indexOf('// Map the arbitrary-scale', seedBegin);
+  const seedEnd = html.indexOf('// shared control-bar widgets', seedBegin);
   assert.ok(begin >= 0 && end > begin && catBegin >= 0 && catEnd > catBegin &&
     colorBegin >= 0 && colorEnd > colorBegin && seedBegin >= 0 && seedEnd > seedBegin &&
     metadataBegin >= 0 && metadataEnd > metadataBegin);

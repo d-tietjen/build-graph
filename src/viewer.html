@@ -1183,16 +1183,24 @@ function installUnifiedGraph() {
   }));
   var union = ArchitectureOrganization.unify(ARCH_FIELD_G, ARCH_FUNCTION_G);
   var next = indexRenderedGraph(union.nodes, union.links);
-  seedLayout(next); fitSeedToLayoutSpace(next, 8192);
+  seedLayout(next);
+  // Keep newly added seeds in the same coordinate space as the existing map.
+  var origin = G && G.rustLayoutBackend ? 4096 : 0;
   next.nodes.forEach(function (node) {
     var old = oldPositions.get(node.id);
-    if (old && isFinite(old.x) && isFinite(old.y)) { node.x = old.x; node.y = old.y; }
+    if (old && Number.isFinite(old.x) && Number.isFinite(old.y)) {
+      node.x = old.x; node.y = old.y;
+    } else {
+      node.x = origin + node.sx; node.y = origin + node.sy;
+    }
   });
   var current = ARCH_FUNCTION_LAYOUT, priorNetwork = ARCH_FUNCTION_POSITIONS.network;
-  ARCH_FUNCTION_POSITIONS.network = new Map(next.nodes.map(function (node) {
+  var network = new Map(next.nodes.map(function (node) {
     var point = current === "network" ? node : priorNetwork.get(node.id) || node;
     return [node.id, { x: point.x, y: point.y }];
   }));
+  placeNetworkBoundaries(next, network);
+  ARCH_FUNCTION_POSITIONS.network = network;
   var callable = ARCH_FUNCTION_G.byId;
   var centres = new Map(), offsets = new Map();
   next.nodes.forEach(function (node) {
@@ -1218,7 +1226,7 @@ function installUnifiedGraph() {
       execution: link.execution !== false && link.cat !== "reference" &&
         link.cat !== "trait_reference" && link.cat !== "architecture_call" &&
         link.cat !== "aggregate_call" }; }) }, 8192);
-  if (current !== "network") next.nodes.forEach(function (node) {
+  next.nodes.forEach(function (node) {
     var point = ARCH_FUNCTION_POSITIONS[current].get(node.id);
     if (point) { node.x = point.x; node.y = point.y; }
   });
@@ -1341,20 +1349,6 @@ function seedLayout(G) {
     n.sy = an.y + rr * Math.sin(ga);
     n.cax = an.x; n.cay = an.y; // crate anchor, used by the CPU clustering force
   });
-}
-
-// Map the arbitrary-scale, centered seed into the fixed layout coordinate space.
-function fitSeedToLayoutSpace(G, space) {
-  if (!G.nodes.length) return;
-  var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  G.nodes.forEach(function (n) {
-    if (n.sx < x0) x0 = n.sx; if (n.sx > x1) x1 = n.sx;
-    if (n.sy < y0) y0 = n.sy; if (n.sy > y1) y1 = n.sy;
-  });
-  var lo = space * 0.20, span = space - 2 * lo;   // seed into the central 60% so there's margin from the walls
-  var s = Math.min(span / Math.max(1, x1 - x0), span / Math.max(1, y1 - y0));
-  var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, mid = space / 2;
-  G.nodes.forEach(function (n) { n.x = mid + (n.sx - cx) * s; n.y = mid + (n.sy - cy) * s; });
 }
 
 // shared control-bar widgets (used by both renderers)
@@ -5136,6 +5130,51 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
 // ---- Rust Network layout ----
 var RUST_FIELD_QUEUE = Promise.resolve();
 var RUST_FIELD_REQUESTS = new WeakMap();
+var NETWORK_BOUNDARY_ATTACHMENTS = new WeakMap();
+function networkBoundaryAttachments(graph) {
+  if (NETWORK_BOUNDARY_ATTACHMENTS.has(graph)) return NETWORK_BOUNDARY_ATTACHMENTS.get(graph);
+  var callersByBoundary = new Map(), attachments = [];
+  graph.nodes.forEach(function (node) {
+    if (node.kind === "boundary" || node.packageRole === "ffi_declaration" ||
+        node.nativeBoundaryKind === "ffi_symbol" || node.nativeBoundaryKind === "unresolved_symbol") {
+      callersByBoundary.set(node.id, new Set());
+    }
+  });
+  if (callersByBoundary.size) graph.links.forEach(function (link) {
+    if (link.cat !== "boundary" && link.cat !== "native_call" && link.cat !== "call") return;
+    var callers = callersByBoundary.get(linkTargetId(link)), source = linkSourceId(link);
+    if (callers && !callersByBoundary.has(source)) callers.add(source);
+  });
+  // Spread siblings around their callers instead of stacking all the endpoints.
+  var siblings = new Map();
+  callersByBoundary.forEach(function (callers, id) {
+    if (!callers.size) return;
+    var first = callers.values().next().value;
+    var ordinal = (siblings.get(first) || 0) + 1;
+    siblings.set(first, ordinal);
+    var angle = 2.399963229728653 * ordinal;
+    var radius = 14 + Math.min(36, 6 * Math.sqrt(ordinal));
+    attachments.push({ id: id, callers: callers, dx: radius * Math.cos(angle), dy: radius * Math.sin(angle) });
+  });
+  NETWORK_BOUNDARY_ATTACHMENTS.set(graph, attachments);
+  return attachments;
+}
+function placeNetworkBoundaries(graph, positions) {
+  var pointFor = positions ? function (id) { return positions.get(id); } : function (id) { return graph.byId[id]; };
+  networkBoundaryAttachments(graph).forEach(function (attachment) {
+    var x = 0, y = 0, count = 0;
+    attachment.callers.forEach(function (id) {
+      var point = pointFor(id);
+      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      x += point.x; y += point.y; count++;
+    });
+    if (!count) return;
+    var boundary = pointFor(attachment.id);
+    boundary.x = x / count + attachment.dx;
+    boundary.y = y / count + attachment.dy;
+    if (!positions) { boundary.vx = 0; boundary.vy = 0; }
+  });
+}
 function compareRustLayoutGroups(a, b) {
   // Rust sorts UTF-8 strings by scalar value. UTF-16 sorts supplementary
   // characters ahead of some BMP characters, so compare code points here.
@@ -5205,6 +5244,7 @@ function applyRustFieldLayout(snapshot, layout, flipY) {
     var y = layout.positions.getFloat32(8 * i + 4, true);
     return [node.id, { x: x, y: flipY ? 8192 - y : y }];
   }));
+  placeNetworkBoundaries(snapshot, ARCH_FUNCTION_POSITIONS.network);
   if (ARCH_FUNCTION_LAYOUT === "network") applyFunctionPositions("network");
 }
 
@@ -5227,6 +5267,7 @@ function bootCanvas(initialLayoutRequest) {
   }
   var nodes = G.nodes, links = makeCanvasLinks();
   nodes.forEach(function (n) { if (n.x == null) n.x = n.sx || 0; if (n.y == null) n.y = n.sy || 0; });
+  if (ARCH_FUNCTION_LAYOUT === "network") placeNetworkBoundaries(G);
   if (!ARCH_FUNCTION_POSITIONS.network.size) rememberFunctionPositions("network");
   var sim = null, remaining = 0, refining = false, layoutScheduled = false, layoutGeneration = 0, canvasUI = null;
   function scheduleLayout() {
@@ -5517,7 +5558,11 @@ function bootCanvas(initialLayoutRequest) {
       },
       select: function (ids) {
         focus = new Set(ids || []);
-        if (ARCH_FOCUS_ID) { layoutGeneration++; remaining = 0; sim = null; }
+        if (ARCH_FOCUS_ID) {
+          var wasSettling = remaining > 0;
+          layoutGeneration++; remaining = 0; sim = null;
+          if (wasSettling && canvasUI) canvasUI.refreshLayout(false);
+        }
         refreshSupplyVisibility(); if (minimap) minimap.refreshViewport();
       },
       clear: function () { focus = null; refreshSupplyVisibility(); if (minimap) minimap.refreshViewport(); },
@@ -5576,7 +5621,10 @@ function bootCanvas(initialLayoutRequest) {
         }
         if (ARCH_FUNCTION_LAYOUT !== "network") applyFunctionPositions(ARCH_FUNCTION_LAYOUT);
         nodes.forEach(function (n) { if (n.x == null) n.x = n.sx || 0; if (n.y == null) n.y = n.sy || 0; });
-        if (ARCH_FUNCTION_LAYOUT === "network" && diffNeedsRenderer(diff)) settleChanged(diff);
+        if (ARCH_FUNCTION_LAYOUT === "network") {
+          placeNetworkBoundaries(G);
+          if (diffNeedsRenderer(diff)) settleChanged(diff);
+        }
         rebuildDrawIndexes();
         minimap.setGraph(G);
         if (focus) {
@@ -5630,6 +5678,7 @@ function bootCanvas(initialLayoutRequest) {
     api.setActive(ARCH_ACTIVE);
     draw();
     return { refreshLayout: function (finished) {
+      if (!G.rustLayoutBackend) placeNetworkBoundaries(G);
       rebuildDrawIndexes();
       minimap.refreshPositions(finished);
       if (finished && requestPath.length > 1) api.setRequestPath(requestPath);
