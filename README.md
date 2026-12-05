@@ -14,8 +14,6 @@ The practical loop is simple: generate the graph, let agents read
 `ARCHITECTURE.md` first, then use bounded `find`/`refs` queries when they need
 exact code navigation instead of guessing from text search.
 
-![build-graph dashboard for the shard-kv workspace](docs/assets/shard-kv-dashboard.jpg)
-
 ## Start Here
 
 ### Keep `ARCHITECTURE.md` Fresh In CI
@@ -150,10 +148,9 @@ Layer 3 has two backends:
   `rustc-driver` feature. It reads HIR during `cargo check`, so cargo re-runs it
   only for changed crates.
 
-On a 108-crate benchmark workspace, the rustc driver cut Layer 3 per-edit
-refreshes from **328.5s** to **11.8s** and cold refreshes from **328.5s** to
-**93.5s**. It indexes the compiler's semantic def-reference graph, so it is a
-faster compiler-grounded source rather than a byte-identical rust-analyzer clone.
+The driver indexes the compiler's semantic definition and reference graph.
+Its coverage differs from rust-analyzer SCIP. Per-edit refreshes benefit from
+Cargo recompiling only affected crates.
 
 ## Query The Graph
 

@@ -1,4 +1,4 @@
-package dev.eden.buildgraph
+package io.github.dtietjen.buildgraph
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer

@@ -1,4 +1,4 @@
-package dev.eden.buildgraph
+package io.github.dtietjen.buildgraph
 
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.OSProcessHandler
