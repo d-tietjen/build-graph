@@ -19,6 +19,7 @@ function realNavigation(h,renderer,isolation,pins){
   graph:{setConfig(){},pause(){}},draw(){},refreshSupplyVisibility(){},minimap:{refreshViewport(){},visible},camera,visibilityTooltip:{},
   measurementPicks:0,MEASUREMENT_PICK(){c.measurementPicks++;},fitCalls:0});
  c.STATE_UI.pins=pins;c.STATE_UI.hasProcedure=()=>false;
+ c.SIDEBAR_NAV={showDetails(visible){c.document.getElementById('node-details-panel').hidden=!visible;}};
  c.UIAPI={select(ids){selected.splice(0,selected.length,...ids);},clear(){selected.length=0;},refreshRouteEdges(){},fitSelection(){c.fitCalls++;}};
  // Use each renderer's actual isolation mutator; the navigation chain above is
  // real. Canvas/GPU creation is covered by the separate renderer gate.
@@ -84,7 +85,10 @@ for(const worker of [false,true])test((worker?'worker':'fallback')+': explicit l
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));const h=await harness(worker,F.graph(),{allowEmptyEntries:true});try{
   const host={URL,fetch,AbortController,TextDecoder,setInterval,clearInterval};Object.assign(h.context,host);
   if(worker){const post=h.context.Worker.prototype.postMessage;h.context.Worker.prototype.postMessage=function(value){Object.assign(this.context,host);return post.call(this,value);};}
-  field(h,'Comment repository scope').value=scope;field(h,'Trusted embedding endpoint configuration').value=JSON.stringify({url:'http://127.0.0.1:'+server.address().port+'/',model:measured.model});
+  field(h,'Comment repository scope').value=scope;field(h,'Embedding endpoint URL').value='http://127.0.0.1:'+server.address().port+'/';
+  const modelFields = {id:'Model ID',revision:'Model revision',artifactSha256:'Model artifact SHA-256',
+    tokenizerSha256:'Tokenizer SHA-256',pooling:'Pooling method',dimension:'Vector dimensions',normalization:'Normalization'};
+  for (const [key, label] of Object.entries(modelFields)) field(h,label).value=String(measured.model[key]);
   await button(h,'Configure trusted embedding endpoint').listeners.click();assert.equal(calls,0,'configuration sends no text');button(h,'Build local comment index').listeners.click();await until(()=>disclosure(h)&&disclosure(h).data.index);assert.equal(calls,0,'index sends no text');
   button(h,'Embed pending chunks explicitly').listeners.click();await until(()=>disclosure(h)&&disclosure(h).data.index&&disclosure(h).data.index.coverage.semantic==='embedding-ready');assert.equal(calls,1);
   for(const declared of measured.input.queries){field(h,'Search comment text').value=declared.text;button(h,'Search with configured embeddings').listeners.click();await until(()=>disclosure(h)&&disclosure(h).operation==='searchComments'&&disclosure(h).request.query===declared.text);const value=disclosure(h);assert.equal(value.data.mode,'hybrid-lexical-embedding');

@@ -1,4 +1,5 @@
 'use strict';
+const { setFile } = require('./viewer-upload.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,7 +20,6 @@ for (const worker of [false, true]) {
     const h = await harness(worker, fixture()), s = snapshot();
     s.functionMappings.push({ schemaVersion: 1, advisoryId: 'x_TEST-001', packageId: 'parser@1.2.3', functionId: 'compiler:parser::affected', provenance: 'local review' });
     const input = find(h, 'Import local advisory snapshot', id); input.files = [{ size: JSON.stringify(s).length, text: async () => JSON.stringify(s) }]; input.listeners.change();
-    await until(() => find(h, 'Local advisory snapshot JSON', id).value.length > 0);
     click(h, 'Check advisories', id); await until(() => evidence(h, id));
     assert(descendants(panel(h, id)).some(e => /x_TEST-001/.test(e.textContent)));
     assert(descendants(panel(h, id)).some(e => e.tagName === 'a' && /vscode:\/\/file/.test(e.href)));
@@ -36,16 +36,17 @@ for (const worker of [false, true]) {
   });
   test(`${worker ? 'worker' : 'fallback'} unsupported/malformed inputs, pinned freshness, stale import/reset and cancellation remain visible`, async () => {
     const h = await harness(worker, fixture());
-    find(h, 'Local advisory snapshot JSON', id).value = '{'; click(h, 'Check advisories', id);
-    assert(descendants(panel(h, id)).some(e => /Advisory error/.test(e.textContent)));
+    setFile(find(h, 'Import local advisory snapshot', id), '{');
+    await descendants(panel(h, id)).find(e => e.textContent === 'Check advisories').listeners.click();
+    assert(descendants(panel(h, id)).some(e => /could not be read/.test(e.textContent)));
     await assert.rejects(h.ui.queryConnections(request({ snapshot: { ...snapshot(), asOf: null } })), /pinned asOf/);
     const stale = snapshot(); stale.asOf = '2027-01-01T00:00:00Z';
     const value = await h.ui.runAdvisories(request({ snapshot: stale })); assert.equal(value.snapshot.freshness, 'stale');
-    let release; const file = find(h, 'Import local advisory snapshot', id); file.files = [{ size: 1, text: () => new Promise(resolve => { release = resolve; }) }]; file.listeners.change();
+    let release; const file = find(h, 'Import local advisory snapshot', id); file.files = [{ size: 1, text: () => new Promise(resolve => { release = resolve; }) }]; click(h, 'Check advisories', id);
     h.ui.cancelConnections(); release(JSON.stringify(snapshot())); await new Promise(resolve => setImmediate(resolve));
     assert.equal(evidence(h, id), null);
     const active = h.ui.runAdvisories(request()); const cancelled = assert.rejects(active, /cancelled/); h.ui.refresh(JSON.stringify(fixture())); await cancelled;
-    assert.equal(evidence(h, id), null); assert.equal(find(h, 'Local advisory snapshot JSON', id).value, '');
+    assert.equal(evidence(h, id), null); assert.equal(find(h, 'Import local advisory snapshot', id).value, '');
   });
 }
 if (process.env.ADVISORY_CAPTURE || process.env.ADVISORY_HTML) test('actual CURRENT emitted HTML imports a source-bound advisory and exact function mapping', async () => {
@@ -77,7 +78,7 @@ for (const worker of [false, true]) {
     await h.ui.runAdvisories(request()); assert(evidence(h, id));
     click(h, 'Cancel / clear advisory exposure', id); assert.equal(evidence(h, id), null);
     h.ui.refresh(JSON.stringify(fixture())); assert.equal(h.context.ENTRY_EFFECT_ACTIVE, null);
-    assert.equal(find(h, 'Local advisory snapshot JSON', id).value, '');
+    assert.equal(find(h, 'Import local advisory snapshot', id).value, '');
   });
   test(`${worker ? 'worker' : 'fallback'} CP3 browser package rejection remains distinct from API JSON errors`, async () => {
     const h = await harness(worker, fixture());

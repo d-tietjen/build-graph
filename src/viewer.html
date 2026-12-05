@@ -116,7 +116,11 @@
     border-radius: 5px; padding: 3px 7px; cursor: pointer; font: inherit; }
   #graph-search { margin-top: 12px; }
   #graph-search #search, #state-side #state-search { margin: 0; }
-  .source-tree-rows { max-height: clamp(125px, 30vh, 320px); overflow: auto; scrollbar-gutter: stable; }
+  .tree-toggle { flex: 0 0 17px; padding: 0; border: 0; border-radius: 3px; background: transparent;
+    color: #a1adbc; cursor: pointer; font: inherit; }
+  .tree-toggle:focus-visible { outline: 2px solid #79c0ff; }
+  .tool-fields { min-width: 0; margin: 0 0 12px; padding: 9px 10px 3px; border: 1px solid #293545; border-radius: 6px; }
+  .tool-fields legend { font-weight: 600; color: #dce5ee; }
   #entry-effects-panel a { display: block; color: #58a6ff; overflow-wrap: anywhere; }
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .c { color: #8b949e; font-size: 11px; }
@@ -452,7 +456,7 @@
       <p class="sidebar-lead">Select an entry point to see the effects it can reach, or select an effect to trace back to its possible entries.</p><div id="entry-effects-content" class="sidebar-status">Indexing captured entries…</div>
     </section>
     <section id="value-flow-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Follow how a value could move from a source, such as a return value, to a destination, such as a function argument. Specify both points in the model.</p><div id="value-flow-content"></div>
+      <p class="sidebar-lead">Follow how a value could move from a source, such as a return value, to a destination, such as a function argument. Pick a starting function and the two value positions.</p><div id="value-flow-content"></div>
     </section>
     </div>
     <div id="quality-tools" role="tabpanel" aria-labelledby="sidebar-quality" hidden>
@@ -477,16 +481,16 @@
       </details>
     </section>
     <section id="guard-obligations-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Check whether captured routes to an operation include the guard you require. Identify both call sites and the values the guard checks.</p><div id="guard-obligations-content"></div>
+      <p class="sidebar-lead">Check whether captured routes to an operation include the guard you require. Choose the operation, its required guard, and the arguments they should share.</p><div id="guard-obligations-content"></div>
     </section>
     <section id="failure-obligations-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Check whether a captured path reaches an exit with cleanup still required. Describe how calls acquire or release a resource and which exit states are allowed.</p><div id="failure-obligations-content"></div>
+      <p class="sidebar-lead">Check whether a captured path reaches an exit with cleanup still required. Choose the calls that acquire and release the same resource.</p><div id="failure-obligations-content"></div>
     </section>
     <section id="resource-risks-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Inspect where declared allocations, loops, or lock orders appear along a captured path. Fill in the operation and any known bounds in the model below.</p><div id="resource-risks-content"></div>
+      <p class="sidebar-lead">Inspect where declared allocations, loops, or lock orders appear along a captured path. Describe the size that drives an operation or choose calls that acquire locks.</p><div id="resource-risks-content"></div>
     </section>
     <section id="test-candidates-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Draft a local Rust test for a captured function. Supply its signature, the expected behavior, and sample inputs. The result is generated code you can review and run separately.</p><div id="test-candidates-content"></div>
+      <p class="sidebar-lead">Draft a local Rust test for a captured function. Choose a public function and give an example of its expected behavior. The result is generated code you can review and run separately.</p><div id="test-candidates-content"></div>
     </section>
     </div>
     <div id="evidence-tools" role="tabpanel" aria-labelledby="sidebar-evidence" hidden>
@@ -503,7 +507,7 @@
       <p class="sidebar-lead">Load a benchmark or profile report to see where its measurements map onto the graph. Choose a dataset after import.</p><div id="measurements-content"></div>
     </section>
     <section id="revision-comparison-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Compare the same queries across two builds. Start by exporting a snapshot of this build, or paste a comparison request with two saved snapshots.</p><div id="revision-comparison-content"></div>
+      <p class="sidebar-lead">Compare the same queries across two builds. Start by exporting a snapshot of this build, or choose a saved snapshot to compare with this capture.</p><div id="revision-comparison-content"></div>
     </section>
     <section id="advisory-panel" class="analysis-panel" hidden>
       <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
@@ -1964,9 +1968,8 @@ function mountUI(api) {
     api.select(sourceSelectionIds);
     return true;
   }
-  function renderSourceTree() {
-    var box = document.getElementById("cratelist"), priorRows = box.querySelector(".source-tree-rows");
-    var scrollTop = priorRows ? priorRows.scrollTop : 0;
+  function renderSourceTree(focusKey) {
+    var box = document.getElementById("cratelist");
     box.innerHTML = "";
     var h = document.createElement("h2"); h.className = "sidebar-section-title"; h.textContent = "Packages and source files"; box.appendChild(h);
     var actions = document.createElement("div"); actions.className = "tree-visibility-actions";
@@ -1990,10 +1993,15 @@ function mountUI(api) {
       row.title = n.title || n.label;
       row.style.paddingLeft = (5 + n.depth * 12) + "px";
 
-      var tw = document.createElement("span");
-      tw.className = "tw";
-      tw.textContent = n.children.length ? (n.open ? "▾" : "▸") : "";
-      tw.addEventListener("click", function (e) { e.stopPropagation(); if (n.children.length) { n.open = !n.open; renderSourceTree(); } });
+      var tw = document.createElement(n.children.length ? "button" : "span");
+      tw.className = "tree-toggle";
+      if (n.children.length) {
+        tw.type = "button"; tw.textContent = n.open ? "▾" : "▸";
+        tw.setAttribute("aria-expanded", String(n.open));
+        tw.setAttribute("aria-label", (n.open ? "Collapse " : "Expand ") + n.label);
+        tw.addEventListener("click", function (e) { e.stopPropagation(); n.open = !n.open; renderSourceTree(n.key); });
+        tw.addEventListener("dblclick", function (e) { e.stopPropagation(); });
+      }
       row.appendChild(tw);
 
       var icon = document.createElement("span");
@@ -2017,10 +2025,10 @@ function mountUI(api) {
       row.addEventListener("click", function () { pickSource(n); });
       row.addEventListener("dblclick", function () { if (n.children.length) { n.open = !n.open; renderSourceTree(); } });
       rows.appendChild(row);
+      if (focusKey && n.key === focusKey) tw.focus();
       if (n.open) n.children.forEach(addNode);
     }
     G.sourceTree.forEach(addNode);
-    rows.scrollTop = scrollTop;
     mark();
   }
   function refreshSidebar() {
@@ -2615,6 +2623,144 @@ function sidebarResults(parent, status, output) {
   status.className = "sidebar-status"; status.setAttribute("role", "status"); parent.appendChild(status);
   output.className = "sidebar-results"; parent.appendChild(output);
 }
+function toolField(parent, name, type, options) {
+  var input = document.createElement(options ? "select" : "input");
+  if (options) options.forEach(function (option) {
+    var item = document.createElement("option"); item.value = option[0]; item.textContent = option[1];
+    input.appendChild(item);
+  });
+  else input.type = type || "text";
+  if (options && options.length) input.value = options[0][0];
+  input.setAttribute("aria-label", name);
+  return { input: input, label: sidebarField(parent, name, input) };
+}
+function toolGroup(parent, name) {
+  var fields = document.createElement("fieldset");
+  fields.className = "tool-fields"; sidebarText(fields, "legend", name); parent.appendChild(fields);
+  return fields;
+}
+function toolText(input, name) {
+  var value = input.value.trim();
+  if (!value) throw new Error("Enter " + name + ".");
+  return value;
+}
+function toolNumber(input, name, minimum) {
+  var value = Number(toolText(input, name));
+  if (!Number.isSafeInteger(value) || value < minimum) throw new Error(name + " must be a whole number of at least " + minimum + ".");
+  return value;
+}
+function toolReadFile(input, name, limit, mode) {
+  var file = input.files && input.files[0];
+  if (!file) throw new Error("Choose " + name + ".");
+  if (file.size > limit) throw new Error(name + " exceeds the " + (limit / 1048576) + " MiB limit.");
+  return mode === "bytes" ? file.arrayBuffer() : file.text();
+}
+function toolJson(text) {
+  try { return JSON.parse(text); } catch (_) { throw new Error("The selected file could not be read as a saved artifact."); }
+}
+function toolLoadRequest(parent, operations, run, reset, version, status) {
+  var options = sidebarOptions(parent, "Use a saved query");
+  var file = toolField(options, "Saved query file", "file").input;
+  file.accept = ".json,application/json";
+  file.addEventListener("change", async function () {
+    reset();
+    var mine = version();
+    try {
+      var request = toolJson(await toolReadFile(file, "a saved query", 8388608));
+      if (mine !== version()) return;
+      file.value = "";
+      if (!request || !operations.includes(request.op === "replay" ? request.replay?.operation || request.replay?.request?.op : request.op))
+        throw new Error("Choose a saved query for this tool.");
+      await run(request);
+    } catch (error) {
+      if (mine === version()) { file.value = ""; status.textContent = error.message; }
+    }
+  });
+}
+function toolRunForm(parent, name, cancelName, build, run, reset, version, status) {
+  parent.className = "tool-form";
+  parent.addEventListener("input", function () { reset(); });
+  parent.addEventListener("change", function () { reset(); });
+  var submit = document.createElement("button"), cancel = document.createElement("button");
+  submit.textContent = name; cancel.textContent = cancelName;
+  submit.type = cancel.type = "button";
+  cancel.addEventListener("click", function () { reset(); });
+  submit.addEventListener("click", async function () {
+    reset();
+    var mine = version();
+    try {
+      var request = await build();
+      if (mine === version()) await run(request);
+    } catch (error) {
+      if (mine === version()) status.textContent = error.message;
+    }
+  });
+  sidebarActions(parent, submit, cancel);
+}
+function toolDownload(parent, name, value) {
+  if (typeof Blob !== "function" || typeof URL === "undefined" || !URL.createObjectURL) return null;
+  var url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
+  var link = sidebarText(parent, "a", "Download " + name); link.href = url; link.download = name;
+  return url;
+}
+var TOOL_PROCEDURES = [], TOOL_CALLS = [], TOOL_LIST_ID = 0;
+function toolSymbol(parent, name, kind) {
+  var field = toolField(parent, name), input = field.input, list = document.createElement("datalist");
+  list.id = "tool-matches-" + (++TOOL_LIST_ID);
+  input.setAttribute("list", list.id); input.setAttribute("autocomplete", "off");
+  input.placeholder = kind === "call" ? "Search by callee or caller" : "Search captured functions";
+  parent.appendChild(list);
+  var matches = new Map(), previous;
+  function update() {
+    var text = input.value.trim().toLowerCase();
+    var choices = kind === "call" ? TOOL_CALLS : TOOL_PROCEDURES;
+    if (previous === choices && matches.has(input.value)) return;
+    previous = choices;
+    matches.clear(); list.replaceChildren();
+    for (var row of choices) {
+      if (!row.search.includes(text)) continue;
+      matches.set(row.label, row.id);
+      var option = document.createElement("option"); option.value = row.label;
+      list.appendChild(option);
+      if (matches.size === 30) break;
+    }
+  }
+  input.addEventListener("focus", update);
+  input.addEventListener("input", update);
+  return { input: input, label: field.label, read: function () {
+    var text = toolText(input, name);
+    var choices = kind === "call" ? TOOL_CALLS : TOOL_PROCEDURES;
+    return (previous === choices && matches.get(text)) ||
+      choices.find(function (choice) { return choice.label === text; })?.id || text;
+  } };
+}
+function toolValue(parent, name, options, optional) {
+  var group = toolGroup(parent, name);
+  var port = toolField(group, name + " kind", null, options).input;
+  var call, procedure;
+  if (options.some(function (option) { return ["argument", "result"].includes(option[0]); }))
+    call = toolSymbol(group, name + " callsite", "call");
+  if (options.some(function (option) { return ["parameter", "return"].includes(option[0]); }))
+    procedure = toolSymbol(group, name + " function");
+  var position = toolField(group, name + " position", "number");
+  position.input.min = "1"; position.input.value = "1";
+  function indexed() { return port.value === "argument" || port.value === "parameter"; }
+  function atCall() { return port.value === "argument" || port.value === "result"; }
+  function update() {
+    if (call) call.label.hidden = !atCall();
+    if (procedure) procedure.label.hidden = atCall();
+    position.label.hidden = !indexed();
+  }
+  port.addEventListener("change", update); update();
+  return function () {
+    var symbol = atCall() ? call : procedure;
+    if (optional && !symbol.input.value.trim()) return null;
+    var at = { port: port.value };
+    if (atCall()) at.call = symbol.read(); else at.procedure = symbol.read();
+    if (indexed()) at.index = toolNumber(position.input, name + " position", 1) - 1;
+    return at;
+  };
+}
 var FIELD_PANEL = "graph-panel", FIELD_EVIDENCE = new Map(), FIELD_ROUTES = new Map();
 var FIELD_CALLS = new Set(["call", "native_call", "boundary", "candidate", "reference",
   "trait_reference", "architecture_call", "aggregate_call"]);
@@ -2865,10 +3011,42 @@ function setupMeasurementsUI(query, cancel) {
   var box=document.getElementById("measurements-content"),generation=0,result=null,urls=[],selected=null,candidateSnapshot=null;
   function el(tag,text){var e=document.createElement(tag);e.textContent=text||"";return e;}
   function button(text,fn){var e=el("button",text);e.type="button";e.addEventListener("click",fn);return e;}
-  var input=el("textarea"),baseline=el("textarea"),file=el("input"),baselineFile=el("input"),dataset=el("select"),status=el("div"),legend=el("div"),flame=el("div"),rows=el("div"),evidence=el("div"),downloads=el("div"),results=el("div"),datasetField;
-  input.rows=6;input.setAttribute("aria-label","Local measurement request");baseline.rows=4;baseline.setAttribute("aria-label","Measurement baseline snapshot");
-  file.type=baselineFile.type="file";file.accept=baselineFile.accept="application/json,.json";file.setAttribute("aria-label","Import measurement request or snapshot");baselineFile.setAttribute("aria-label","Import measurement baseline snapshot");dataset.setAttribute("aria-label","Measured dataset");
-  input.value=JSON.stringify({op:"importMeasurements",input:{schemaVersion:1,provenance:{},sources:[{id:"local-benchmark",format:"generic-benchmark-v1",text:'{"schemaVersion":1,"benchmarks":[]}'}],mappings:[]}},null,2);
+  var form=el("div"),dataset=el("select"),status=el("div"),legend=el("div"),flame=el("div"),rows=el("div"),evidence=el("div"),downloads=el("div"),results=el("div"),datasetField;
+  var format = toolField(form, "Measurement format", null, [["saved", "Build Graph snapshot or benchmark report"],
+    ["folded", "Folded stack samples"], ["criterion", "Criterion 0.5.1 benchmark"]]).input;
+  var measurement = toolField(form, "Measurement file", "file");
+  var estimates = toolField(form, "Criterion estimates file", "file"), benchmark = toolField(form, "Criterion benchmark file", "file");
+  estimates.input.accept = benchmark.input.accept = ".json,application/json";
+  var subject = toolField(form, "Benchmark subject");
+  function updateFormat() {
+    var criterion = format.value === "criterion";
+    measurement.label.hidden = criterion;
+    estimates.label.hidden = benchmark.label.hidden = subject.label.hidden = !criterion;
+    measurement.input.accept = format.value === "folded" ? ".folded,.txt,.stacks" : ".json,application/json";
+  }
+  format.addEventListener("change", updateFormat); updateFormat();
+  async function build() {
+    var source = { id: "local-measurement" }, limit = 8388608;
+    if (format.value === "criterion") {
+      source.format = "criterion-json-v1";
+      var name = toolText(subject.input, "the measured benchmark subject");
+      var files = await Promise.all([toolReadFile(estimates.input, "estimates.json", limit), toolReadFile(benchmark.input, "benchmark.json", limit)]);
+      source.text = JSON.stringify({ criterionVersion: "0.5.1", measurement: "WallTime", subject: name,
+        estimatesText: files[0], benchmarkText: files[1] });
+    } else {
+      var folded = format.value === "folded";
+      source.text = await toolReadFile(measurement.input, "a measurement file", limit);
+      if (folded) { source.format = "folded-stacks-v1"; source.unit = source.weightKind = "samples"; }
+      else {
+        var value = toolJson(source.text);
+        if (value?.op) return value;
+        if (!Array.isArray(value?.benchmarks)) return { op: "loadMeasurements", snapshot: value?.data?.snapshot || value };
+        source.format = "generic-benchmark-v1";
+      }
+    }
+    return { op: "importMeasurements", input: { schemaVersion: 1, provenance: {}, sources: [source], mappings: [] } };
+  }
+  dataset.setAttribute("aria-label","Measured dataset");
   function refresh(){if(typeof UIAPI!=="undefined"&&UIAPI&&UIAPI.refreshRouteEdges)UIAPI.refreshRouteEdges();if(typeof DETAIL_ID!=="undefined"&&DETAIL_ID&&typeof showFunctionDetail==="function")showFunctionDetail(DETAIL_ID,true);}
   function clearHeat(){MEASUREMENT_HEAT=null;setFieldEvidence("measurements-panel",null);refresh();}
   function revoke(){urls.forEach(function(url){if(typeof URL!=="undefined"&&URL.revokeObjectURL)URL.revokeObjectURL(url);});urls=[];downloads.replaceChildren();}
@@ -2911,19 +3089,26 @@ function setupMeasurementsUI(query, cancel) {
     }else{clearHeat();status.textContent="Compared local baselines · "+data.comparisons.filter(function(c){return c.compatible;}).length+" compatible / "+data.comparisons.length+" matched; unknown metadata prevents compatibility proof.";data.comparisons.slice(0,200).forEach(function(c){rows.appendChild(el("div",c.subject.before+" → "+c.subject.after+" · "+(c.compatible?"compatible":"INCOMPATIBLE: "+c.reasons.join(", "))+(c.ratio!=null?" · ratio "+c.ratio:"")+" · "+c.uncertainty));});}
     var disclosure=el("details"),summary=el("summary","Complete measurement evidence / original sources / replay"),pre=el("pre",JSON.stringify(value,null,2));pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";disclosure.appendChild(summary);disclosure.appendChild(pre);evidence.appendChild(disclosure);
   }
-  function run(request){reset();var mine=generation;status.textContent="Importing local measurements…";return query(request).then(function(value){if(mine===generation){result=value;if(value.data.snapshot)candidateSnapshot=AnalysisSnapshot.dispatchCopy(value.data.snapshot,8388608);render(value);}return value;},function(error){if(mine===generation){clearHeat();status.textContent="Measurement error: "+error.message;}throw error;});}
-  function read(fileInput,target,preserveCandidate){reset(preserveCandidate);var f=fileInput.files&&fileInput.files[0],mine=generation;if(!f)return;if(f.size>8388608){status.textContent="Measurement file exceeds 8 MiB; escaped request accounting may require a smaller file.";return;}f.text().then(function(text){if(mine!==generation)return;AnalysisSnapshot.dispatchCopy({text:text},8388608);target.value=text;status.textContent=preserveCandidate?"Baseline file ready. Select Compare measurement baseline.":"File ready. Select Load measurements.";}).catch(function(error){if(mine===generation)status.textContent="Measurement error: "+error.message;});}
+  function run(request){reset(request.op==="compareMeasurements" || request.replay?.operation==="compareMeasurements");var mine=generation;status.textContent="Importing local measurements…";return query(request).then(function(value){if(mine===generation){result=value;if(value.data.snapshot)candidateSnapshot=AnalysisSnapshot.dispatchCopy(value.data.snapshot,8388608);render(value);}return value;},function(error){if(mine===generation){clearHeat();status.textContent="Measurement error: "+error.message;}throw error;});}
   function download(){if(!result||!result.data.snapshot)return;if(typeof Blob==="undefined"||typeof URL==="undefined"||!URL.createObjectURL){status.textContent="Download unavailable; copy the complete snapshot from the evidence disclosure.";return;}revoke();var url=URL.createObjectURL(new Blob([JSON.stringify(result.data.snapshot,null,2)],{type:"application/json"}));urls.push(url);var a=el("a","Download measurement-snapshot.json");a.download="measurement-snapshot.json";a.href=url;downloads.appendChild(a);}
-  input.addEventListener("input",function(){reset();});baseline.addEventListener("input",function(){reset(true);});file.addEventListener("change",function(){read(file,input);});baselineFile.addEventListener("change",function(){read(baselineFile,baseline,true);});dataset.addEventListener("change",applyDataset);
-  sidebarField(box,"Measurement file",file,"Choose a saved build-graph measurement snapshot or import request.");
-  sidebarField(sidebarOptions(box,"Paste or edit measurement JSON"),"Measurement request or snapshot",input);
-  sidebarActions(box,button("Load measurements",function(){try{var value=JSON.parse(input.value);run(value.op?value:{op:"loadMeasurements",snapshot:value}).catch(function(){});}catch(error){reset();status.textContent="Measurement error: "+error.message;}}),button("Cancel / clear measurements",function(){reset();}));
+  dataset.addEventListener("change",applyDataset);
+  box.appendChild(form);
+  toolRunForm(form, "Load measurements", "Clear measurements", build, run, reset, function () { return generation; }, status);
   sidebarResults(box,status,results);
   datasetField=sidebarField(results,"Measured dataset",dataset);datasetField.hidden=true;
   [legend,flame,rows,downloads,evidence].forEach(function(e){results.appendChild(e);});
   var baselineOptions=sidebarOptions(box,"Compare with a baseline");
-  sidebarField(baselineOptions,"Baseline file",baselineFile);sidebarField(baselineOptions,"Baseline snapshot JSON",baseline,"Load the candidate snapshot above first.");
-  sidebarActions(baselineOptions,button("Compare measurement baseline",function(){if(!candidateSnapshot){status.textContent="Load the candidate measurement snapshot first.";return;}try{var before=JSON.parse(baseline.value);run({op:"compareMeasurements",before:before,after:candidateSnapshot}).catch(function(){});}catch(error){status.textContent="Measurement error: "+error.message;}}));
+  var baselineFile=toolField(baselineOptions,"Baseline measurement snapshot","file").input;
+  baselineFile.accept=".json,application/json";
+  sidebarActions(baselineOptions,button("Compare measurement baseline",async function(){
+    var candidate=candidateSnapshot;
+    reset(true); var mine=generation;
+    try {
+      if(!candidate)throw new Error("Load the candidate measurement snapshot first.");
+      var before=toolJson(await toolReadFile(baselineFile,"a baseline measurement snapshot",8388608));
+      if(mine===generation)await run({op:"compareMeasurements",before:before?.data?.snapshot||before,after:candidate});
+    } catch(error) { if(mine===generation)status.textContent=error.message; }
+  }));
   sidebarActions(sidebarOptions(box,"Save or replay measurements"),null,button("Save measurement snapshot",download),button("Replay measurements",function(){if(result)run({op:"replay",replay:result.replay}).catch(function(){});}));
   return {run:run,reset:reset,get result(){return result;}};
 }
@@ -2957,8 +3142,8 @@ function setupCommentsUI(query,cancel,configure){
   var box=document.getElementById("comments-content"),generation=0,result=null,index=null,pending=[],configured=null,urls=[];
   function el(tag,text){var e=document.createElement(tag);e.textContent=text||"";return e;}
   function button(label,fn){var b=el("button",label);b.type="button";b.addEventListener("click",fn);return b;}
-  var scope=el("input"),search=el("input"),config=el("textarea"),input=el("textarea"),file=el("input"),status=el("div"),rows=el("div"),evidence=el("div"),downloads=el("div");
-  scope.value="local-workspace";scope.setAttribute("aria-label","Comment repository scope");search.setAttribute("aria-label","Search comment text");config.setAttribute("aria-label","Trusted embedding endpoint configuration");config.rows=4;input.rows=5;input.setAttribute("aria-label","Offline comment request or index");file.type="file";file.accept="application/json,.json";file.setAttribute("aria-label","Import comment request or index");
+  var scope=el("input"),search=el("input"),file=el("input"),status=el("div"),rows=el("div"),evidence=el("div"),downloads=el("div");
+  scope.value="local-workspace";scope.setAttribute("aria-label","Comment repository scope");search.setAttribute("aria-label","Search comment text");file.type="file";file.accept="application/json,.json";file.setAttribute("aria-label","Import comment request or index");
   search.placeholder="Words or a phrase";
   function revoke(){urls.forEach(function(u){if(URL.revokeObjectURL)URL.revokeObjectURL(u);});urls=[];downloads.replaceChildren();}
   function clearResult(){result=null;setFieldEvidence("comments-panel",null);rows.replaceChildren();evidence.replaceChildren();revoke();}
@@ -2987,19 +3172,39 @@ function setupCommentsUI(query,cancel,configure){
   function save(value,name){revoke();if(typeof Blob!=="function"||typeof URL==="undefined"||!URL.createObjectURL){downloads.textContent="Download unavailable in this host";return;}var url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:"application/json"}));urls.push(url);var a=el("a","Download "+name);a.href=url;a.download=name;downloads.appendChild(a);}
   function importValue(value){return run(value.op?value:{op:"loadCommentIndex",repositoryScope:scope.value,index:value});}
   file.addEventListener("change",async function(){var f=file.files&&file.files[0];reset();if(!f)return;if(f.size>8388608){status.textContent="Comment input exceeds 8 MiB";return;}var mine=generation;try{var value=JSON.parse(await f.text());if(mine===generation)await importValue(value);}catch(e){if(mine===generation)status.textContent="Comment import error: "+e.message;}});
-  [search,input,config].forEach(function(e){e.addEventListener("input",function(){if(e===config)configured=null;reset();});});scope.addEventListener("input",function(){reset(true);});
+  search.addEventListener("input",function(){reset();});scope.addEventListener("input",function(){reset(true);});
   sidebarField(box,"Search comment text",search);
   search.addEventListener("keydown",function(event){if(event.key==="Enter"&&!event.isComposing){event.preventDefault();find(false);}});
   sidebarActions(box,button("Search comments",function(){find(false);}),button("Cancel / clear comment search",function(){reset();}));
   sidebarResults(box,status,rows);
   evidence.className="sidebar-results";box.appendChild(evidence);box.appendChild(downloads);
   var semantic=sidebarOptions(box,"Semantic search options");
-  sidebarField(semantic,"Embedding endpoint JSON",config,"Embedding sends comment text or your search query to the endpoint you configure.");
-  sidebarActions(semantic,button("Configure trusted embedding endpoint",async function(){reset();var mine=generation;try{var value=CommentSearch.providerConfig(JSON.parse(config.value));await configure(value);if(mine!==generation)return;configured=value;status.textContent="Endpoint configured. Build the index, then embed its pending chunks to enable semantic search.";}catch(e){if(mine===generation)status.textContent="Embedding configuration error: "+e.message;}}),button("Embed pending chunks explicitly",function(){embedPending();}),button("Search with configured embeddings",function(){find(true);}));
+  var config = el("div"); semantic.appendChild(config);
+  var endpoint = toolField(config, "Embedding endpoint URL", "url").input;
+  endpoint.placeholder = "http://localhost:8080/embed";
+  var model = toolGroup(config, "Embedding model");
+  var modelId = toolField(model, "Model ID").input, revision = toolField(model, "Model revision").input;
+  var artifact = toolField(model, "Model artifact SHA-256").input, tokenizer = toolField(model, "Tokenizer SHA-256").input;
+  var dimensions = toolField(model, "Vector dimensions", "number").input; dimensions.min = "1"; dimensions.max = "1536";
+  var pooling = toolField(model, "Pooling method").input;
+  var normalization = toolField(model, "Normalization", null, [["l2", "L2 normalization"], ["none", "None"]]).input;
+  var external = el("input"); external.type = "checkbox";
+  var externalLabel = el("label"); externalLabel.className = "sidebar-check"; externalLabel.appendChild(external);
+  sidebarText(externalLabel, "span", "Allow this trusted endpoint outside this computer"); config.appendChild(externalLabel);
+  sidebarText(config, "p", "Embedding sends the selected comment text or search phrase to this endpoint.", "muted");
+  config.addEventListener("input", function () { configured = null; reset(); });
+  function readConfig() {
+    return CommentSearch.providerConfig({url:toolText(endpoint, "the endpoint URL"), allowExternal:external.checked === true, model:{
+      id:toolText(modelId,"the model ID"), revision:toolText(revision,"the model revision"),
+      artifactSha256:toolText(artifact,"the model artifact hash"), tokenizerSha256:toolText(tokenizer,"the tokenizer hash"),
+      dimension:toolNumber(dimensions,"Vector dimensions",1), pooling:toolText(pooling,"the pooling method"),normalization:normalization.value
+    }});
+  }
+  sidebarActions(semantic,button("Configure trusted embedding endpoint",async function(){reset();var mine=generation;try{var value=readConfig();await configure(value);if(mine!==generation)return;configured=value;status.textContent="Endpoint configured. Build the index, then embed its pending chunks to enable semantic search.";}catch(e){if(mine===generation)status.textContent="Embedding configuration error: "+e.message;}}),button("Embed pending chunks explicitly",function(){embedPending();}),button("Search with configured embeddings",function(){find(true);}));
   sidebarActions(semantic,null,button("Export pending embedding texts",function(){if(index)save({schemaVersion:1,repositoryScope:scope.value,model:index.model,indexSha256:index.sha256,texts:pending},"comment-embedding-requests.json");}));
   var indexOptions=sidebarOptions(box,"Index and replay options");
-  sidebarField(indexOptions,"Repository scope",scope);sidebarField(indexOptions,"Saved comment index or request file",file);sidebarField(indexOptions,"Paste comment index or request JSON",input);
-  sidebarActions(indexOptions,null,button("Build local comment index",function(){build().catch(function(){});}),button("Load offline comment request or index",function(){try{importValue(JSON.parse(input.value)).catch(function(){});}catch(e){reset();status.textContent="Comment import error: "+e.message;}}),button("Save comment index",function(){if(index)save(index,"comment-index.json");}),button("Replay comment result",function(){if(result&&result.replay)run({op:"replay",replay:result.replay}).catch(function(){});}));
+  sidebarField(indexOptions,"Repository scope",scope);sidebarField(indexOptions,"Saved comment index or request file",file);
+  sidebarActions(indexOptions,null,button("Build local comment index",function(){build().catch(function(){});}),button("Save comment index",function(){if(index)save(index,"comment-index.json");}),button("Replay comment result",function(){if(result&&result.replay)run({op:"replay",replay:result.replay}).catch(function(){});}));
   return {run:run,reset:reset};
 }
 var ENTRY_EFFECT_ACTIVE = null, ENTRY_EFFECT_HIGHLIGHT_OWNER = null, ENTRY_EFFECT_HIGHLIGHT_CATALOG = 0;
@@ -3463,16 +3668,18 @@ function setupOrderedPathsUI(query, cancel, open) {
     setRoot: function (kind, id) { invalidate(); rootKind.value = kind; root.value = id; if (SIDEBAR_NAV) SIDEBAR_NAV("ordered-path-panel"); } };
 }
 function setupValueFlowUI(query, cancel, open) {
-  var box = document.getElementById("value-flow-content"), input = document.createElement("textarea"), status = document.createElement("div"), evidence = document.createElement("div");
+  var box = document.getElementById("value-flow-content"), form = document.createElement("div"), status = document.createElement("div"), evidence = document.createElement("div");
   var generation = 0, result = null;
   function element(tag, text) { var el = document.createElement(tag); el.textContent = text || ""; return el; }
   function button(text, fn) { var el = element("button", text); el.type = "button"; el.addEventListener("click", fn); return el; }
-  input.setAttribute("aria-label", "Declarative value-flow request"); input.rows = 8;
-  input.value = JSON.stringify({ op: "valueFlow", function: "<exact procedure ID>", model: { version: 1,
-    sources: [{ id: "untrusted", at: { call: "<procedure>#bb0@call", port: "result" } }],
-    sinks: [{ id: "sensitive", at: { call: "<procedure>#bb1@call", port: "argument", index: 0 } }], summaries: [] } }, null, 2);
+  var root = toolSymbol(form, "Starting function");
+  var readSource = toolValue(form, "Source", [["result", "Call result"], ["parameter", "Function parameter"], ["argument", "Call argument"], ["return", "Function return"]]);
+  var readDestination = toolValue(form, "Destination", [["argument", "Call argument"], ["return", "Function return"], ["result", "Call result"], ["parameter", "Function parameter"]]);
+  function build() {
+    return { op: "valueFlow", function: root.read(), model: { version: 1,
+      sources: [{ id: "source", at: readSource() }], sinks: [{ id: "destination", at: readDestination() }] } };
+  }
   function reset() { generation++; cancel(); setFieldEvidence("value-flow-panel", null); result = null; evidence.replaceChildren(); status.textContent = ""; }
-  input.addEventListener("input", reset);
   function render(value) {
     setFieldEvidence("value-flow-panel", fieldWitnessIds(value), "Procedures in value-flow witnesses");
     evidence.replaceChildren();
@@ -3500,24 +3707,59 @@ function setupValueFlowUI(query, cancel, open) {
       if (mine === generation) { result = null; evidence.replaceChildren(); status.textContent = "Value query error: " + (error.message || error); } throw error;
     });
   }
-  sidebarField(box, "Value flow model JSON", input, "Replace the example IDs. Each source and destination needs an exact procedure or call site and a value position.");
-  sidebarActions(box, button("Run value query", function () {
-    try { run(JSON.parse(input.value)).catch(function () {}); } catch (error) { reset(); status.textContent = "Value query error: " + error.message; }
-  }), button("Cancel value query", reset));
+  box.appendChild(form);
+  toolRunForm(form, "Trace value flow", "Cancel", build, run, reset, function () { return generation; }, status);
   sidebarResults(box, status, evidence);
   sidebarActions(sidebarOptions(box, "Replay options"), null, button("Replay value query", function () { if (result) run({ op: "replay", replay: result.replay }).catch(function () {}); }));
+  toolLoadRequest(box, ["valueFlow"], run, reset, function () { return generation; }, status);
   return { run: run, reset: reset, get result() { return result; } };
 }
 
 function setupTestCandidatesUI(query, cancel, isCurrentCapture) {
-  var box=document.getElementById("test-candidates-content"),input=document.createElement("textarea"),status=document.createElement("div"),output=document.createElement("div"),generation=0,result=null,urls=[];
+  var box=document.getElementById("test-candidates-content"),form=document.createElement("div"),status=document.createElement("div"),output=document.createElement("div"),generation=0,result=null,urls=[];
   function el(tag,text){var e=document.createElement(tag);e.textContent=text||"";return e;}
   function button(text,fn){var e=el("button",text);e.type="button";e.addEventListener("click",fn);return e;}
   function reset(){generation++;cancel();result=null;setFieldEvidence("test-candidates-panel",null);output.replaceChildren();urls.forEach(function(url){if(URL.revokeObjectURL)URL.revokeObjectURL(url);});urls=[];status.textContent="";}
-  input.rows=8;input.setAttribute("aria-label","Test candidate request");
-  input.value=JSON.stringify({op:"testCandidates",input:{selection:{function:"<exact procedure>"},queries:[{key:"route",request:{op:"callPaths",from:"<exact procedure>",to:"<exact target>"}}]},target:"<exact procedure>",queryKey:"route",
-    callable:{kind:"public-free-function",path:"function_name",sourcePath:"src/lib.rs",sourceSha256:"<supplied source SHA-256>",parameters:["u8"],returns:"u8",setup:"none",provenance:"<caller binding/signature source>"},
-    oracle:{kind:"identity",parameter:0,provenance:"<expected behavior specification>"},cases:[{inputs:[0]}]},null,2);
+  var root = toolSymbol(form, "Function to test"), target = toolSymbol(form, "Function it calls");
+  var signature = toolGroup(form, "Public Rust function");
+  var rustName = toolField(signature, "Rust function path").input;
+  var sourcePath = toolField(signature, "Source path in the package").input; sourcePath.value = "src/lib.rs";
+  var source = toolField(signature, "Source file", "file").input; source.accept = ".rs";
+  var types = ["bool", "u8", "i8", "u16", "i16", "u32", "i32"];
+  var returned = toolField(signature, "Return type", null, types.map(function (type) { return [type, type]; })).input;
+  var example = toolGroup(form, "Example");
+  var parameterTypes = toolField(example, "Parameter types, comma-separated").input;
+  parameterTypes.placeholder = "u8, bool";
+  var argumentsInput = toolField(example, "Example arguments, comma-separated").input;
+  argumentsInput.placeholder = "12, true";
+  var expected = toolField(example, "Expected return value").input;
+  var expectation = toolField(example, "Expected behavior or reference").input;
+  function parts(input) { var value = input.value.trim(); return value ? value.split(",").map(function (part) { return part.trim(); }) : []; }
+  function scalar(value, type) {
+    if (type === "bool" && /^(true|false)$/.test(value)) return value === "true";
+    if (type !== "bool" && /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value))) return Number(value);
+    throw new Error("Enter a " + type + " value.");
+  }
+  async function build() {
+    var procedure = root.read(), destination = target.read(), parameters = parts(parameterTypes), values = parts(argumentsInput);
+    var from = ARCH_PROJECTION?.aliases.get(procedure), to = ARCH_PROJECTION?.aliases.get(destination);
+    if (!from || !to) throw new Error("Choose two functions with captured call graph identities.");
+    if (parameters.length > 8 || parameters.some(function (type) { return !types.includes(type); }))
+      throw new Error("Use up to eight supported types: " + types.join(", ") + ".");
+    if (values.length !== parameters.length) throw new Error("Enter one example value for each parameter.");
+    var inputs = values.map(function (value, index) { return scalar(value, parameters[index]); });
+    var output = scalar(toolText(expected, "the expected return value"), returned.value);
+    var path = toolText(rustName, "the public Rust function path"), file = toolText(sourcePath, "the package-relative source path");
+    var provenance = toolText(expectation, "the expected behavior or a reference");
+    var bytes = await toolReadFile(source, "the Rust source file", 4 * 1048576, "bytes");
+    var digest = await crypto.subtle.digest("SHA-256", bytes);
+    var sha = Array.from(new Uint8Array(digest), function (byte) { return byte.toString(16).padStart(2, "0"); }).join("");
+    return { op: "testCandidates", target: procedure, queryKey: "route",
+      input: { selection: { function: procedure }, queries: [{ key: "route", request: { op: "callPaths", from: from, to: to } }] },
+      callable: { kind: "public-free-function", path: path, sourcePath: file, sourceSha256: sha, parameters: parameters,
+        returns: returned.value, setup: "none", provenance: "Viewer declaration and selected source file" },
+      oracle: { kind: "cases", provenance: provenance }, cases: [{ inputs: inputs, expected: output }] };
+  }
   function run(request){reset();var mine=generation;status.textContent="Recomputing candidate source/query evidence…";return query(request).then(function(value){if(mine===generation){result=value;status.textContent="GENERATED / UNRUN · "+value.artifact.manifest.support.status;
     var manifest=value.artifact.manifest, target=manifest.target && manifest.target.captured;
     if(target && isCurrentCapture(manifest.evidence && manifest.evidence.graph))
@@ -3527,24 +3769,40 @@ function setupTestCandidatesUI(query, cancel, isCurrentCapture) {
     sidebarOptions(output,"Candidate evidence and replay").appendChild(el("pre",JSON.stringify(value,null,2)));}return value;},function(error){if(mine===generation){result=null;output.replaceChildren();status.textContent="Candidate query error: "+error.message;}throw error;});}
   function download(name,content,type){if(typeof Blob==="undefined"||typeof URL==="undefined"||!URL.createObjectURL){status.textContent="Download is unavailable; copy the complete artifact JSON below.";return;}
     var url=URL.createObjectURL(new Blob([content],{type:type}));urls.push(url);var link=el("a","Download "+name);link.href=url;link.download=name;output.appendChild(link);}
-  input.addEventListener("input",reset);
-  sidebarField(box,"Test specification JSON",input,"Replace the example target, signature, and expected behavior with the ones for your test.");
-  sidebarActions(box,button("Generate test candidate",function(){try{run(JSON.parse(input.value)).catch(function(){});}catch(error){reset();status.textContent="Candidate query error: "+error.message;}}),button("Cancel test candidate",reset));
+  box.appendChild(form);
+  toolRunForm(form, "Generate test candidate", "Cancel", build, run, reset, function () { return generation; }, status);
   sidebarResults(box,status,output);
   sidebarActions(sidebarOptions(box,"Export or replay candidate"),null,
     button("Export candidate Rust",function(){if(result&&result.artifact.code)download("candidate.rs",result.artifact.code,"text/plain");}),
     button("Export candidate artifact",function(){if(result)download("test-candidate.json",JSON.stringify(result.artifact,null,2),"application/json");}),
     button("Replay test candidate",function(){if(result)run({op:"replay",replay:result.replay}).catch(function(){});}));
+  toolLoadRequest(box, ["testCandidates"], run, reset, function () { return generation; }, status);
   return{run:run,reset:reset};
 }
 
 function setupRevisionComparisonUI(query, cancel, open, isCurrentCapture) {
-  var box = document.getElementById("revision-comparison-content"), input = document.createElement("textarea"), status = document.createElement("div"), evidence = document.createElement("div"), result = null, generation = 0;
+  var box = document.getElementById("revision-comparison-content"), form = document.createElement("div"), status = document.createElement("div"), evidence = document.createElement("div"), result = null, generation = 0;
   function element(tag,text) { var e=document.createElement(tag);e.textContent=text||"";return e; }
   function button(text,fn) { var e=element("button",text);e.type="button";e.addEventListener("click",fn);return e; }
-  input.rows=8;input.setAttribute("aria-label","Revision comparison request");
-  input.value=JSON.stringify({op:"exportRevision",input:{declaration:{},queries:[]}},null,2);
-  function reset(){generation++;cancel();result=null;setFieldEvidence("revision-comparison-panel",null);evidence.replaceChildren();status.textContent="";}
+  var snapshotUrl = null;
+  var baseline = toolField(form, "Before snapshot", "file").input;
+  var candidate = toolField(form, "After snapshot (optional)", "file").input;
+  baseline.accept = candidate.accept = ".json,application/json";
+  function snapshot(text) { var value = toolJson(text); return value?.snapshot || value; }
+  async function build() {
+    var mine = generation;
+    var before = snapshot(await toolReadFile(baseline, "a before snapshot", 8 * 1048576));
+    if (mine !== generation) return;
+    var after;
+    if (candidate.files?.length) after = snapshot(await toolReadFile(candidate, "an after snapshot", 8 * 1048576));
+    else {
+      if (before?.input?.queries?.length) throw new Error("Choose an after snapshot with the same saved checks.");
+      status.textContent = "Capturing the current build for comparison…";
+      after = (await query({ op: "exportRevision", input: { queries: [] } })).snapshot;
+    }
+    return { op: "compareRevisions", before: before, after: after };
+  }
+  function reset(){generation++;cancel();if(snapshotUrl){URL.revokeObjectURL(snapshotUrl);snapshotUrl=null;}result=null;setFieldEvidence("revision-comparison-panel",null);evidence.replaceChildren();status.textContent="";}
   function source(parent,span){span=span||{};if(!span.source_file)return;var path=span.absolute_file||span.source_file,link=element(path[0]==="/"?"a":"span",span.source_file+(span.source_location?":"+span.source_location:""));if(path[0]==="/")link.href="vscode://file"+path.split("/").map(encodeURIComponent).join("/")+(span.source_location?":"+span.source_location:"");parent.appendChild(link);}
   function side(label,value,capture){
     if(!value)return;var row=element("div",label+" · "+(value.status||value.displayPath||value.path||value.id||value.operation||"captured evidence"));source(row,value.source);
@@ -3574,6 +3832,7 @@ function setupRevisionComparisonUI(query, cancel, open, isCurrentCapture) {
       value.changes.forEach(function(c){evidence.appendChild(element("strong",c.kind+" · "+c.status+" · "+c.comparison));side("before",c.before,value.sides.before.capture);side("after",c.after,value.sides.after.capture);});
       for(var name of ["before","after"])value.unmatched[name].forEach(function(d){var line=element("div",name+" unmatched/uncertain · "+d.displayPath);source(line,d.source);evidence.appendChild(line);});
     }
+    if (value.snapshot) snapshotUrl = toolDownload(evidence, "build-snapshot.json", value.snapshot);
     var detail=element("details"),pre=element("pre",JSON.stringify(value,null,2));pre.style.whiteSpace="pre-wrap";pre.style.overflowWrap="anywhere";detail.appendChild(element("summary","Both side inputs, pins, coverage, models, source paths and replay"));detail.appendChild(pre);evidence.appendChild(detail);
   }
   function run(request){reset();var mine=generation;status.textContent="Comparing pinned revision evidence…";return query(request).then(function(value){if(mine===generation){result=value;render(value);}return value;},function(error){if(mine===generation){result=null;evidence.replaceChildren();status.textContent="Revision query error: "+error.message;}throw error;});}
@@ -3581,30 +3840,74 @@ function setupRevisionComparisonUI(query, cancel, open, isCurrentCapture) {
   var importLimit=document.createElement("input");importLimit.type="number";importLimit.min="1";importLimit.max="1073741824";importLimit.value="536870912";importLimit.setAttribute("aria-label","Baseline capture byte limit");
   file.addEventListener("change",function(){reset();var mine=generation,f=file.files&&file.files[0],limit=Number(importLimit.value);if(!f)return;if(!Number.isSafeInteger(limit)||limit<1||limit>1073741824||f.size>limit){status.textContent="Revision query error: baseline exceeds the configured capture byte limit (maximum 1 GiB)";return;}
     f.text().then(function(raw){if(mine!==generation)return;return run({op:"registerRevisionCapture",raw:raw,maxCaptureBytes:limit});}).catch(function(error){if(mine===generation)status.textContent="Revision import error: "+error.message;});});
-  input.addEventListener("input",reset);
-  sidebarField(box,"Build comparison JSON",input,"Use exportRevision to save the current build and compareRevisions to compare saved snapshots.");
-  sidebarActions(box,button("Run revision query",function(){try{run(JSON.parse(input.value)).catch(function(){});}catch(error){reset();status.textContent="Revision query error: "+error.message;}}),button("Cancel revision query",reset));
+  sidebarActions(box, button("Save current build snapshot", function () {
+    run({ op: "exportRevision", input: { queries: [] } }).catch(function () {});
+  }));
+  sidebarText(form, "p", "Leave After snapshot empty to compare with the current build.", "muted");
+  box.appendChild(form);
+  toolRunForm(form, "Compare builds", "Cancel", build, run, reset, function () { return generation; }, status);
   sidebarResults(box,status,evidence);
   var baselineOptions=sidebarOptions(box,"Load a baseline graph");
   sidebarField(baselineOptions,"Baseline graph file",file,"Load the referenced graph when the before snapshot includes a capture hash.");
   sidebarField(baselineOptions,"Maximum file size in bytes",importLimit);
   sidebarText(baselineOptions,"p","Up to 200,000 nodes and 1,000,000 edges. Embedded graph bundles are limited to 4 MiB and retained output to 8 MiB.","muted");
   sidebarActions(sidebarOptions(box,"Replay options"),null,button("Replay revision query",function(){if(result&&result.replay)run({op:"replay",replay:result.replay}).catch(function(){});}));
+  toolLoadRequest(box, ["exportRevision", "compareRevisions", "registerRevisionCapture"], run, reset, function () { return generation; }, status);
   return {run:run,reset:reset,get result(){return result;}};
 }
 
 function setupResourceRisksUI(query, cancel, open) {
-  var box = document.getElementById("resource-risks-content"), input = document.createElement("textarea"), status = document.createElement("div"), evidence = document.createElement("div");
+  var box = document.getElementById("resource-risks-content"), form = document.createElement("div"), status = document.createElement("div"), evidence = document.createElement("div");
   var generation = 0, result = null;
   function element(tag, text) { var el = document.createElement(tag); el.textContent = text || ""; return el; }
   function button(text, fn) { var el = element("button", text); el.type = "button"; el.addEventListener("click", fn); return el; }
-  input.setAttribute("aria-label", "Declarative resource-risk request"); input.rows = 8;
-  input.value = JSON.stringify({ op: "resourceRisks", function: "<exact procedure ID>", actors: [], model: { version: 1, provenance: "<declared resource model source/version>",
-    sources: [{ id: "input", at: { procedure: "<exact procedure ID>", port: "parameter", index: 0 } }],
-    operations: [{ id: "allocation", version: 1, kind: "allocation", call: "<procedure>#bb0@call", outcome: "normal", subject: { port: "argument", index: 0 }, cost: { perUnit: 1, unit: "bytes" } }],
-    guardBounds: [], loopBounds: [], summaries: [] } }, null, 2);
+  var root = toolSymbol(form, "Starting function");
+  var mode = toolField(form, "Check", null, [["cost", "Work driven by an input"], ["lock", "Repeated acquisition or lock order"]]).input;
+  var cost = toolGroup(form, "Input and operation");
+  var sourceParameter = toolField(cost, "Size parameter position", "number").input; sourceParameter.value = "1"; sourceParameter.min = "1";
+  var bound = toolField(cost, "Known maximum (optional)", "number").input; bound.min = "0";
+  var costKind = toolField(cost, "Operation", null, [["allocation", "Allocation"], ["clone", "Copy or clone"], ["io", "I/O"], ["work", "Other work"]]).input;
+  var costSubject = toolValue(cost, "Operation size", [["argument", "Call argument"], ["result", "Call result"]]);
+  var unit = toolField(cost, "Cost unit", null, [["bytes", "Bytes"], ["operations", "Operations"], ["io-operations", "I/O operations"]]).input;
+  var multiplier = toolField(cost, "Cost per unit", "number").input; multiplier.value = "1"; multiplier.min = "0";
+  var locks = toolGroup(form, "Lock acquisitions");
+  var actors = toolSymbol(locks, "Second starting function (optional)");
+  var lockOne = toolValue(locks, "First acquisition", [["argument", "Identity is an argument"], ["result", "Identity is the result"]]);
+  var lockTwo = toolValue(locks, "Second acquisition", [["argument", "Identity is an argument"], ["result", "Identity is the result"]]);
+  var firstId = toolField(locks, "First shared lock name").input;
+  var secondId = toolField(locks, "Second shared lock name").input;
+  var releases = sidebarOptions(locks, "Lock releases");
+  sidebarText(releases, "p", "Add cleanup calls that can release these locks along the route.", "muted");
+  var releaseOne = toolValue(releases, "First release", [["argument", "Identity is an argument"], ["result", "Identity is the result"]], true);
+  var releaseTwo = toolValue(releases, "Second release", [["argument", "Identity is an argument"], ["result", "Identity is the result"]], true);
+  function update() { cost.hidden = mode.value !== "cost"; locks.hidden = mode.value !== "lock"; }
+  mode.addEventListener("change", update); update();
+  function operation(id, kind, subject) {
+    var call = subject.call; delete subject.call;
+    return { id: id, version: 1, kind: kind, call: call, outcome: "normal", subject: subject };
+  }
+  function build() {
+    var fn = root.read(), model = { version: 1, provenance: "Viewer resource settings" };
+    if (mode.value === "lock") {
+      var first = operation("first-lock", "acquire", lockOne()), second = operation("second-lock", "acquire", lockTwo());
+      first.lockId = toolText(firstId, "the first lock name"); second.lockId = toolText(secondId, "the second lock name");
+      model.operations = [first, second];
+      [releaseOne(), releaseTwo()].forEach(function (value, index) {
+        if (!value) return;
+        var release = operation("lock-release-" + index, "release", value);
+        release.lockId = model.operations[index].lockId;
+        model.operations.push(release);
+      });
+      return { op: "resourceRisks", function: fn, actors: actors.input.value.trim() ? [actors.read()] : [], model: model };
+    }
+    var source = { id: "input-size", at: { procedure: fn, port: "parameter", index: toolNumber(sourceParameter, "Size parameter position", 1) - 1 } };
+    if (bound.value.trim()) source.maximum = toolNumber(bound, "Known maximum", 0);
+    var work = operation("work", costKind.value, costSubject());
+    work.cost = { perUnit: toolNumber(multiplier, "Cost per unit", 0), unit: unit.value };
+    model.sources = [source]; model.operations = [work];
+    return { op: "resourceRisks", function: fn, model: model };
+  }
   function reset() { generation++; cancel(); setFieldEvidence("resource-risks-panel", null); result = null; evidence.replaceChildren(); status.textContent = ""; }
-  input.addEventListener("input", reset);
   function sourceLink(row, step) {
     var span = step.source || {}; if (!span.source_file) return;
     var link = element(span.absolute_file ? "a" : "span", span.source_file + (span.source_location ? ":" + span.source_location : ""));
@@ -3634,26 +3937,38 @@ function setupResourceRisksUI(query, cancel, open) {
       if (mine === generation) { result = null; evidence.replaceChildren(); status.textContent = "Resource query error: " + (error.message || error); } throw error;
     });
   }
-  sidebarField(box, "Resource model JSON", input, "Replace the example procedure and call site. Add known sizes, costs, or lock identities to narrow the results.");
-  sidebarActions(box, button("Run resource query", function () { try { run(JSON.parse(input.value)).catch(function () {}); } catch (error) { reset(); status.textContent = "Resource query error: " + error.message; } }), button("Cancel resource query", reset));
+  box.appendChild(form);
+  toolRunForm(form, "Check resource risks", "Cancel", build, run, reset, function () { return generation; }, status);
   sidebarResults(box, status, evidence);
   sidebarActions(sidebarOptions(box, "Replay options"), null, button("Replay resource query", function () { if (result) run({ op: "replay", replay: result.replay }).catch(function () {}); }));
+  toolLoadRequest(box, ["resourceRisks"], run, reset, function () { return generation; }, status);
   return { run: run, reset: reset, get result() { return result; } };
 }
 
 function setupFailureObligationsUI(query, cancel, open) {
-  var box = document.getElementById("failure-obligations-content"), input = document.createElement("textarea"), status = document.createElement("div"), evidence = document.createElement("div");
+  var box = document.getElementById("failure-obligations-content"), form = document.createElement("div"), status = document.createElement("div"), evidence = document.createElement("div");
   var generation = 0, result = null;
   function element(tag, text) { var el = document.createElement(tag); el.textContent = text || ""; return el; }
   function button(text, fn) { var el = element("button", text); el.type = "button"; el.addEventListener("click", fn); return el; }
-  input.setAttribute("aria-label", "Declarative failure-obligation request"); input.rows = 8;
-  input.value = JSON.stringify({ op: "failureObligations", function: "<exact procedure ID>", model: { version: 1, provenance: "<declared protocol source/version>", rules: [{
-    id: "declared-resource", states: ["idle", "held"], initial: "idle", terminal: { normal: ["idle"], error: ["idle"], unwind: ["idle"], cancel: ["idle"], drop: ["idle"] }, transitions: [
-      { id: "acquire", call: "<procedure>#bb0@call", outcome: "normal", subject: { port: "argument", index: 0 }, from: ["idle"], to: "held" },
-      { id: "release", call: "<procedure>#bb1@call", outcome: "normal", subject: { port: "argument", index: 0 }, from: ["held"], to: "idle" }
-    ] }], summaries: [], outcomes: [] } }, null, 2);
+  var root = toolSymbol(form, "Starting function");
+  var acquire = toolValue(form, "Acquire", [["result", "Acquisition returns the resource"], ["argument", "Acquisition takes the resource as an argument"]]);
+  var release = toolValue(form, "Release", [["argument", "Release takes the resource as an argument"], ["result", "Release returns the resource"]]);
+  var includeUnwind = document.createElement("input"); includeUnwind.type = "checkbox"; includeUnwind.checked = true;
+  var unwindLabel = document.createElement("label"); unwindLabel.className = "sidebar-check";
+  unwindLabel.appendChild(includeUnwind); sidebarText(unwindLabel, "span", "Require cleanup during unwinding"); form.appendChild(unwindLabel);
+  function transition(id, at, from, to) {
+    var call = at.call; delete at.call;
+    return { id: id, call: call, outcome: "normal", subject: at, from: [from], to: to };
+  }
+  function build() {
+    return { op: "failureObligations", function: root.read(), model: { version: 1, provenance: "Viewer acquire/release rule", rules: [{
+      id: "release-required", states: ["idle", "held"], initial: "idle",
+      terminal: { normal: ["idle"], error: ["idle"], unwind: includeUnwind.checked ? ["idle"] : ["idle", "held"],
+        cancel: ["idle", "held"], drop: ["idle", "held"] },
+      transitions: [transition("acquire", acquire(), "idle", "held"), transition("release", release(), "held", "idle")]
+    }] } };
+  }
   function reset() { generation++; cancel(); setFieldEvidence("failure-obligations-panel", null); result = null; evidence.replaceChildren(); status.textContent = ""; }
-  input.addEventListener("input", reset);
   function render(value) {
     setFieldEvidence("failure-obligations-panel", fieldWitnessIds(value), "Procedures in failure and cleanup witnesses");
     evidence.replaceChildren(); status.textContent = "DECLARED FAILURE MODEL · " + value.status + " · " + value.witnesses.total + " obligation witnesses" +
@@ -3682,24 +3997,53 @@ function setupFailureObligationsUI(query, cancel, open) {
       if (mine === generation) { result = null; evidence.replaceChildren(); status.textContent = "Failure query error: " + (error.message || error); } throw error;
     });
   }
-  sidebarField(box, "Cleanup model JSON", input, "Replace the example procedure and call sites. Add the call transitions and allowed states for each exit being checked.");
-  sidebarActions(box, button("Run failure query", function () { try { run(JSON.parse(input.value)).catch(function () {}); } catch (error) { reset(); status.textContent = "Failure query error: " + error.message; } }), button("Cancel failure query", reset));
+  box.appendChild(form);
+  toolRunForm(form, "Check cleanup", "Cancel", build, run, reset, function () { return generation; }, status);
   sidebarResults(box, status, evidence);
   sidebarActions(sidebarOptions(box, "Replay options"), null, button("Replay failure query", function () { if (result) run({ op: "replay", replay: result.replay }).catch(function () {}); }));
+  toolLoadRequest(box, ["failureObligations"], run, reset, function () { return generation; }, status);
   return { run: run, reset: reset, get result() { return result; } };
 }
 
 function setupGuardObligationsUI(query, cancel, open) {
-  var box = document.getElementById("guard-obligations-content"), input = document.createElement("textarea"), status = document.createElement("div"), evidence = document.createElement("div");
+  var box = document.getElementById("guard-obligations-content"), form = document.createElement("div"), status = document.createElement("div"), evidence = document.createElement("div");
   var generation = 0, result = null;
   function element(tag, text) { var el = document.createElement(tag); el.textContent = text || ""; return el; }
   function button(text, fn) { var el = element("button", text); el.type = "button"; el.addEventListener("click", fn); return el; }
-  input.setAttribute("aria-label", "Declarative guard-obligation request"); input.rows = 8;
-  input.value = JSON.stringify({ op: "guardObligations", function: "<exact procedure ID>", model: { version: 1, rules: [{ id: "declared-policy",
-    operation: { call: "<procedure>#bb2@call", bindings: { tenant: { index: 0 }, object: { index: 1 } } },
-    requires: [{ id: "required-check", at: { call: "<procedure>#bb0@call", bindings: { tenant: { index: 0 }, object: { index: 1 } } }, success: true }] }], summaries: [] } }, null, 2);
+  var root = toolSymbol(form, "Starting function");
+  var operation = toolSymbol(form, "Operation callsite", "call"), guard = toolSymbol(form, "Guard callsite", "call");
+  var expected = toolField(form, "Required guard result", null, [["true", "True"], ["false", "False"]]).input;
+  var match = toolGroup(form, "Match the same value");
+  var bindings = [], nextBinding = 0;
+  function addMatch() {
+    var number = ++nextBinding;
+    var pair = toolGroup(match, "Matched value " + number);
+    var operationIndex = toolField(pair, "Operation argument " + number, "number").input;
+    var guardIndex = toolField(pair, "Guard argument " + number, "number").input;
+    operationIndex.min = guardIndex.min = "1";
+    operationIndex.value = guardIndex.value = String(bindings.length + 1);
+    bindings.push({ operation: operationIndex, guard: guardIndex });
+    var remove = button("Remove matched value", function () {
+      bindings.splice(bindings.findIndex(function (binding) { return binding.operation === operationIndex; }), 1);
+      pair.hidden = true; reset();
+    });
+    if (number > 1) pair.appendChild(remove);
+  }
+  addMatch();
+  match.appendChild(button("Match another value", function () { if (bindings.length < 16) { addMatch(); reset(); } }));
+  function build() {
+    var operationBindings = {}, guardBindings = {};
+    bindings.forEach(function (binding, index) {
+      var key = "value-" + (index + 1);
+      operationBindings[key] = { index: toolNumber(binding.operation, "Operation argument position", 1) - 1 };
+      guardBindings[key] = { index: toolNumber(binding.guard, "Guard argument position", 1) - 1 };
+    });
+    return { op: "guardObligations", function: root.read(), model: { version: 1, rules: [{
+      id: "required-guard", operation: { call: operation.read(), bindings: operationBindings },
+      requires: [{ id: "guard-result", at: { call: guard.read(), bindings: guardBindings }, success: expected.value === "true" }]
+    }] } };
+  }
   function reset() { generation++; cancel(); setFieldEvidence("guard-obligations-panel", null); result = null; evidence.replaceChildren(); status.textContent = ""; }
-  input.addEventListener("input", reset);
   function render(value) {
     setFieldEvidence("guard-obligations-panel", fieldWitnessIds(value), "Procedures in guard witnesses");
     evidence.replaceChildren(); status.textContent = "DECLARED GUARD MODEL · " + value.status + " · " + value.witnesses.total + " supported prefixes" +
@@ -3725,10 +4069,11 @@ function setupGuardObligationsUI(query, cancel, open) {
       if (mine === generation) { result = null; evidence.replaceChildren(); status.textContent = "Guard query error: " + (error.message || error); } throw error;
     });
   }
-  sidebarField(box, "Guard model JSON", input, "Replace the example IDs with the exact operation and guard call sites. Specify the required outcome and the arguments that must match.");
-  sidebarActions(box, button("Run guard query", function () { try { run(JSON.parse(input.value)).catch(function () {}); } catch (error) { reset(); status.textContent = "Guard query error: " + error.message; } }), button("Cancel guard query", reset));
+  box.appendChild(form);
+  toolRunForm(form, "Check required guard", "Cancel", build, run, reset, function () { return generation; }, status);
   sidebarResults(box, status, evidence);
   sidebarActions(sidebarOptions(box, "Replay options"), null, button("Replay guard query", function () { if (result) run({ op: "replay", replay: result.replay }).catch(function () {}); }));
+  toolLoadRequest(box, ["guardObligations"], run, reset, function () { return generation; }, status);
   return { run: run, reset: reset, get result() { return result; } };
 }
 
@@ -3742,8 +4087,8 @@ function setupConnectionsUI(query, cancel, open, ordered) {
   possible.setAttribute("aria-label", "Call path possible policy");
   ["true", "false"].forEach(function (value) { var option = element("option", value === "true" ? "Include possible callback / dispatch calls" : "Exclude possible calls (incomplete policy)"); option.value = value; possible.appendChild(option); }); possible.value = "true";
   var status = element("div"), output = element("div");
-  var snapshot = element("textarea"), file = field("Import local advisory snapshot"), phase = element("select");
-  file.type = "file"; file.accept = "application/json,.json"; snapshot.rows = 5; snapshot.setAttribute("aria-label", "Local advisory snapshot JSON");
+  var file = field("Import local advisory snapshot"), phase = element("select");
+  file.type = "file"; file.accept = "application/json,.json";
   phase.setAttribute("aria-label", "Advisory entry phase");
   ["", "application", "build", "dev-test", "unknown"].forEach(function (value) { var option = element("option", value || "All entry phases"); option.value = value; phase.appendChild(option); }); phase.value = "";
   var advisoryStatus = element("div"), advisoryOutput = element("div");
@@ -3755,13 +4100,7 @@ function setupConnectionsUI(query, cancel, open, ordered) {
     status.textContent = "";
     advisoryStatus.textContent = "";
   }
-  [from, to, possible, snapshot, phase].forEach(function (el) { el.addEventListener("input", invalidate); el.addEventListener("change", invalidate); });
-  file.addEventListener("change", function () {
-    invalidate(); var mine = generation, selected = file.files && file.files[0]; if (!selected) return;
-    if (selected.size > 1048576) { advisoryStatus.textContent = "Snapshot exceeds 1 MiB."; return; }
-    selected.text().then(function (text) { if (mine === generation) { snapshot.value = text; advisoryStatus.textContent = "File ready. Select Check advisories."; }
-    }).catch(function (error) { if (mine === generation) advisoryStatus.textContent = error.message; });
-  });
+  [from, to, possible, file, phase].forEach(function (el) { el.addEventListener("input", invalidate); el.addEventListener("change", invalidate); });
   function sourceLink(parent, source) {
     if (!source || !source.source_file) return;
     var path = source.absolute_file && source.absolute_file[0] === "/" ? source.absolute_file : source.source_file, link = element(path[0] === "/" ? "a" : "span", path + (source.source_location ? ":" + source.source_location : ""));
@@ -3864,16 +4203,25 @@ function setupConnectionsUI(query, cancel, open, ordered) {
   }
   if (advisoryBox) {
     sidebarField(advisoryBox, "Advisory snapshot file", file, "Choose a local build-graph OSV snapshot.");
-    sidebarField(sidebarOptions(advisoryBox, "Paste or edit snapshot JSON"), "Advisory snapshot JSON", snapshot);
     sidebarField(advisoryBox, "Entry phase", phase);
-    sidebarActions(advisoryBox, button("Check advisories", function () { try { var q = { op: "advisoryExposure", snapshot: JSON.parse(snapshot.value) }; if (phase.value) q.phase = phase.value; runAdvisories(q).catch(function () {}); } catch (error) { advisoryStatus.textContent = "Advisory error: " + error.message; } }), button("Cancel / clear advisory exposure", invalidate));
+    sidebarActions(advisoryBox, button("Check advisories", async function () {
+      invalidate();
+      var mine = generation;
+      try {
+        var snapshot = toolJson(await toolReadFile(file, "a local advisory snapshot", 1048576));
+        if (mine !== generation) return;
+        var request = { op: "advisoryExposure", snapshot: snapshot };
+        if (phase.value) request.phase = phase.value;
+        await runAdvisories(request);
+      } catch (error) { if (mine === generation) advisoryStatus.textContent = error.message; }
+    }), button("Cancel / clear advisory exposure", invalidate));
     sidebarResults(advisoryBox, advisoryStatus, advisoryOutput);
     sidebarActions(sidebarOptions(advisoryBox, "Save or replay advisories"), null, button("Replay advisory exposure", function () { if (advisoryResult) runAdvisories({ op: "replay", replay: advisoryResult.replay }).catch(function () {}); }), button("Export local snapshot", function () { if (!advisoryResult) return;
       if (exportUrl && URL.revokeObjectURL) URL.revokeObjectURL(exportUrl);
       exportUrl = URL.createObjectURL(new Blob([JSON.stringify(advisoryResult.snapshot.export, null, 2)], { type: "application/json" })); var link = element("a", "Download local snapshot"); link.href = exportUrl; link.download = "advisory-snapshot.json"; advisoryOutput.appendChild(link);
     }));
   }
-  return { ready: function () {}, reset: function () { invalidate(); from.value = to.value = snapshot.value = file.value = ""; phase.value = ""; }, clear: invalidate,
+  return { ready: function () {}, reset: function () { invalidate(); from.value = to.value = file.value = ""; phase.value = ""; }, clear: invalidate,
     endpoint: function (kind, id) { if (SIDEBAR_NAV) SIDEBAR_NAV("call-paths-panel"); invalidate(); (kind === "from" ? from : to).value = id; status.textContent = "Endpoints: " + from.value + " → " + to.value; }, runPaths: runPaths, runAdvisories: runAdvisories };
 }
 
@@ -4525,6 +4873,14 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
       calls: new Map(meta.calls.map(function (entry) { return [entry[0], new Set(entry[1])]; })),
       errors: meta.errors || [] };
     paths = meta.functions.sort(function (a, b) { return a.path.localeCompare(b.path); });
+    TOOL_PROCEDURES = paths.map(function (fn) {
+      return { id: fn.path, label: fn.path, search: (fn.path + " " + (fn.source_file || "")).toLowerCase() };
+    });
+    TOOL_CALLS = (meta.statechart?.calls || []).map(function (call) {
+      var label = (call.directKey || call.targets[0] || "Indirect call") + " · " + call.procedure +
+        " · " + call.id.slice(call.procedure.length + 1).replace(/@call$/, "");
+      return { id: call.id, label: label, search: (label + " " + call.id).toLowerCase() };
+    });
     indexSymbols();
     pins = pins.filter(function (p) { return index.functions.has(p); });
     if (root && !index.functions.has(root)) root = null;
@@ -4584,6 +4940,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
     generation++; catalogToken++; modelGeneration++; waterfallGeneration++; displayedAnalysis = null; resetEntryEffectHighlight();
     effectPending.forEach(function (pending) { pending.reject(new Error("Capture changed")); }); effectPending.clear();
     recursionUI.reset();
+    TOOL_PROCEDURES = []; TOOL_CALLS = [];
     if (recursionPending) {
       recursionPending.reject(new Error("Capture changed"));
       recursionPending = null;

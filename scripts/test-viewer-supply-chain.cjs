@@ -127,6 +127,7 @@ function domNode(tagName) {
   const node = { tagName, children: [], listeners: {}, style: {}, className: '', textContent: '', value: '',
     attributes: {}, classList: { toggle(name, on) { this[name] = on; } },
     appendChild(child) { this.children.push(child); },
+    focus() { this.focused = true; },
     addEventListener(name, fn) { this.listeners[name] = fn; },
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name]; },

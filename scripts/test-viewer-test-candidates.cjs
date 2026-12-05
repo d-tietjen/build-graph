@@ -1,4 +1,5 @@
 'use strict';
+const { setFile, loadRequest } = require('./viewer-upload.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const Analysis=require('../src/analysis-api.js'),Evidence=require('../src/analysis-evidence.js'),F=require('../tests/fixtures/test-candidates/fixture-graphs.cjs');
 const {harness,descendants,normalized}=require('./test-viewer-effects.cjs');
@@ -22,7 +23,7 @@ for(const worker of [false,true]){
  const mode=worker?'worker':'fallback';
  test(mode+': real form preserves complete API code/manifest and replay with no execution',async()=>{
   const events=await launch(worker),{h}=events;try{
-   const q=F.request(),input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Test candidate request');input.value=JSON.stringify(q);input.listeners.input();click(button(h,'Generate test candidate'));
+   const q=F.request(),input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await loadRequest(input, q);
    const expected=await Analysis.create(F.graph(),{rawText:h.raw}).query(q);assert.equal(expected.error,undefined);assert.deepEqual(await completed(h,q),expected);assert.equal(expected.artifact.manifest.state,'generated-unrun');assert.equal(expected.artifact.manifest.executionObserved,false);
    click(button(h,'Replay test candidate'));assert.deepEqual(await completed(h,q,v=>v.replayed),{...expected,replayed:true});assert.deepEqual(events.flows,[]);assert.deepEqual(events.focus,[]);
    click(button(h,'Export candidate artifact'));if(worker){const link=descendants(panel(h)).find(e=>e.tagName==='a'&&e.download==='test-candidate.json');assert(link);assert.match(link.href,/^blob:/);}else assert(descendants(panel(h)).some(e=>e.textContent.includes('Download is unavailable')));
@@ -30,7 +31,7 @@ for(const worker of [false,true]){
  });
  test(mode+': distinct graph endpoint and procedure retain full form/API/replay equality',async()=>{
   const raw=F.graph(true),{h}=await launch(worker,raw);try{
-   const q=F.distinctRequest(false,raw),input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Test candidate request');input.value=JSON.stringify(q);input.listeners.input();click(button(h,'Generate test candidate'));
+   const q=F.distinctRequest(false,raw),input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await loadRequest(input, q);
    const expected=await Analysis.create(raw,{rawText:h.raw}).query(q);assert.equal(expected.error,undefined);assert.notEqual(expected.artifact.manifest.evidence.query.result.endpoints.from.id,q.target);assert.deepEqual(await completed(h,q),expected);
    click(button(h,'Replay test candidate'));assert.deepEqual(await completed(h,q,v=>v.replayed),{...expected,replayed:true});
   }finally{h.dispose();}
@@ -38,7 +39,7 @@ for(const worker of [false,true]){
  for(const variant of F.sourceVariants())test(mode+': distinct-ID '+variant.name+' preserves API evidence and replay',async()=>{
   const {raw}=variant,{h}=await launch(worker,raw);try{
    const q=F.distinctRequest(false,raw),expected=await Analysis.create(raw,{rawText:h.raw}).query(q);assert.equal(expected.error,undefined);
-   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Test candidate request');input.value=JSON.stringify(q);input.listeners.input();click(button(h,'Generate test candidate'));
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await loadRequest(input, q);
    const value=await completed(h,q),m=value.artifact.manifest,e=m.evidence.query.result.endpoints.from;assert.deepEqual(value,expected);assert.notEqual(e.id,e.procedureId);assert.equal(e.procedureId,q.target);
    assert.deepEqual(m.target.captured.source,{source_file:variant.file,source_location:3,absolute_file:variant.capturedAbsolute});assert.deepEqual(e.source,{source_file:variant.file,source_location:3,absolute_file:variant.endpointAbsolute});assert.equal(m.target.capturedSourceCorrespondence,'unknown');
    click(button(h,'Replay test candidate'));assert.deepEqual(await completed(h,q,v=>v.replayed),{...expected,replayed:true});
@@ -63,7 +64,7 @@ for(const worker of [false,true]){
    const replay=F.clone(value.replay),again=h.ui.queryCandidates({op:'replay',replay});replay.request.callable.path='mutated';assert.deepEqual(normalized(await again),{...normalized(value),replayed:true});
    const bad=F.request();bad.callable.sourcePath='../outside.rs';const expected=await Analysis.create(F.graph()).query(bad);await assert.rejects(h.ui.runCandidateQuery(bad),{code:expected.error.code,message:expected.error.message});assert.equal(disclosure(h),undefined);
    const cycle={op:'testCandidates'};cycle.input=cycle;await assert.rejects(h.ui.queryCandidates(cycle),{code:'INVALID_REQUEST'});
-   const input=descendants(panel(h)).find(e=>e.tagName==='textarea');input.value='{';click(button(h,'Generate test candidate'));assert.equal(disclosure(h),undefined);assert(descendants(panel(h)).some(e=>e.textContent.startsWith('Candidate query error:')));
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await setFile(input, '{').listeners.change();assert.equal(disclosure(h),undefined);assert(descendants(panel(h)).some(e=>e.textContent.includes('could not be read')));
   }finally{h.dispose();}
  });
  test(mode+': cancellation, stale replies, catalog replacement and worker failures complete pending promises',async()=>{

@@ -1,5 +1,6 @@
 /* Actual emitted viewer transport and semantic controls; no copied application JS. */
 'use strict';
+const { setFile, loadRequest } = require('./viewer-upload.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const Analysis=require('../src/analysis-api.js');
 const F=require('../tests/fixtures/failure-obligations/fixture-graphs.cjs');
@@ -31,8 +32,8 @@ for(const worker of [false,true]){
     for(const item of F.cases()){
       const {h}=await launch(worker,item);
       try{
-        const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Declarative failure-obligation request');
-        input.value=JSON.stringify(item.request);input.listeners.input();click(button(panel(h),'Run failure query'));
+        const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');
+        await loadRequest(input, item.request);
         await until(()=>disclosure(panel(h)));
         const value=disclosure(panel(h)),api=await Analysis.create(item.raw,{rawText:h.raw}).query(item.request);
         assertParity(value,api,item.name);assert.equal(value.finding.candidateViolation,item.violation,item.name);assert.equal(value.partialCoverage,item.partial,item.name);
@@ -122,7 +123,7 @@ for(const worker of [false,true]){
       const api=await Analysis.create(item.raw).query(invalid);await assert.rejects(h.ui.runFailureQuery(invalid),{code:api.error.code,message:api.error.message});assert.equal(disclosure(panel(h)),undefined);
       const cyclic={op:'failureObligations'};cyclic.model=cyclic;
       for(const input of [cyclic,{op:'failureObligations',model:{n:1n}}]){let pending;assert.doesNotThrow(()=>{pending=h.ui.queryFailures(input);});assert.equal(typeof pending.then,'function');await assert.rejects(pending,{code:'INVALID_REQUEST',message:'request must be JSON serializable'});}
-      const input=descendants(panel(h)).find(e=>e.tagName==='textarea');input.value='{';click(button(panel(h),'Run failure query'));assert.match(textOf(panel(h)),/Failure query error:/);assert.equal(disclosure(panel(h)),undefined);
+      const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await setFile(input, '{').listeners.change();assert.match(textOf(panel(h)),/could not be read/);assert.equal(disclosure(panel(h)),undefined);
     }finally{h.dispose();}
   });
   test(transport+': dispatched requests and nested replay models snapshot before caller mutations',async()=>{

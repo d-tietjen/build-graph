@@ -83,6 +83,15 @@ async function check() {
     assert.equal(await page.getByText('Graph controls', { exact: true }).count(), 0);
     assert.equal(await page.locator('#graph-intro').isVisible(), true);
     assert.equal(await page.getByRole('heading', { name: 'Packages and source files', exact: true }).isVisible(), true);
+    const packageRows = page.locator('.source-tree-rows');
+    assert.equal(await packageRows.evaluate(rows => getComputedStyle(rows).overflowY), 'visible');
+    const firstFolder = packageRows.locator('button[aria-expanded="true"]').first();
+    const expandedLabel = await firstFolder.getAttribute('aria-label');
+    await firstFolder.click();
+    const collapsedFolder = packageRows.getByRole('button', { name: expandedLabel.replace(/^Collapse /, 'Expand '), exact: true });
+    assert.equal(await collapsedFolder.getAttribute('aria-expanded'), 'false');
+    assert.equal(await collapsedFolder.evaluate(button => document.activeElement === button), true);
+    await collapsedFolder.click();
     assert.equal(await page.getByRole('heading', { name: 'Kinds', exact: true }).isVisible(), true);
     assert.equal(await page.getByRole('heading', { name: 'Connections', exact: true }).isVisible(), true);
     const callsEye = page.locator('#connectionlist [data-v="call"] button');
@@ -184,6 +193,10 @@ async function check() {
     await page.getByRole("button", { name: "Scan captured Rust", exact: true }).click();
     await page.waitForFunction(() => /captured bodies analyzed/.test(document.querySelector("#recursion-status").textContent));
     assert.equal(await page.locator("#graph-intro").isVisible(), true);
+    await page.locator("#quality-tool").selectOption("failure-obligations-panel");
+    assert.equal(await page.getByLabel("Acquire callsite", { exact: true }).isVisible(), true);
+    assert.equal(await page.getByLabel("Release callsite", { exact: true }).isVisible(), true);
+    assert.equal(await page.locator("#failure-obligations-panel textarea").count(), 0);
 
     const native = startViewer(capture);
     viewers.push(native.child);

@@ -23,7 +23,9 @@ The viewer has four destinations. **Network map** is the default. **Paths**, **C
 
 Request path, Call paths, and Ordered paths are the clearest consolidation opportunity. One path tool could reuse the same From and To controls, with optional ordered waypoints and exclusions. The current implementation groups those tools and preserves their distinct queries and evidence.
 
-Required guards, Failure and cleanup, and Resources and concurrency already do substantive analysis. The highest-value interface work is to replace routine model authoring with a few proven presets, then present each result with its affected symbol, callsites, expected behavior, and coverage. The existing model inputs are still required for custom checks.
+Required guards, Failure and cleanup, and Resources and concurrency have guided forms for matching guard arguments, declaring an acquire/release pair, and checking input-driven work or repeated lock acquisitions. The forms build the same versioned requests the analysis engines accept. Value flow uses the same captured function and callsite pickers. Custom checks can load a saved query from the CLI.
+
+Evidence tools open local snapshots and reports through file pickers. Build comparison can use a saved baseline and the current capture. Test candidates can build a scalar example from a source file, an expected result, and a captured call route. Raw query editing belongs in the CLI.
 
 ## Automatic recursion review
 

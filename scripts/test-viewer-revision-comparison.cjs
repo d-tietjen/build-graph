@@ -1,5 +1,6 @@
 /* Actual emitted worker/fallback and shared existing effects harness; source-review gated. */
 'use strict';
+const { setFile, loadRequest } = require('./viewer-upload.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const Analysis=require('../src/analysis-api.js'),Snapshot=require('../src/analysis-snapshot.js'),Evidence=require('../src/analysis-evidence.js');
 const F=require('../tests/fixtures/revision-comparison/fixture-graphs.cjs'),Model=require('../src/execution-model.js');
@@ -20,7 +21,7 @@ for(const worker of [false,true]){
  const mode=worker?'worker':'fallback';
  test(mode+': form and complete source-linked semantic payload equal API, immutable replay and first configuration/model disclosure',async()=>{
   const item=F.semantic('guard'),request=await snapshots(item),events=await launch(worker,item.after.graph),{h}=events;try{
-   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Revision comparison request');input.value=JSON.stringify(request);input.listeners.input();click(button(h,'Run revision query'));
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await loadRequest(input, request);
    const value=await completed(h,request),expected=await Analysis.create(item.after.graph,{rawText:h.raw}).query(request);assert.equal(expected.error,undefined);assert.deepEqual(value,expected);
    assert(descendants(panel(h)).some(e=>e.textContent.startsWith('Configuration/model first')));assert(descendants(panel(h)).some(e=>e.tagName==='a'&&e.href.startsWith('vscode://file/fixture/root.rs')));
    click(button(h,'Replay revision query'));assert.deepEqual(await completed(h,request,v=>v.replayed),{...expected,replayed:true});
@@ -52,7 +53,7 @@ for(const worker of [false,true]){
    const count=events.catalog;h.ui.refresh(JSON.stringify(item.after.graph));await eventually(()=>events.catalog>count,'fresh catalog');assert.equal(disclosure(h),undefined);
    assert.deepEqual(normalized(await h.ui.runRevisionQuery({op:'replay',replay:value.replay})),{...normalized(value),replayed:true});
    const bad=normalized(request);bad.after.contentHash='changed';const expected=await Analysis.create(item.after.graph).query(bad);await assert.rejects(h.ui.runRevisionQuery(bad),{code:expected.error.code,message:expected.error.message});assert.equal(disclosure(h),undefined);
-   const input=descendants(panel(h)).find(e=>e.tagName==='textarea');input.value='{';click(button(h,'Run revision query'));assert(descendants(panel(h)).some(e=>e.textContent.startsWith('Revision query error:')));
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await setFile(input, '{').listeners.change();assert(descendants(panel(h)).some(e=>e.textContent.includes('could not be read')));
    const cyclic={op:'compareRevisions'};cyclic.before=cyclic;await assert.rejects(h.ui.queryRevisions(cyclic),{code:'INVALID_REQUEST'});
    if(worker){const pending=h.ui.runRevisionQuery(request);pending.catch(()=>{});await eventually(()=>events.messages.filter(m=>m.type==='revision_query').length>2,'actual dispatch');events.worker.onerror();await assert.rejects(pending,/cancelled/);const prior=events.catalog;h.ui.refresh(JSON.stringify(item.after.graph));await eventually(()=>events.catalog>prior,'recovered catalog');assert.equal((await h.ui.runRevisionQuery(request)).operation,'compareRevisions');}
   }finally{h.dispose();}

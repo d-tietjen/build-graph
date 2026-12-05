@@ -260,7 +260,7 @@ for (const worker of [false, true]) {
     click(h, 'Cancel / clear call paths'); assert.deepEqual(highlight(h), current);
     h.ui.setCallEndpoint('to', 'parser::unused'); assert.deepEqual(highlight(h), current);
     const input = find(h, 'Call path start ID'); input.value = 'parser::unused'; input.listeners.input(); assert.deepEqual(highlight(h), current);
-    const snapshot = find(h, 'Local advisory snapshot JSON', 'advisory-content'); snapshot.value = '{}'; snapshot.listeners.input();
+    const snapshot = find(h, 'Import local advisory snapshot', 'advisory-content'); snapshot.value = '{}'; snapshot.listeners.input();
     click(h, 'Cancel / clear advisory exposure', 'advisory-content'); assert.deepEqual(highlight(h), current); unchanged();
     // A fresh explicit run deliberately takes ownership back.
     await h.ui.runCallPaths(request()); assert(highlight(h).nodes.includes('application::main')); assert(!highlight(h).nodes.includes('builder::main'));
