@@ -159,7 +159,7 @@
     return members.filter(function (group, index) { return !incoming.has(index) && !group.some(function (id) { return app.has(id); }); })
       .map(function (group) { return group[0]; }).sort();
   }
-  function reviewControlFlow(model) {
+  function reviewControlFlow(model, excluded = new Set()) {
     var nodes = new Map(model.nodes.map(function (node) { return [node.id, node]; }));
     var procedures = new Map(model.procedures.map(function (procedure) { return [procedure.id, procedure]; }));
     var successors = new Map(model.nodes.map(function (node) { return [node.id, []]; }));
@@ -181,19 +181,22 @@
       }
       return seen;
     }
-    var normalPaths = new Map(model.procedures.map(function (procedure) {
-      return [procedure.id, reachable(procedure.entry)];
-    }));
+    var normalPaths = new Map();
+    model.procedures.forEach(function (procedure) {
+      if (!excluded.has(procedure.id)) normalPaths.set(procedure.id, reachable(procedure.entry));
+    });
     return { nodes: nodes, procedures: procedures, successors: successors, reachable: reachable, normalPaths: normalPaths };
   }
-  function recursionReview(model, flow) {
+  function recursionReview(model, flow, excluded = new Set()) {
     var { nodes, procedures, normalPaths, reachable } = flow || reviewControlFlow(model);
     var direct = model.calls.filter(function (call) {
       return (call.directKey || call.calleeId) && !call.unknown && call.callbackParameter === null &&
         (call.resolution === 'idMatched' || call.resolution === 'pathMatched') &&
-        call.targets.length === 1 && normalPaths.get(call.procedure).has(call.from);
+        call.targets.length === 1 && !excluded.has(call.procedure) && !excluded.has(call.targets[0]) &&
+        normalPaths.get(call.procedure).has(call.from);
     });
-    var { members, component } = callComponents(model.procedures, direct);
+    var eligible = model.procedures.filter(function (procedure) { return !excluded.has(procedure.id); });
+    var { members, component } = callComponents(eligible, direct);
     var internal = members.map(function () { return []; });
     direct.forEach(function (call) {
       var index = component.get(call.procedure);
@@ -221,11 +224,18 @@
     groups.sort(function (a, b) {
       return Number(b.requiresRecursion) - Number(a.requiresRecursion) || a.members[0].localeCompare(b.members[0]);
     });
-    return { procedures: model.procedures.length, workspace: workspace, groups: groups };
+    return { procedures: eligible.length, workspace: workspace, groups: groups };
   }
   function reviewQuality(model) {
-    var flow = reviewControlFlow(model);
-    var recursion = recursionReview(model, flow);
+    var excluded = new Set(), skipped = { tests: 0, benchmarks: 0 };
+    model.procedures.forEach(function (procedure) {
+      if (procedure.development_target === 'test') skipped.tests++;
+      else if (procedure.development_target === 'benchmark') skipped.benchmarks++;
+      else return;
+      excluded.add(procedure.id);
+    });
+    var flow = reviewControlFlow(model, excluded);
+    var recursion = recursionReview(model, flow, excluded);
     var findings = recursion.groups.filter(function (group) { return group.requiresRecursion; }).map(function (group) {
       return { level: 'warning', title: 'Recursive group with no alternate normal return',
         members: group.members, calls: group.calls };
@@ -239,6 +249,7 @@
     ]);
     var sites = new Map(), formatting = new Set();
     model.calls.forEach(function (call) {
+      if (excluded.has(call.procedure)) return;
       var callee = call.targets.length === 1 && flow.procedures.get(call.targets[0]);
       // Literal panic formatting in some toolchains is a separate direct
       // core call. Accept it only with the exact captured returning body.
@@ -297,8 +308,20 @@
     findings.sort(function (a, b) {
       return a.level.localeCompare(b.level) || a.members[0].localeCompare(b.members[0]) || a.title.localeCompare(b.title);
     });
-    return { findings: findings, procedures: recursion.procedures, workspace: recursion.workspace,
+    return { findings: findings, procedures: recursion.procedures, workspace: recursion.workspace, skipped: skipped,
       otherRecursion: recursion.groups.filter(function (group) { return !group.requiresRecursion; }) };
+  }
+  function developmentTarget(attributes) {
+    function read(value) {
+      if (typeof value !== 'string') return value;
+      try { return JSON.parse(value); } catch (_) { return null; }
+    }
+    var kinds = read(attributes.target_kind);
+    if (Array.isArray(kinds)) {
+      if (kinds.includes('bench')) return 'benchmark';
+      if (kinds.includes('test')) return 'test';
+    }
+    return read(attributes.build_context)?.test === true ? 'test' : null;
   }
   function possibleCallbackTargets(procedures, calls) {
     // This union is for the unpinned diagram only. Analyze retains the
@@ -445,6 +468,7 @@
         symbol_id: node.attributes.symbol_id || null, function_id: flow.function_id || null,
         crate: node.attributes.crate || null, package_id: node.attributes.package_id || null,
         capture_scope: node.attributes.capture_scope || null,
+        development_target: developmentTarget(node.attributes),
         display_path: node.attributes.display_path || id, language: "rust",
         body_status: "captured_mir" };
       procedures.push(procedure); procById.set(id, procedure);

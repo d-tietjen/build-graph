@@ -83,6 +83,40 @@ test('automatic review distinguishes definite failure from a conditional panic a
   assert.equal(review.findings[0].calls.length, 2);
 });
 
+test('automatic findings use captured development targets and keep production warnings', () => {
+  const panic = call('bb0', 'core::panicking::panic_fmt', null, {
+    callee_id: 'compiler:panic_fmt', callee_crate: 'core',
+    callee_artifact: '/toolchain/rustlib/test-target/lib/libcore-abcd.rmeta'
+  });
+  const scoped = (path, blocks, metadata) => {
+    const node = fn(path, blocks);
+    Object.assign(node.attributes, { capture_scope: 'workspace' }, metadata);
+    return node;
+  };
+  const returningCall = target => [call('bb0', target, 'bb1'), block('bb1', 'return')];
+  const model = Model.build(graph(
+    scoped('app::test_connection', [panic], { target_kind: '["bin"]', build_context: '{"test":false}' }),
+    scoped('legacy::panic_site', [panic], { target_kind: 'invalid legacy metadata' }),
+    scoped('harness::intentional_failure', [panic], { target_kind: '["lib"]', build_context: '{"test":true}' }),
+    scoped('integration::run', [panic], { target_kind: ['test'], build_context: { test: false } }),
+    scoped('bench::run', [panic], { target_kind: '["bench"]' }),
+    scoped('app::production_cycle', returningCall('app::production_cycle'), { target_kind: '["lib"]' }),
+    scoped('app::boundary', returningCall('harness::cycle'), { target_kind: '["lib"]' }),
+    scoped('harness::cycle', returningCall('app::boundary'), { target_kind: '["test"]' }),
+    scoped('bench::cycle', returningCall('bench::cycle'), { target_kind: '["bench"]' })
+  ));
+  const review = Model.reviewQuality(model);
+  assert.deepEqual(review.findings.map(finding => [finding.level, finding.members]), [
+    ['alert', ['app::test_connection']], ['alert', ['legacy::panic_site']],
+    ['warning', ['app::production_cycle']]
+  ]);
+  assert.equal(review.procedures, 4);
+  assert.deepEqual(review.skipped, { tests: 3, benchmarks: 2 });
+  assert.deepEqual(review.otherRecursion, []);
+  assert.ok(model.procedures.some(procedure => procedure.id === 'harness::cycle'));
+  assert.ok(Model.recursionReview(model).groups.some(group => group.members.includes('harness::cycle')));
+});
+
 test('dependency package filters repeated compiler IDs and native symbols remain opaque', async () => {
   const a = withFunctionId(fn('dep[pkg-a]::parse', [block('bb0', 'return')]), 'shared-id');
   const b = withFunctionId(fn('dep[pkg-b]::parse', [block('bb0', 'return')]), 'shared-id');

@@ -201,9 +201,9 @@ test('automatic findings respect the saved setting and discard results after swi
   assert.equal(controls.get('quality-badge').hidden, true);
   toggle.checked = true; toggle.change();
   timer.get(next)();
-  complete({ procedures: 1, findings: [], otherRecursion: [] });
+  complete({ procedures: 1, findings: [], otherRecursion: [], skipped: { tests: 2, benchmarks: 1 } });
   await Promise.resolve();
-  assert.match(status.textContent, /0 alerts · 0 warnings · 1 captured body reviewed/);
+  assert.equal(status.textContent, '0 alerts · 0 warnings · 1 captured body reviewed · Skipped 2 test bodies and 1 benchmark body');
 });
 
 test('request destinations sort by minimum captured call steps across branches and cycles', () => {

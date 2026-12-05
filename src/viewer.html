@@ -483,7 +483,7 @@
         <option value="test-candidates-panel">Test candidates</option>
       </select></label>
     <section id="quality-findings-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Checks the captured code for definite failures and patterns worth reviewing.</p>
+      <p class="sidebar-lead">Checks captured Rust for definite failures and patterns worth reviewing. Test and benchmark targets are skipped.</p>
       <label class="sidebar-check"><input id="quality-automatic" type="checkbox" role="switch" checked><span>Scan automatically</span></label>
       <div id="quality-status" class="sidebar-status" role="status">Waiting for the capture…</div>
       <div class="sidebar-actions"><button id="quality-clear" type="button" hidden>Clear map focus</button></div>
@@ -3009,7 +3009,12 @@ function mountQualityReview(run, cancel) {
     var alerts = review.findings.filter(function (finding) { return finding.level === "alert"; }).length;
     var label = countAlerts(alerts, review.findings.length - alerts);
     status.textContent = review.procedures ? label + " · " + review.procedures.toLocaleString() +
-      (review.procedures === 1 ? " captured body reviewed" : " captured bodies reviewed") : "This capture has no Rust MIR bodies.";
+      (review.procedures === 1 ? " captured body reviewed" : " captured bodies reviewed") : "No captured Rust bodies to review.";
+    var skipped = review.skipped || { tests: 0, benchmarks: 0 };
+    var omitted = [];
+    if (skipped.tests) omitted.push(skipped.tests.toLocaleString() + (skipped.tests === 1 ? " test body" : " test bodies"));
+    if (skipped.benchmarks) omitted.push(skipped.benchmarks.toLocaleString() + (skipped.benchmarks === 1 ? " benchmark body" : " benchmark bodies"));
+    if (omitted.length) status.textContent += " · Skipped " + omitted.join(" and ");
     if (review.findings.length) pages(results, review.findings);
     if (review.otherRecursion.length) {
       var context = sidebarOptions(results, "Other recursive groups (" + review.otherRecursion.length + ")");
