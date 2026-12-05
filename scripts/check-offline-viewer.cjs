@@ -67,6 +67,13 @@ async function check() {
 
     // Use a real compiled capture to exercise the same request query and map in
     // standalone mode, without depending on a server or an external script.
+    const requestPanel = page.locator("#request-panel");
+    const canvas = page.locator("#cv");
+    assert.equal(await requestPanel.isVisible(), false);
+    const mapWidth = (await canvas.boundingBox()).width;
+    await page.getByRole("tab", { name: "Request path", exact: true }).click();
+    assert.equal(await requestPanel.isVisible(), true);
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth < width, mapWidth);
     await page.locator("#request-search").fill("ordered_fixture::ordered");
     await page.getByRole("button", { name: /ordered$/ }).click();
     assert.equal(await page.locator("#request-dependencies").evaluate(details => details.open), true);
@@ -76,8 +83,13 @@ async function check() {
     await page.waitForFunction(() => document.querySelector("#request-status").textContent.startsWith("One recorded"));
     const calls = await page.locator("#request-order li").allTextContents();
     assert.match(calls.join("\n"), /ordered[\s\S]*source[\s\S]*identity[\s\S]*sink/);
-    assert.equal(await page.locator("#cv").isVisible(), true);
+    assert.equal(await canvas.isVisible(), true);
     assert.equal(await page.locator("#stage").evaluate(stage => stage.classList.contains("state-active")), false);
+    await page.getByRole("tab", { name: "Network map", exact: true }).click();
+    assert.equal(await requestPanel.isVisible(), false);
+    await page.waitForFunction(width => document.querySelector("#cv").clientWidth === width, mapWidth);
+    await page.getByRole("tab", { name: "Request path", exact: true }).click();
+    assert.deepEqual(await page.locator("#request-order li").allTextContents(), calls);
     await page.getByRole("button", { name: "Clear path", exact: true }).click();
     assert.equal(await page.locator("#request-order li").count(), 0);
 

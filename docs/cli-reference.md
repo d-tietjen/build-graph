@@ -150,8 +150,8 @@ coverage before deciding whether an isolated callable is unused.
 
 ### Explore Execution
 
-The **Request path** panel sits beside the Network map. Search for a function,
-then select it to expand its transitive callees. Choose a dependent function
+Select **Request path** under **Requests** to open the function picker beside the map.
+Search for a function, then select it to expand its transitive callees. Choose a dependent function
 to see a numbered call order on the same map. The numbered list includes the
 source location when capture provides one. A repeated node is marked with a
 plus on the map and appears once per call in the list.
@@ -179,8 +179,9 @@ reference views.
 
 ### Choose an Analysis Tab
 
-**Network map** opens the graph. The **Requests** group contains the function
-picker and path queries. **Analysis** groups code and dependency checks.
+**Network map** opens the graph. Click a node to inspect its details. The
+**Requests** group contains the function picker and path queries.
+**Analysis** groups code and dependency checks.
 **Evidence** contains documentation search, measurements, build comparisons,
 and test candidates.
 

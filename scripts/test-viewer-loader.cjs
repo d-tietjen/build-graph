@@ -98,6 +98,7 @@ test('grouped navigation opens the map and request panel first and retains panel
   assert.equal(tabs.length, 14);
   assert.deepEqual(tabs.slice(0, 4).map(tab => tab.panel),
     ['graph-panel', 'request-panel', 'call-paths-panel', 'ordered-path-panel']);
+  assert.match(html, /<aside id="request-panel"[^>]* hidden>/);
   assert.deepEqual(Array.from(markup.matchAll(/class="nav-section" role="group" aria-label="([^"]+)"/g),
     match => match[1]), ['Requests', 'Analysis', 'Evidence']);
   const side = { scrollTop: 27 };
@@ -142,15 +143,17 @@ test('grouped navigation opens the map and request panel first and retains panel
   assert.equal(comments.tabIndex, -1);
   open('graph-panel');
   tabs[0].listeners.keydown({ key: 'ArrowDown', preventDefault() {} });
-  assert.deepEqual(active(), ['graph-panel'], 'the request tab keeps the map controls visible');
+  assert.deepEqual(active(), ['graph-panel', 'request-panel'], 'the request tab opens its picker beside the map controls');
   assert.equal(tabs[1].attributes['aria-selected'], 'true');
   assert.ok(tabs[1].focused);
   assert.equal(requestSearch.focused, undefined, 'arrow navigation retains focus on the tab');
   tabs[1].listeners.click();
   assert.ok(requestSearch.focused, 'activating Request path focuses its function picker');
   assert.equal(title.textContent, 'Graph controls');
+  tabs[0].listeners.click();
+  assert.deepEqual(active(), ['graph-panel'], 'returning to Network map hides the request panel');
   assert.deepEqual(changes, ['comments-panel', 'graph-panel', 'comments-panel', 'ordered-path-panel',
-    'graph-panel', 'request-panel', 'request-panel']);
+    'graph-panel', 'request-panel', 'request-panel', 'graph-panel']);
 });
 
 test('each analysis tab intersects its data scope with the current graph filters', () => {

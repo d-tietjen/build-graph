@@ -110,7 +110,7 @@ async function verifyCPUColors() {
   function element(tag) {return {tagName:tag,textContent:'',value:'',style:{},attributes:{},children:[],listeners:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.listeners[k]=v;},appendChild(v){this.children.push(v);return v;},replaceChildren(){this.children.length=0;}};}
   const measurementPanel=element('div');
   const canvasEvents = new Map(), details = [], drawnLines = [], drawnNodes = [];
-  let forceStarts = 0;
+  let forceStarts = 0, stageResized;
   const field = { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 },
     { id: 'outside', kind: 'function', x: 20, y: 30 }],
   links: [{ source: 'field', target: 'outside', cat: 'call' }], byId: {} };
@@ -145,6 +145,10 @@ async function verifyCPUColors() {
       return id === 'stage' ? stage : id === 'overlay' ? { style: {} } : id === 'measurements-content' ? measurementPanel : null;
     } },
     window: { devicePixelRatio: 1, addEventListener() {} },
+    ResizeObserver: class {
+      constructor(callback) { stageResized = callback; }
+      observe(element) { assert.equal(element, stage); }
+    },
     d3: {
       zoomIdentity: new Transform(), zoom() { return zoom; },
       select() { return { call(fn, arg) { fn(this, arg); return this; }, on() { return this; } }; },
@@ -198,16 +202,17 @@ async function verifyCPUColors() {
   context.ARCH_PIN_ACTIVE = pinState;
   context.api.setSupplyChainScope(['field']);
   context.api.setSupplyChainScope([]);
-  canvasEvents.get('mousemove')({ clientX: 0, clientY: 0 });
-  canvasEvents.get('click')();
+  canvasEvents.get('click')({ clientX: 0, clientY: 0 });
   assert.deepEqual(details, [], 'hidden CPU node is excluded from hit testing');
   const emptyFits = fitted.length;
   context.api.fitSelection();
   assert.equal(fitted.length, emptyFits, 'empty CPU scope does not fit the full graph');
   context.api.setSupplyChainScope(null);
-  canvasEvents.get('mousemove')({ clientX: 0, clientY: 0 });
-  canvasEvents.get('click')();
-  assert.deepEqual(details, ['field'], 'visible CPU node remains selectable');
+  canvasEvents.get('click')({ clientX: 0, clientY: 0 });
+  assert.deepEqual(details, ['field'], 'visible CPU node is selectable without a preceding mousemove');
+  stage.clientWidth = 750;
+  stageResized();
+  assert.equal(canvas.width, 750, 'CPU canvas follows stage width when the request panel opens');
   context.api.fitSelection();
   assert(fitted.length > emptyFits, 'clearing CPU scope restores prior focus fit');
   assert.equal(context.ARCH_PIN_ACTIVE, pinState, 'CPU scope changes preserve pin proof state');
@@ -223,7 +228,7 @@ async function verifyCPUColors() {
   assert.deepEqual(Array.from(context.minimapVisibleIds), ['field']);
   context.api.setTreeVisibility([]);
   const detailsBefore = details.length, fitsBefore = fitted.length;
-  canvasEvents.get('mousemove')({ clientX: 0, clientY: 0 }); canvasEvents.get('click')();
+  canvasEvents.get('click')({ clientX: 0, clientY: 0 });
   context.api.fitSelection();
   assert.equal(details.length, detailsBefore, 'hidden CPU nodes leave the hit tree');
   assert.equal(fitted.length, fitsBefore, 'Hide all cannot fit hidden CPU data');

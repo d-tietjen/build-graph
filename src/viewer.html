@@ -115,6 +115,7 @@
   #request-order { margin: 8px 0; padding-left: 24px; }
   #request-order li { margin-bottom: 6px; overflow-wrap: anywhere; }
   #request-order small { display: block; color: #a1adbc; }
+  #request-panel[hidden],
   #app:is(.flow-active, .call-active, .state-active, .waterfall-active) #request-panel { display: none; }
   @media (max-width: 800px) {
     #app { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: auto minmax(180px, 1fr) auto; }
@@ -410,7 +411,7 @@
     <div id="call-stage"><canvas id="call-canvas"></canvas><div id="call-toolbar"><strong>Radial whole-codebase call graph</strong><div id="call-render-counts">Indexing callable symbols…</div><div>Concentric rings follow call depth; crate sectors group callables. Outer rings show functions with unknown callees and disconnected functions. Solid curved links are known calls; dashed links are callback candidates.</div><button id="call-fit" type="button">Fit all</button></div><div id="call-detail"></div></div>
     <div id="flow-stage"><div id="flow-head"><h2>Compiler call-flow map</h2><div id="flow-status"></div><div id="flow-map-counts"></div><details id="flow-coverage"><summary>Coverage and limits</summary><div id="flow-coverage-list"></div></details><div id="flow-nav"><label>Direction <select id="flow-direction"><option value="lr">Left to right</option><option value="td">Top down</option></select></label><button id="flow-fit" type="button">Fit graph</button><button id="flow-fit-pins" type="button">Focus pins</button><label>Spacing <input id="flow-spacing" type="range" min="0.6" max="2" step="0.1" value="1" /></label><label>Zoom <input id="flow-zoom" type="range" min="0.05" max="2" step="0.01" value="1" /></label><span id="flow-zoom-value">100%</span></div><div id="flow-notes">Collected from MIR by rustc during cargo check, without running the application. Normal successors are shown by default; turn on panic/unwind paths to include cleanup and unwinding. Named calls without a MIR body are marked as partial body coverage while their recorded callsite continuations remain visible. Dynamic targets stay uncertain. Bounds limit view expansion; ordered details retain every event and source location.</div></div><div id="flow-graph"></div><details id="flow-detail"><summary>Ordered path details</summary><div id="flow-traces"></div></details></div>
   </div>
-  <aside id="request-panel" aria-labelledby="request-title">
+  <aside id="request-panel" aria-labelledby="request-title" hidden>
     <h2 id="request-title">Request path</h2>
     <label class="sidebar-field"><span>Find a function</span><input id="request-search" type="search" autocomplete="off" /></label>
     <div id="request-functions" aria-label="Functions"></div>
@@ -2543,15 +2544,18 @@ function fieldWitnessIds(value) {
 }
 function showFieldPanel(panel, userSelection) {
   if (FIELD_PANEL !== panel) {
+    var requestChanged = FIELD_PANEL === "request-panel" || panel === "request-panel";
     FIELD_PANEL = panel;
     ENTRY_EFFECT_ACTIVE = FIELD_ROUTES.get(panel) || null;
     applyTreeVisibility();
+    if (requestChanged && FLOW_UI) FLOW_UI.refreshRequestPath();
   }
   if ((userSelection || panel !== "graph-panel") && G && FLOW_UI && !ARCH_ACTIVE) FLOW_UI.activateArchitecture();
 }
 function mountSidebarNavigation(doc, onChange) {
   var side = doc.getElementById("side");
   var title = doc.getElementById("sidebar-title");
+  var requestPanel = doc.getElementById("request-panel");
   var tabs = Array.from(doc.getElementById("sidebar-nav").querySelectorAll("[role=tab]"));
   var controls = tabs.map(function (tab) { return tab.getAttribute("aria-controls"); });
   // The request tab foregrounds the right panel while retaining the map controls.
@@ -2569,6 +2573,7 @@ function mountSidebarNavigation(doc, onChange) {
         side.scrollTop = offsets.get(next.id) || 0;
       }
       active = index;
+      requestPanel.hidden = controls[active] !== "request-panel";
       tabs[active].setAttribute("aria-selected", "true");
       tabs[active].tabIndex = 0;
       title.textContent = next.id === "graph-panel" ? "Graph controls" : tabs[active].getAttribute("aria-label");
@@ -2980,14 +2985,14 @@ function requestPathSteps(value, root, projection) {
 }
 function mountRequestPaths(query, showPath, activate) {
   var panel = document.getElementById("request-panel");
-  if (!panel) return { setCatalog: function () {}, reset: function () {}, open: function () { return false; } };
+  if (!panel) return { refreshPath: function () {}, setCatalog: function () {}, reset: function () {}, open: function () { return false; } };
   var search = document.getElementById("request-search"), list = document.getElementById("request-functions");
   var more = document.getElementById("request-more"), dropdown = document.getElementById("request-dependencies");
   var target = document.getElementById("request-target"), status = document.getElementById("request-status");
   var order = document.getElementById("request-order"), clear = document.getElementById("request-clear");
   var projection = null, functions = [], byPath = new Map(), outgoing = new Map();
   var unavailable = new Map();
-  var root = null, generation = 0, pageSize = 60, limit = pageSize;
+  var root = null, generation = 0, pageSize = 60, limit = pageSize, steps = [];
   function row(tag, label) { var el = document.createElement(tag); el.textContent = label; return el; }
   function renderList(focusRoot) {
     var filter = search.value.trim().toLowerCase();
@@ -3020,14 +3025,15 @@ function mountRequestPaths(query, showPath, activate) {
     return { bodies: queue.slice(1).map(function (callee) { return byPath.get(callee); }).filter(Boolean),
       unavailable: Array.from(missing).sort() };
   }
-  function paint(steps) {
+  function paint(nextSteps) {
+    steps = nextSteps;
     order.replaceChildren();
     steps.forEach(function (step) {
       var item = row("li", step.label);
       if (step.source) item.appendChild(row("small", step.source + (step.line ? ":" + step.line : "")));
       order.appendChild(item);
     });
-    showPath(steps);
+    if (!panel.hidden) showPath(steps);
   }
   function queryTarget() {
     var mine = ++generation, selected = root;
@@ -3096,6 +3102,7 @@ function mountRequestPaths(query, showPath, activate) {
   });
   clear.addEventListener("click", reset);
   return {
+    refreshPath: function () { showPath(panel.hidden ? [] : steps); },
     setCatalog: function (next, model) {
       projection = next;
       byPath = new Map();
@@ -4991,6 +4998,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
     },
     exploreFullPath: function (path) { return requestPaths.open(path); },
     exploreRequestFromSymbol: function (id) { return requestPaths.open(symbolPaths.get(id)); },
+    refreshRequestPath: requestPaths.refreshPath,
     activateArchitecture: function () { setMode(false); ensureArchitecture(); },
     hasSymbol: function (id) { return symbolPaths.has(id); },
     pinFromGraph: function (path) {
@@ -5176,8 +5184,14 @@ function bootCanvas(initialLayoutRequest) {
     var rendererActive = true;
     var minimap = null;
     var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0;
-    function resize() { W = stage.clientWidth; H = stage.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; }
-    resize(); window.addEventListener("resize", function () { resize(); draw(); if (minimap) minimap.refreshViewport(); });
+    function resize() {
+      var width = stage.clientWidth, height = stage.clientHeight;
+      if (W === width && H === height) return false;
+      W = width; H = height;
+      cv.width = W * dpr; cv.height = H * dpr;
+      cv.style.width = W + "px"; cv.style.height = H + "px";
+      return true;
+    }
     var tree = null, hitTree = null, byColor = {};
     function nodeTree(list) {
       return d3.quadtree().x(function (d) { return d.x; }).y(function (d) { return d.y; }).addAll(list);
@@ -5202,12 +5216,14 @@ function bootCanvas(initialLayoutRequest) {
         return (!treeVisibleIds || treeVisibleIds.has(n.id)) &&
           (!supplyVisibility || supplyVisibility.visible.has(n.id));
       }));
-      hovered = null; hideTip();
+      hideTip();
       draw();
     }
     function active(n) { return focus ? focus.has(n.id) : true; }
     var transform = d3.zoomIdentity, fitK = 0;   // fitK = scale at which all nodes fit (most zoomed-out)
-    function fitToNodes(list) { list = (list && list.length) ? list : nodes;
+    function fitToNodes(list) {
+      resize();
+      list = (list && list.length) ? list : nodes;
       var miX = Infinity, maX = -Infinity, miY = Infinity, maY = -Infinity;
       list.forEach(function (n) { miX = Math.min(miX, n.x); maX = Math.max(maX, n.x);
         miY = Math.min(miY, n.y); maY = Math.max(maY, n.y); });
@@ -5219,6 +5235,14 @@ function bootCanvas(initialLayoutRequest) {
       transform = ev.transform; draw(); if (minimap) minimap.refreshViewport();
     });
     d3.select(cv).call(zoom).call(zoom.transform, transform).on("dblclick.zoom", null);
+    function resizeStage() {
+      var width = W, height = H;
+      if (!resize()) return;
+      var centered = d3.zoomIdentity.translate(transform.x + (W - width) / 2, transform.y + (H - height) / 2);
+      d3.select(cv).call(zoom.transform, centered.scale(transform.k));
+    }
+    window.addEventListener("resize", resizeStage);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(resizeStage).observe(stage);
     cv.addEventListener("dblclick", function () { ARCH_FOCUS_ID = null; api.setIsolation(false); focus = null; hideDetail(); api.onExternalClear && api.onExternalClear(); refreshSupplyVisibility(); });
 
     function draw() {
@@ -5361,14 +5385,19 @@ function bootCanvas(initialLayoutRequest) {
       });
       ctx.globalAlpha = 1;
     }
-    var hovered = null;
+    function nodeAt(x, y) {
+      return hitTree.find((x - transform.x) / transform.k, (y - transform.y) / transform.k, 12 / transform.k);
+    }
     cv.addEventListener("mousemove", function (ev) {
-      var r = cv.getBoundingClientRect(); var gx = (ev.clientX - r.left - transform.x) / transform.k, gy = (ev.clientY - r.top - transform.y) / transform.k;
-      var n = hitTree.find(gx, gy, 12 / transform.k); hovered = n || null;
-      if (n) showTip(n, ev.clientX - r.left, ev.clientY - r.top); else hideTip();
+      var r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+      var n = nodeAt(x, y);
+      if (n) showTip(n, x, y); else hideTip();
     });
     cv.addEventListener("mouseleave", hideTip);
-    cv.addEventListener("click", function () { if (hovered) { api.onExternalClear && api.onExternalClear(); showDetail(hovered.id); } });
+    cv.addEventListener("click", function (ev) {
+      var r = cv.getBoundingClientRect(), n = nodeAt(ev.clientX - r.left, ev.clientY - r.top);
+      if (n) { api.onExternalClear && api.onExternalClear(); showDetail(n.id); }
+    });
 
     function settleChanged(diff) {
       var changed = diff.nodesAdded + diff.nodesRemoved + diff.linksAdded + diff.linksRemoved;
@@ -5387,9 +5416,12 @@ function bootCanvas(initialLayoutRequest) {
       },
       clear: function () { focus = null; refreshSupplyVisibility(); if (minimap) minimap.refreshViewport(); },
       setRequestPath: function (steps) {
+        var hadPath = requestPath.length > 0;
         requestPath = steps;
         var visible = Array.from(new Set(steps.map(function (step) { return G.byId[step.id]; }).filter(Boolean)));
-        if (visible.length > 1) applyFit(visible); else draw();
+        if (visible.length > 1) applyFit(visible);
+        else if (hadPath && !steps.length) fitVisible();
+        else draw();
       },
       setTreeVisibility: function (ids) {
         treeVisibleIds = ids == null ? null : new Set(ids);
