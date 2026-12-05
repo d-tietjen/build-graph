@@ -54,6 +54,35 @@ test('recursion review prioritizes direct cycles whose members have no alternate
   ]);
 });
 
+test('automatic review distinguishes definite failure from a conditional panic and excludes dead code', () => {
+  const panicIdentity = { callee_id: 'compiler:panic_fmt', callee_crate: 'core',
+    callee_artifact: '/toolchain/lib/rustlib/test-target/lib/libcore-abcd.rmeta' };
+  const panic = id => call(id, 'core::panicking::panic_fmt', null, panicIdentity);
+  const formatting = withFunctionId(fn('sysroot::fmt_args', [block('bb0', 'return')]), 'compiler:from_str');
+  Object.assign(formatting.attributes, { capture_scope: 'toolchain_metadata', crate: 'core',
+    display_path: "std::fmt::Arguments::<'a>::from_str" });
+  const branch = block('bb0', 'branch', [successor('bb1'), successor('bb2')]);
+  const model = Model.build(graph(
+    fn('app::always_fails', [branch, panic('bb1'), panic('bb2')]),
+    fn('app::formatted_panic', [call('bb0', 'sysroot::fmt_args', 'bb1', {
+      callee_id: 'compiler:from_str', callee_crate: 'core'
+    }), call('bb1', 'std::rt::panic_fmt', null, panicIdentity)]),
+    fn('app::sometimes_fails', [branch, panic('bb1'), block('bb2', 'return')]),
+    fn('app::maybe_loops', [branch, panic('bb1'), block('bb2', 'goto', [successor('bb2')])]),
+    fn('app::dead_block', [block('bb0', 'return'), panic('bb1')]),
+    fn('app::lookalike', [call('bb0', 'core::panicking::panic_fmt', null, {
+      callee_id: 'compiler:other_crate', callee_crate: 'core', callee_artifact: '/workspace/target/libcore.rmeta'
+    })]),
+    formatting
+  ));
+  const review = Model.reviewQuality(model);
+  assert.deepEqual(review.findings.map(finding => [finding.level, finding.members[0]]), [
+    ['alert', 'app::always_fails'], ['alert', 'app::formatted_panic'],
+    ['warning', 'app::maybe_loops'], ['warning', 'app::sometimes_fails']
+  ]);
+  assert.equal(review.findings[0].calls.length, 2);
+});
+
 test('dependency package filters repeated compiler IDs and native symbols remain opaque', async () => {
   const a = withFunctionId(fn('dep[pkg-a]::parse', [block('bb0', 'return')]), 'shared-id');
   const b = withFunctionId(fn('dep[pkg-b]::parse', [block('bb0', 'return')]), 'shared-id');

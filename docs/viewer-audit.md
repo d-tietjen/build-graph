@@ -27,13 +27,15 @@ Required guards, Failure and cleanup, and Resources and concurrency have guided 
 
 Evidence tools open local snapshots and reports through file pickers. Build comparison can use a saved baseline and the current capture. Test candidates can build a scalar example from a source file, an expected result, and a captured call route. Raw query editing belongs in the CLI.
 
-## Automatic recursion review
+## Automatic findings
 
-The first model-free check uses compiler MIR already present in the capture. It finds strongly connected groups of directly resolved calls reachable from a procedure's entry through normal control flow. It gives priority to groups where every member has a recorded normal-return continuation and every structural route to that return goes through a call back into the group. A finding lists the captured callsites with source locations and can focus the corresponding nodes and edges on the map.
+The viewer scans each new capture in the background using compiler MIR. The **Scan automatically** switch defaults to on and saves its setting in the browser. Findings appear in Code quality and the navigation shows the count. Each finding lists callsites and source locations and can focus the corresponding nodes and edges on the map.
 
-The check omits possible dispatch, opaque callees, and unwind paths. A visible alternate return may be infeasible for particular arguments. The review cannot establish runtime stack depth, termination, or whether a recursive group is reached in production. With workspace metadata, results include groups with a workspace member. Older captures use all directly resolved groups.
+An **alert** means every recorded route from a function's entry, through recorded jumps and branches, leads to a compiler-identified panic or abort without a normal return. A **warning** flags a reachable panic or abort when the capture does not establish that every route reaches it. Warnings also cover directly resolved recursive groups whose captured normal returns all require re-entering the group. Other recursive groups appear separately for review. The scanner uses workspace code when workspace metadata is present. The scan does not establish production reachability or intent.
 
-In a public Rblock capture of 397 Rust bodies, the review found zero workspace-linked groups. A separate compiled fixture yielded two groups. The viewer prioritized mutual recursion with no alternate normal return and listed self-recursion with a base case as context. Both captures exercised the same inspector and map.
+In a public Rblock capture of 397 Rust bodies, the scan reported 16 warnings and zero alerts. The warnings were in benchmark code and included two panic callsites in `rwlock_load::run_case`. For compiler spans that point into the standard library panic macro, the viewer displays the captured workspace function location. A separate compiled fixture exercises an unconditional panic, a conditional panic, and intentional recursion with a base case.
+
+Request path supports sorting destinations by most steps, fewest steps, and destination name. The step count comes from the shortest captured call chain to each destination. The viewer marks chains that require possible calls. A selected destination still shows the recorded call order and its own step count.
 
 ## Research and priorities
 

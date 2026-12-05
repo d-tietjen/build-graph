@@ -166,11 +166,20 @@ async function check() {
     await page.getByRole("button", { name: /ordered$/ }).click();
     assert.equal(await page.locator("#request-dependencies").evaluate(details => details.open), true);
     const dependents = await page.locator("#request-target option").allTextContents();
-    assert.ok(dependents.some(name => name.endsWith("::sink")));
+    assert.ok(dependents.some(name => /^\d+ steps? .*::sink$/.test(name)));
     await page.locator("#request-target").selectOption("ordered_fixture::sink");
     await page.waitForFunction(() => document.querySelector("#request-status").textContent.startsWith("One recorded"));
     const calls = await page.locator("#request-order li").allTextContents();
     assert.match(calls.join("\n"), /ordered[\s\S]*source[\s\S]*identity[\s\S]*sink/);
+    const pathSteps = () => page.locator('#request-target option[data-steps]').evaluateAll(options =>
+      options.map(option => Number(option.dataset.steps)));
+    await page.locator("#request-sort").selectOption("most");
+    const descending = await pathSteps();
+    assert.deepEqual(descending, descending.slice().sort((a, b) => b - a));
+    await page.locator("#request-sort").selectOption("fewest");
+    assert.deepEqual(await pathSteps(), descending.slice().sort((a, b) => a - b));
+    assert.equal(await page.locator("#request-target").inputValue(), "ordered_fixture::sink");
+    assert.deepEqual(await page.locator("#request-order li").allTextContents(), calls);
     assert.equal(await canvas.isVisible(), true);
     assert.equal(await page.locator("#stage").evaluate(stage => stage.classList.contains("state-active")), false);
     const requestWidth = (await canvas.boundingBox()).width;
@@ -190,8 +199,14 @@ async function check() {
 
     await page.getByRole("tab", { name: "Code quality", exact: true }).click();
     assert.equal(await requestPanel.isVisible(), false);
-    await page.getByRole("button", { name: "Scan captured Rust", exact: true }).click();
-    await page.waitForFunction(() => /captured bodies analyzed/.test(document.querySelector("#recursion-status").textContent));
+    const automatic = page.getByRole("switch", { name: "Scan automatically", exact: true });
+    assert.equal(await automatic.isChecked(), true);
+    await page.waitForFunction(() => /captured bodies reviewed/.test(document.querySelector("#quality-status").textContent));
+    await automatic.uncheck();
+    assert.match(await page.locator("#quality-status").textContent(), /checks are off/);
+    assert.equal(await page.locator("#quality-badge").isVisible(), false);
+    await automatic.check();
+    await page.waitForFunction(() => /captured bodies reviewed/.test(document.querySelector("#quality-status").textContent));
     assert.equal(await page.locator("#graph-intro").isVisible(), true);
     await page.locator("#quality-tool").selectOption("failure-obligations-panel");
     assert.equal(await page.getByLabel("Acquire callsite", { exact: true }).isVisible(), true);

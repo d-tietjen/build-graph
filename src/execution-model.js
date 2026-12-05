@@ -159,7 +159,7 @@
     return members.filter(function (group, index) { return !incoming.has(index) && !group.some(function (id) { return app.has(id); }); })
       .map(function (group) { return group[0]; }).sort();
   }
-  function recursionReview(model) {
+  function reviewControlFlow(model) {
     var nodes = new Map(model.nodes.map(function (node) { return [node.id, node]; }));
     var procedures = new Map(model.procedures.map(function (procedure) { return [procedure.id, procedure]; }));
     var successors = new Map(model.nodes.map(function (node) { return [node.id, []]; }));
@@ -184,6 +184,10 @@
     var normalPaths = new Map(model.procedures.map(function (procedure) {
       return [procedure.id, reachable(procedure.entry)];
     }));
+    return { nodes: nodes, procedures: procedures, successors: successors, reachable: reachable, normalPaths: normalPaths };
+  }
+  function recursionReview(model, flow) {
+    var { nodes, procedures, normalPaths, reachable } = flow || reviewControlFlow(model);
     var direct = model.calls.filter(function (call) {
       return (call.directKey || call.calleeId) && !call.unknown && call.callbackParameter === null &&
         (call.resolution === 'idMatched' || call.resolution === 'pathMatched') &&
@@ -218,6 +222,83 @@
       return Number(b.requiresRecursion) - Number(a.requiresRecursion) || a.members[0].localeCompare(b.members[0]);
     });
     return { procedures: model.procedures.length, workspace: workspace, groups: groups };
+  }
+  function reviewQuality(model) {
+    var flow = reviewControlFlow(model);
+    var recursion = recursionReview(model, flow);
+    var findings = recursion.groups.filter(function (group) { return group.requiresRecursion; }).map(function (group) {
+      return { level: 'warning', title: 'Recursive group with no alternate normal return',
+        members: group.members, calls: group.calls };
+    });
+    // Use the compiler's callee identity and the absent return continuation.
+    // An ordinary assertion, an indirect target, or a same-name function is insufficient.
+    var fatalTargets = new Map([
+      ['core::panicking::panic', 'core'], ['core::panicking::panic_fmt', 'core'],
+      ['std::rt::panic_fmt', 'core'], ['core::panicking::panic_nounwind', 'core'],
+      ['std::process::abort', 'std']
+    ]);
+    var sites = new Map(), formatting = new Set();
+    model.calls.forEach(function (call) {
+      var callee = call.targets.length === 1 && flow.procedures.get(call.targets[0]);
+      // Literal panic formatting in some toolchains is a separate direct
+      // core call. Accept it only with the exact captured returning body.
+      if (call.resolution === 'idMatched' && !call.unknown && call.calleeCrate === 'core' &&
+          call.calleeId && call.calleeId === callee?.function_id && callee.capture_scope === 'toolchain_metadata' &&
+          /^(?:core|std)::fmt::Arguments(?:::<[^>]+>)?::(?:from_str|new_const)$/.test(callee.display_path) &&
+          flow.nodes.get(callee.entry)?.kind === 'return') formatting.add(call.from);
+      var procedure = flow.procedures.get(call.procedure);
+      if (recursion.workspace && procedure.capture_scope !== 'workspace' ||
+          !call.calleeId || call.idMismatch || call.nativeCall || call.tail || call.normal.length ||
+          fatalTargets.get(call.directKey) !== call.calleeCrate || !fatalTargets.has(call.directKey) ||
+          !flow.normalPaths.get(call.procedure).has(call.from)) return;
+      var toolchainCall = callee?.capture_scope === 'toolchain_metadata' ||
+        /[\\/]rustlib[\\/][^\\/]+[\\/]lib[\\/]lib(?:core|std)-[a-f0-9]+\.(?:rmeta|rlib|so|dylib|dll)$/i.test(call.calleeArtifact || '');
+      if (!toolchainCall) return;
+      if (!sites.has(procedure.id)) sites.set(procedure.id, []);
+      sites.get(procedure.id).push(call);
+    });
+    sites.forEach(function (calls, procedureId) {
+      var procedure = flow.procedures.get(procedureId);
+      var required = new Set(calls.map(function (call) { return call.from; }));
+      var pending = Array.from(required), parents = new Map(), remaining = new Map();
+      // Only propagate through compiler-recorded control branches whose
+      // every successor must fail. Calls, loops with no exit and opaque
+      // operations can prevent reaching a recorded panic.
+      flow.normalPaths.get(procedureId).forEach(function (id) {
+        if (!['goto', 'branch'].includes(flow.nodes.get(id).kind) && !formatting.has(id)) return;
+        var next = flow.successors.get(id);
+        remaining.set(id, next.length);
+        next.forEach(function (target) {
+          if (!parents.has(target)) parents.set(target, []);
+          parents.get(target).push(id);
+        });
+      });
+      for (var i = 0; i < pending.length; i++) {
+        (parents.get(pending[i]) || []).forEach(function (id) {
+          remaining.set(id, remaining.get(id) - 1);
+          if (remaining.get(id) === 0 && !required.has(id)) {
+            required.add(id); pending.push(id);
+          }
+        });
+      }
+      var alwaysFails = !model.coverage?.errors?.length && required.has(procedure.entry);
+      findings.push({ level: alwaysFails ? 'alert' : 'warning',
+        title: alwaysFails ? 'Every recorded branch panics or aborts' : 'Reachable panic or abort',
+        members: [procedureId], calls: calls.map(function (call) {
+          var node = flow.nodes.get(call.from);
+          var macroSpan = /[\\/]library[\\/]core[\\/]src[\\/]panic\.rs$/.test(node.source_file || '');
+          var functionSource = procedure.source_file && (!node.source_file || macroSpan);
+          return { caller: procedureId, target: call.directKey, callsite: call.id,
+            file: functionSource ? procedure.source_file : node.source_file,
+            line: functionSource ? procedure.source_location : node.source_location,
+            sourceKind: functionSource ? 'function' : 'callsite' };
+        }) });
+    });
+    findings.sort(function (a, b) {
+      return a.level.localeCompare(b.level) || a.members[0].localeCompare(b.members[0]) || a.title.localeCompare(b.title);
+    });
+    return { findings: findings, procedures: recursion.procedures, workspace: recursion.workspace,
+      otherRecursion: recursion.groups.filter(function (group) { return !group.requiresRecursion; }) };
   }
   function possibleCallbackTargets(procedures, calls) {
     // This union is for the unpinned diagram only. Analyze retains the
@@ -1117,5 +1198,5 @@
   }
 
   return { build: build, analyze: analyze, analyzeOrdered: analyzeOrdered, disconnectedRoots: disconnectedRoots,
-    recursionReview: recursionReview };
+    recursionReview: recursionReview, reviewQuality: reviewQuality };
 });

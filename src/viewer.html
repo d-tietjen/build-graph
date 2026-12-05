@@ -85,11 +85,21 @@
   .sidebar-results > div:empty { display: none; }
   .sidebar-results :is(.sidebar-card, .ordered-step) { min-width: 0; padding: 9px 10px; border: 1px solid #293545; border-radius: 6px; background: #131a23; }
   .sidebar-card > * + * { margin-top: 5px; }
-  .recursion-card > strong { display: block; }
-  .recursion-card[data-priority="review"] { border-left: 3px solid #e3b341; }
-  .recursion-card button[aria-pressed="true"] { background: #173659; border-color: #58a6ff; }
-  .recursion-calls { padding-left: 18px; }
-  .recursion-calls small { display: block; color: #a1adbc; }
+  .finding-card > strong { display: block; }
+  .finding-card + .finding-card { margin-top: 8px; }
+  .finding-card[data-level="warning"] { border-left: 3px solid #e3b341; }
+  .finding-card[data-level="alert"] { border-left: 3px solid #ff7b72; }
+  .finding-level { display: block; font-size: 11px; font-weight: 650; color: #e3b341; }
+  .finding-card[data-level="alert"] .finding-level { color: #ff9a93; }
+  #sidebar-quality { position: relative; }
+  #quality-badge { flex: none; margin-left: auto; padding: 0 4px; border-radius: 4px; color: #201806;
+    background: #e3b341; font-size: 10px; font-weight: 700; }
+  #quality-badge[data-alert="true"] { color: #200906; background: #ff9a93; }
+  #sidebar-nav.is-collapsed #quality-badge { position: absolute; right: 0; top: 0; }
+  @media (max-width: 1100px) { #quality-badge { position: absolute; right: 0; top: 0; } }
+  .finding-card button[aria-pressed="true"] { background: #173659; border-color: #58a6ff; }
+  .finding-calls { padding-left: 18px; }
+  .finding-calls small { display: block; color: #a1adbc; }
   .analysis-panel pre { max-width: 100%; max-height: 36vh; overflow: auto; padding: 8px; border-radius: 5px;
     background: #10161f; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 ui-monospace, monospace; }
   .analysis-panel a { color: #79c0ff; }
@@ -357,7 +367,7 @@
     <div id="sidebar-tabs" class="sidebar-content" role="tablist" aria-label="Viewer navigation" aria-orientation="vertical">
       <button id="sidebar-graph" type="button" role="tab" aria-label="Network map" aria-controls="graph-panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 7 4m-7 8 7-4M6 9v6"/><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg><span class="nav-label">Network map</span></button>
       <button id="sidebar-paths" type="button" role="tab" aria-label="Paths" aria-controls="paths-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h7a4 4 0 0 1 0 8h-4a3 3 0 0 0 0 6h7"/></svg><span class="nav-label">Paths</span></button>
-      <button id="sidebar-quality" type="button" role="tab" aria-label="Code quality" aria-controls="quality-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><span class="nav-label">Code quality</span></button>
+      <button id="sidebar-quality" type="button" role="tab" aria-label="Code quality" aria-controls="quality-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><span class="nav-label">Code quality</span><span id="quality-badge" aria-hidden="true" hidden></span></button>
       <button id="sidebar-evidence" type="button" role="tab" aria-label="Evidence" aria-controls="evidence-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Zm2 5h10M7 13h7"/></svg><span class="nav-label">Evidence</span></button>
     </div>
     <div class="sidebar-footer">
@@ -440,6 +450,11 @@
     <button id="request-more" type="button" hidden>Show more functions</button>
     <details id="request-dependencies" hidden>
       <summary>Dependent functions</summary>
+      <label class="sidebar-field"><span>Sort paths</span><select id="request-sort">
+        <option value="most">Most call steps first</option>
+        <option value="fewest">Fewest call steps first</option>
+        <option value="name">Destination name</option>
+      </select><small>Counts use the shortest captured call chain. Possible chains are marked.</small></label>
       <label class="sidebar-field"><span>Follow a path to</span><select id="request-target"></select></label>
     </details>
     <div id="request-status" class="muted" role="status">Indexing functions…</div>
@@ -461,23 +476,21 @@
     </div>
     <div id="quality-tools" role="tabpanel" aria-labelledby="sidebar-quality" hidden>
       <label class="inspector-tools-menu sidebar-field"><span>Tool</span><select id="quality-tool" data-tool-menu>
-        <option value="recursion-panel">Recursion review</option>
+        <option value="quality-findings-panel">Findings</option>
         <option value="guard-obligations-panel">Required guards</option>
         <option value="failure-obligations-panel">Failure and cleanup</option>
         <option value="resource-risks-panel">Resources and concurrency</option>
         <option value="test-candidates-panel">Test candidates</option>
       </select></label>
-    <section id="recursion-panel" class="analysis-panel" hidden>
-      <p class="sidebar-lead">Find direct recursive calls and review groups whose captured normal returns all require recursion.</p>
-      <div class="sidebar-actions">
-        <button id="recursion-scan" class="sidebar-primary" type="button" disabled>Scan captured Rust</button>
-        <button id="recursion-clear" type="button" hidden>Clear map focus</button>
-      </div>
-      <div id="recursion-status" class="sidebar-status" role="status"></div>
-      <div id="recursion-results" class="sidebar-results"></div>
+    <section id="quality-findings-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Checks the captured code for definite failures and patterns worth reviewing.</p>
+      <label class="sidebar-check"><input id="quality-automatic" type="checkbox" role="switch" checked><span>Scan automatically</span></label>
+      <div id="quality-status" class="sidebar-status" role="status">Waiting for the capture…</div>
+      <div class="sidebar-actions"><button id="quality-clear" type="button" hidden>Clear map focus</button></div>
+      <div id="quality-results" class="sidebar-results"></div>
       <details class="sidebar-options">
-        <summary>What this check covers</summary>
-        <p>Uses reachable, directly resolved calls and normal control flow in the captured MIR. It omits possible dispatch, uncaptured bodies, and unwinding. Branch feasibility and stack depth remain unknown.</p>
+        <summary>What the scan covers</summary>
+        <p>Alerts mark functions whose captured entry branches all lead to a known panic or abort. Warnings mark reachable panic sites and recursive groups with no normal return that bypasses the group. Branch conditions and production reachability are outside the scan.</p>
       </details>
     </section>
     <section id="guard-obligations-panel" class="analysis-panel" hidden>
@@ -2778,7 +2791,7 @@ var FIELD_PANELS = {
   "guard-obligations-panel": FIELD_COMPILED,
   "value-flow-panel": FIELD_COMPILED,
   "ordered-path-panel": FIELD_COMPILED,
-  "recursion-panel": new Set(["call"])
+  "quality-findings-panel": new Set(["call", "boundary"])
 };
 function fieldScope(graph, panel, evidence, baseIds) {
   if (!Object.hasOwn(FIELD_PANELS, panel) || !evidence || !evidence.nodes.size) return null;
@@ -2918,83 +2931,115 @@ function mountSidebarCollapses(doc, onResize) {
     });
   });
 }
-function mountRecursionReview(run) {
-  var scan = document.getElementById("recursion-scan"), clear = document.getElementById("recursion-clear");
-  var status = document.getElementById("recursion-status"), results = document.getElementById("recursion-results");
-  var actor = {}, owner = null, generation = 0, selected = null;
+function mountQualityReview(run, cancel) {
+  var automatic = document.getElementById("quality-automatic"), clear = document.getElementById("quality-clear");
+  var status = document.getElementById("quality-status"), results = document.getElementById("quality-results");
+  var badge = document.getElementById("quality-badge"), tab = document.getElementById("sidebar-quality");
+  var actor = {}, owner = null, generation = 0, selected = null, ready = false, scheduled = null;
+  var preference = "build-graph.automatic-quality-scan";
+  try { automatic.checked = localStorage.getItem(preference) !== "false"; } catch (_) { automatic.checked = true; }
   function clearFocus(fit) {
     if (owner) applyEntryEffectHighlight(null, owner);
     owner = null;
     if (selected) selected.setAttribute("aria-pressed", "false");
     selected = null;
     clear.hidden = true;
-    if (fit && UIAPI) UIAPI.fitVisible();
+    if (fit && UIAPI && FIELD_PANEL === "quality-findings-panel") UIAPI.fitVisible();
   }
-  function focus(group, button) {
+  function focus(finding, button) {
     clearFocus(false);
-    var aliases = ARCH_PROJECTION.aliases;
-    var ids = group.members.map(function (path) { return aliases.get(path); }).filter(Boolean);
-    if (!ids.length) { status.textContent = "These callsites have no corresponding map nodes in this capture."; return; }
-    var pairs = group.calls.map(function (call) {
-      return aliases.get(call.caller) + "\t" + aliases.get(call.target);
+    var projection = ARCH_PROJECTION;
+    var ids = new Set(finding.members.map(function (path) { return projection?.aliases.get(path); }).filter(Boolean));
+    var pairs = [];
+    finding.calls.forEach(function (call) {
+      var source = projection?.aliases.get(call.caller);
+      var target = projection?.aliases.get(call.target) || projection?.boundaryCallsites.get(call.callsite);
+      if (source && target) { ids.add(source); ids.add(target); pairs.push(source + "\t" + target); }
     });
+    if (!ids.size) { status.textContent = "These callsites do not have corresponding map nodes."; return; }
     closeDetail();
-    owner = claimEntryEffectHighlight(actor, generation, "recursion-panel");
-    var label = group.requiresRecursion ? "No alternate normal return in captured flow" : "Recursive call group";
-    applyEntryEffectHighlight({ activeNodeIds: ids, activeEdgePairs: pairs, label: label }, owner);
+    owner = claimEntryEffectHighlight(actor, generation, "quality-findings-panel");
+    applyEntryEffectHighlight({ activeNodeIds: ids, activeEdgePairs: pairs, label: finding.title }, owner);
     selected = button;
     button.setAttribute("aria-pressed", "true");
     clear.hidden = false;
     if (UIAPI) UIAPI.fitVisible();
   }
-  function element(tag, content) {
-    var node = document.createElement(tag);
-    if (content) node.textContent = content;
-    return node;
+  function countAlerts(alerts, warnings) {
+    var total = alerts + warnings;
+    var label = alerts + (alerts === 1 ? " alert" : " alerts") + " · " + warnings + (warnings === 1 ? " warning" : " warnings");
+    badge.hidden = total === 0; badge.textContent = total > 99 ? "99+" : String(total);
+    badge.setAttribute("data-alert", String(alerts > 0));
+    tab.title = total ? "Code quality · " + label : "Code quality";
+    return label;
   }
-  function render(review) {
-    var count = review.groups.length;
-    var priority = review.groups.filter(function (group) { return group.requiresRecursion; }).length;
-    status.textContent = review.procedures ? count.toLocaleString() + (review.workspace ? " workspace-linked" : "") +
-      " recursive " + (count === 1 ? "group" : "groups") + " · " + priority + " with no alternate normal return" +
-      " · " + review.procedures.toLocaleString() + " captured bodies analyzed" : "This capture has no Rust MIR bodies.";
-    review.groups.forEach(function (group) {
-      var card = element("article");
-      card.className = "sidebar-card recursion-card";
-      if (group.requiresRecursion) card.dataset.priority = "review";
-      card.appendChild(element("strong", group.requiresRecursion ? "No alternate normal return" : "Recursive call group"));
-      card.appendChild(element("div", group.members[0] + (group.members.length > 1
-        ? " and " + (group.members.length - 1) + " more" : "")));
-      var actions = element("div"); actions.className = "sidebar-actions";
-      var button = element("button", "Show on map"); button.type = "button";
-      button.setAttribute("aria-pressed", "false");
-      button.addEventListener("click", function () { if (selected === button) clearFocus(true); else focus(group, button); });
-      actions.appendChild(button); card.appendChild(actions);
-      var detail = element("details");
-      detail.appendChild(element("summary", "Callsites (" + group.calls.length + ")"));
-      var list = element("ul"); list.className = "recursion-calls";
-      group.calls.forEach(function (call) {
-        var item = element("li", call.caller + " → " + call.target);
-        if (call.file) item.appendChild(element("small", call.file + (call.line ? ":" + call.line : "")));
-        list.appendChild(item);
-      });
-      detail.appendChild(list); card.appendChild(detail); results.appendChild(card);
+  function card(parent, finding) {
+    var box = sidebarText(parent, "article", "", "sidebar-card finding-card");
+    if (finding.level) {
+      box.setAttribute("data-level", finding.level);
+      sidebarText(box, "span", finding.level === "alert" ? "Alert" : "Warning", "finding-level");
+    }
+    sidebarText(box, "strong", finding.title);
+    sidebarText(box, "div", finding.members[0] + (finding.members.length > 1 ? " and " + (finding.members.length - 1) + " more" : ""));
+    var actions = sidebarText(box, "div", "", "sidebar-actions");
+    var button = sidebarText(actions, "button", "Show on map"); button.type = "button";
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", function () { if (selected === button) clearFocus(true); else focus(finding, button); });
+    var detail = sidebarOptions(box, "Callsites (" + finding.calls.length + ")");
+    var list = sidebarText(detail, "ul", "", "finding-calls");
+    finding.calls.forEach(function (call) {
+      var item = sidebarText(list, "li", call.caller + " → " + call.target);
+      if (call.file) sidebarText(item, "small", (call.sourceKind === "function" ? "Function source · " : "") +
+        call.file + (call.line ? ":" + call.line : ""));
     });
   }
+  function pages(parent, findings) {
+    var offset = 0;
+    var items = sidebarText(parent, "div", "");
+    var more = sidebarText(parent, "button", "Show more");
+    more.type = "button";
+    function append() {
+      findings.slice(offset, offset + 30).forEach(function (finding) { card(items, finding); });
+      offset += 30;
+      more.hidden = offset >= findings.length;
+    }
+    more.addEventListener("click", append); append();
+  }
+  function render(review) {
+    var alerts = review.findings.filter(function (finding) { return finding.level === "alert"; }).length;
+    var label = countAlerts(alerts, review.findings.length - alerts);
+    status.textContent = review.procedures ? label + " · " + review.procedures.toLocaleString() +
+      (review.procedures === 1 ? " captured body reviewed" : " captured bodies reviewed") : "This capture has no Rust MIR bodies.";
+    if (review.findings.length) pages(results, review.findings);
+    if (review.otherRecursion.length) {
+      var context = sidebarOptions(results, "Other recursive groups (" + review.otherRecursion.length + ")");
+      pages(context, review.otherRecursion.map(function (group) {
+        return { title: "Recursive call group", members: group.members, calls: group.calls };
+      }));
+    }
+  }
+  function update() {
+    generation++; clearTimeout(scheduled); cancel(); clearFocus(false);
+    countAlerts(0, 0); results.replaceChildren();
+    if (!automatic.checked) { status.textContent = "Automatic checks are off."; return; }
+    if (!ready) { status.textContent = "Waiting for the capture…"; return; }
+    status.textContent = "Scanning captured Rust…";
+    var mine = generation;
+    scheduled = setTimeout(function () {
+      run().then(function (review) { if (mine === generation) render(review); })
+        .catch(function (error) { if (mine === generation) status.textContent = "Scan unavailable. " + error.message; });
+    }, 0);
+  }
   clear.addEventListener("click", function () { clearFocus(true); });
-  scan.addEventListener("click", function () {
-    var mine = ++generation;
-    clearFocus(false); results.replaceChildren(); scan.disabled = true;
-    status.textContent = "Reviewing captured calls…";
-    run().then(function (review) { if (mine === generation) render(review); })
-      .catch(function (error) { if (mine === generation) status.textContent = "Review unavailable. " + error.message; })
-      .finally(function () { if (mine === generation) scan.disabled = false; });
+  automatic.addEventListener("change", function () {
+    try { localStorage.setItem(preference, String(automatic.checked)); } catch (_) {}
+    update();
+    if (!automatic.checked && UIAPI && FIELD_PANEL === "quality-findings-panel") UIAPI.fitVisible();
   });
   return {
-    ready: function () { scan.disabled = false; },
-    reset: function () {
-      generation++; clearFocus(false); results.replaceChildren(); scan.disabled = true; status.textContent = "";
-    }
+    ready: function () { ready = true; update(); },
+    reset: function () { ready = false; update(); },
+    failed: function () { ready = false; update(); if (automatic.checked) status.textContent = "Scan unavailable. Reload the capture to try again."; }
   };
 }
 var MEASUREMENT_HEAT = null, MEASUREMENT_PICK = null;
@@ -3432,16 +3477,34 @@ function requestPathSteps(value, root, projection) {
   });
   return steps;
 }
+function requestPathDistances(root, outgoing) {
+  var distances = new Map([[root, 0]]), queue = [root];
+  for (var i = 0; i < queue.length; i++) {
+    var count = distances.get(queue[i]) + 1;
+    (outgoing.get(queue[i]) || []).forEach(function (callee) {
+      if (!distances.has(callee)) { distances.set(callee, count); queue.push(callee); }
+    });
+  }
+  distances.delete(root);
+  return distances;
+}
+function requestPathOrder(paths, order) {
+  return paths.slice().sort(function (a, b) {
+    if (order !== "name" && a.steps !== b.steps) return order === "fewest" ? a.steps - b.steps : b.steps - a.steps;
+    return a.fn.label.localeCompare(b.fn.label) || a.fn.path.localeCompare(b.fn.path);
+  });
+}
 function mountRequestPaths(query, showPath, activate) {
   var panel = document.getElementById("request-panel");
   if (!panel) return { refreshPath: function () {}, setCatalog: function () {}, reset: function () {}, open: function () { return false; } };
   var search = document.getElementById("request-search"), list = document.getElementById("request-functions");
   var more = document.getElementById("request-more"), dropdown = document.getElementById("request-dependencies");
-  var target = document.getElementById("request-target"), status = document.getElementById("request-status");
+  var target = document.getElementById("request-target"), sort = document.getElementById("request-sort");
+  var status = document.getElementById("request-status");
   var order = document.getElementById("request-order"), clear = document.getElementById("request-clear");
-  var projection = null, functions = [], byPath = new Map(), outgoing = new Map();
+  var projection = null, functions = [], byPath = new Map(), outgoing = new Map(), confirmed = new Map();
   var unavailable = new Map();
-  var root = null, generation = 0, pageSize = 60, limit = pageSize, steps = [];
+  var root = null, related = null, generation = 0, pageSize = 60, limit = pageSize, steps = [];
   function row(tag, label) { var el = document.createElement(tag); el.textContent = label; return el; }
   function renderList(focusRoot) {
     var filter = search.value.trim().toLowerCase();
@@ -3461,18 +3524,32 @@ function mountRequestPaths(query, showPath, activate) {
     more.hidden = matches.length <= limit;
   }
   function dependencies(path) {
-    var visited = new Set([path]), queue = [path];
-    for (var i = 0; i < queue.length; i++) {
-      (outgoing.get(queue[i]) || []).forEach(function (callee) {
-        if (!visited.has(callee)) { visited.add(callee); queue.push(callee); }
-      });
-    }
+    var distances = requestPathDistances(path, outgoing);
+    var known = requestPathDistances(path, confirmed);
     var missing = new Set();
-    queue.forEach(function (caller) {
+    [path].concat(Array.from(distances.keys())).forEach(function (caller) {
       (unavailable.get(caller) || []).forEach(function (label) { missing.add(label); });
     });
-    return { bodies: queue.slice(1).map(function (callee) { return byPath.get(callee); }).filter(Boolean),
+    return { bodies: Array.from(distances, function (entry) {
+      return { fn: byPath.get(entry[0]), steps: entry[1], possible: known.get(entry[0]) !== entry[1] };
+    }),
       unavailable: Array.from(missing).sort() };
+  }
+  function renderDestinations(selected) {
+    target.replaceChildren();
+    var hint = row("option", "Choose a dependent function"); hint.value = ""; target.appendChild(hint);
+    requestPathOrder(related.bodies, sort.value).forEach(function (route) {
+      var option = row("option", route.steps + (route.steps === 1 ? " step" : " steps") +
+        (route.possible ? " · possible · " : " · ") + route.fn.label);
+      option.value = route.fn.path;
+      option.setAttribute("data-steps", String(route.steps));
+      target.appendChild(option);
+    });
+    related.unavailable.forEach(function (label) {
+      var option = row("option", label + " · body unavailable");
+      option.disabled = true; target.appendChild(option);
+    });
+    target.value = selected;
   }
   function paint(nextSteps) {
     steps = nextSteps;
@@ -3500,8 +3577,11 @@ function mountRequestPaths(query, showPath, activate) {
         status.textContent = "No ordered witness (" + (value.status || "unavailable") + ").";
         return;
       }
-      paint(requestPathSteps(value, selected, projection));
+      var recorded = requestPathSteps(value, selected, projection);
+      paint(recorded);
+      var count = recorded.length - 1;
       status.textContent = "One recorded call order" +
+        " · " + count + (count === 1 ? " call step" : " call steps") +
         (value.partialCoverage || value.witness.truncated ? " · partial coverage" : "") +
         " · ends at the selected function.";
     }).catch(function (error) {
@@ -3513,38 +3593,28 @@ function mountRequestPaths(query, showPath, activate) {
     activate();
     renderList(focusRoot);
     clear.hidden = false;
-    var related = dependencies(fn.path), choices = related.bodies;
+    related = dependencies(fn.path);
+    var choices = related.bodies;
     dropdown.hidden = !choices.length && !related.unavailable.length;
     dropdown.querySelector("summary").textContent = "Dependent functions · " +
       (choices.length + related.unavailable.length);
-    target.replaceChildren();
-    var hint = row("option", "Choose a dependent function"); hint.value = ""; target.appendChild(hint);
-    choices.forEach(function (callee) {
-      var option = row("option", callee.label); option.value = callee.path; target.appendChild(option);
-    });
-    related.unavailable.forEach(function (label) {
-      var option = row("option", label + " · body unavailable");
-      option.disabled = true; target.appendChild(option);
-    });
+    var first = requestPathOrder(choices, "most")[0];
+    renderDestinations(first ? first.fn.path : "");
     dropdown.open = !dropdown.hidden;
-    if (choices.length) {
-      // Start with the furthest discovered target, so the first map shows a
-      // request prefix when the capture has an available multi-hop route.
-      target.value = choices[choices.length - 1].path;
-    }
     status.textContent = fn.path
       ? "No dependent function bodies in this capture."
       : "Execution order requires a captured MIR body.";
     queryTarget();
   }
   function reset() {
-    generation++; root = null; dropdown.hidden = true; clear.hidden = true;
+    generation++; root = related = null; dropdown.hidden = true; clear.hidden = true;
     paint([]);
     status.textContent = functions.length ? "Select a function to inspect its request path." : "Indexing functions…";
     renderList();
   }
   search.addEventListener("input", function () { limit = pageSize; renderList(); });
   more.addEventListener("click", function () { limit += pageSize; renderList(); });
+  sort.addEventListener("change", function () { if (related) renderDestinations(target.value); });
   target.addEventListener("change", function () {
     if (!target.value) status.textContent = "Choose a dependent function to trace its call order.";
     queryTarget();
@@ -3556,6 +3626,7 @@ function mountRequestPaths(query, showPath, activate) {
       projection = next;
       byPath = new Map();
       outgoing = new Map();
+      confirmed = new Map();
       unavailable = new Map();
       if (!projection) { functions = []; reset(); return; }
       var procedures = new Set((model.procedures || []).map(function (procedure) { return procedure.id; }));
@@ -3581,6 +3652,10 @@ function mountRequestPaths(query, showPath, activate) {
         [call.resolvedTargets, call.possibleTargets, call.dispatchTargets].forEach(function (paths) {
           (paths || []).forEach(function (path) { if (byPath.has(path)) targets.add(path); });
         });
+        if (!call.unknown && call.resolvedTargets?.length === 1 && byPath.has(call.resolvedTargets[0])) {
+          if (!confirmed.has(call.procedure)) confirmed.set(call.procedure, new Set());
+          confirmed.get(call.procedure).add(call.resolvedTargets[0]);
+        }
         var boundary = projection.byId.get(projection.boundaryCallsites.get(call.id));
         if (boundary) {
           if (!unavailable.has(call.procedure)) unavailable.set(call.procedure, new Set());
@@ -3589,7 +3664,7 @@ function mountRequestPaths(query, showPath, activate) {
       });
       reset();
     },
-    reset: function () { projection = null; functions = []; byPath.clear(); outgoing.clear(); unavailable.clear(); reset(); },
+    reset: function () { projection = null; functions = []; byPath.clear(); outgoing.clear(); confirmed.clear(); unavailable.clear(); reset(); },
     open: function (path) {
       var fn = byPath.get(path); if (!fn) return false;
       search.value = fn.label; limit = pageSize; select(fn); return true;
@@ -4320,11 +4395,11 @@ function flowWorkerMain() {
         self.postMessage({ type: "statechart_ready", generation: m.generation, statechart: model });
       return;
     }
-    if (m.type === "recursion_review" && model && m.generation === captureGeneration) {
+    if (m.type === "quality_review" && model && m.generation === captureGeneration) {
       try {
-        self.postMessage({ type: "recursion_result", generation: m.generation, result: ExecutionModel.recursionReview(model) });
+        self.postMessage({ type: "quality_result", generation: m.generation, requestId: m.requestId, result: ExecutionModel.reviewQuality(model) });
       } catch (error) {
-        self.postMessage({ type: "recursion_result", generation: m.generation, error: error.message });
+        self.postMessage({ type: "quality_result", generation: m.generation, requestId: m.requestId, error: error.message });
       }
       return;
     }
@@ -4469,15 +4544,19 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
   var pins = [], root = null, generation = 0, catalogToken = 0, modelGeneration = 0,
     waterfallGeneration = 0, mode = false, paths = [];
   var modelPendingPins = [];
-  var recursionPending = null;
-  var recursionUI = mountRecursionReview(function () {
+  var qualityPending = null, qualityRequestId = 0;
+  function cancelQualityReview() {
+    if (qualityPending) { qualityPending.reject(new Error("Scan superseded")); qualityPending = null; }
+  }
+  var qualityUI = mountQualityReview(function () {
     if (!ready) return Promise.reject(new Error("The capture is still indexing."));
-    if (!worker) return Promise.resolve().then(function () { return ExecutionModel.recursionReview(fallbackModel); });
+    if (!worker) return Promise.resolve().then(function () { return ExecutionModel.reviewQuality(fallbackModel); });
     return new Promise(function (resolve, reject) {
-      recursionPending = { resolve: resolve, reject: reject };
-      worker.postMessage({ type: "recursion_review", generation: catalogToken });
+      var id = ++qualityRequestId;
+      qualityPending = { resolve: resolve, reject: reject, id: id };
+      worker.postMessage({ type: "quality_review", generation: catalogToken, requestId: id });
     });
-  });
+  }, cancelQualityReview);
   var effectRequestId = 0, effectPending = new Map();
   function queryEntryEffects(request) {
     var mine = catalogToken;
@@ -4900,7 +4979,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
       requestPaths.setCatalog(setFunctionProjection(meta.overview, meta.statechart), meta.statechart);
     }
     renderPins(); renderSearch(); compute();
-    effectsUI.ready(); connectionUI.ready(); recursionUI.ready();
+    effectsUI.ready(); connectionUI.ready(); qualityUI.ready();
     if (!firstReady) { firstReady = true; onReady(meta); }
   }
   function startFallback(rawText) {
@@ -4931,6 +5010,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
           errors: fallbackIndex.errors });
       } catch (e) {
         showAnalysisEvidence(null);
+        qualityUI.failed();
         status.textContent = "Flow catalog error: " + (e && e.message || e);
       }
     }, 0);
@@ -4939,12 +5019,8 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
     var request = rawText && typeof rawText === "object" ? rawText : null;
     generation++; catalogToken++; modelGeneration++; waterfallGeneration++; displayedAnalysis = null; resetEntryEffectHighlight();
     effectPending.forEach(function (pending) { pending.reject(new Error("Capture changed")); }); effectPending.clear();
-    recursionUI.reset();
+    qualityUI.reset();
     TOOL_PROCEDURES = []; TOOL_CALLS = [];
-    if (recursionPending) {
-      recursionPending.reject(new Error("Capture changed"));
-      recursionPending = null;
-    }
     requestPaths.reset();
     cancelProgram();connectionUI.reset(); effectsUI.reset(); orderedUI.reset(); valuesUI.reset(); guardsUI.reset(); failuresUI.reset(); resourcesUI.reset(); revisionsUI.reset();candidatesUI.reset();measurementsUI.reset();commentsUI.reset(true);cancelCommentDetails();if(commentConfigPending){commentConfigPending.reject(new Error("Capture changed"));commentConfigPending=null;}commentConfigGeneration++;fallbackComments=null;fallbackMeasurements=null;revisionCaptures.clear();revisionCapture=null; fallbackEffects = null;
     showAnalysisEvidence(null);
@@ -4990,8 +5066,8 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
             catch (error) { capture.onError(error); }
           }
           else if (m.type === "ready" && m.generation === catalogToken) setCatalog(m);
-          else if (m.type === "recursion_result" && m.generation === catalogToken && recursionPending) {
-            var review = recursionPending; recursionPending = null;
+          else if (m.type === "quality_result" && m.generation === catalogToken && qualityPending && m.requestId === qualityPending.id) {
+            var review = qualityPending; qualityPending = null;
             if (m.error) review.reject(new Error(m.error)); else review.resolve(m.result);
           }
           else if (m.type === "statechart_ready" && m.generation === catalogToken) {
@@ -5054,6 +5130,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
           }
           else if (m.type === "error" && m.generation === catalogToken) {
             showAnalysisEvidence(null);
+            qualityUI.failed();
             status.textContent = "Flow worker error: " + m.message;
             failPendingCapture(new Error(m.message));
           }
@@ -5062,6 +5139,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
           cancelProgram();
           showAnalysisEvidence(null);
           ready = false;
+          qualityUI.failed();
           effectPending.forEach(function (pending) { pending.reject(new Error("Entry/effect worker failed")); }); effectPending.clear();
           effectsUI.fail("Entry/effect worker failed; capture reload is required."); connectionUI.reset();
           orderedUI.reset(); valuesUI.reset(); guardsUI.reset(); failuresUI.reset(); resourcesUI.reset();revisionsUI.reset();candidatesUI.reset();measurementsUI.reset();commentsUI.reset(true);cancelCommentDetails();if(commentConfigPending){commentConfigPending.reject(new Error("Comment worker failed"));commentConfigPending=null;}
@@ -5991,8 +6069,8 @@ function bootCanvas(initialLayoutRequest) {
         });
       }
       if (ENTRY_EFFECT_ACTIVE) {
-        var reviewingRecursion = ENTRY_EFFECT_ACTIVE.owner?.panel === "recursion-panel";
-        var labelRecursion = reviewingRecursion && ENTRY_EFFECT_ACTIVE.nodes.size <= 12;
+        var reviewingFinding = ENTRY_EFFECT_ACTIVE.owner?.panel === "quality-findings-panel";
+        var labelFinding = reviewingFinding && ENTRY_EFFECT_ACTIVE.nodes.size <= 12;
         ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 1.6 / transform.k; ctx.beginPath();
         links.forEach(function (l) {
           if (!ENTRY_EFFECT_ACTIVE.edges.has(l.source.id + "\t" + l.target.id) || !architectureLinkEnabled(l)) return;
@@ -6002,10 +6080,10 @@ function bootCanvas(initialLayoutRequest) {
             ctx.arc(l.source.x, l.source.y - 2 * radius, radius, Math.PI * 0.5, Math.PI * 2); }
           else {
             ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y);
-            if (reviewingRecursion) drawRecursionArrow(l.source, l.target);
+            if (reviewingFinding) drawFindingArrow(l.source, l.target);
           }
         }); ctx.stroke();
-        if (labelRecursion) {
+        if (labelFinding) {
           ctx.font = "600 " + 12 / transform.k + "px system-ui";
           ctx.textAlign = "center"; ctx.textBaseline = "bottom";
           ctx.strokeStyle = "#0e1116"; ctx.lineWidth = 3 / transform.k;
@@ -6013,9 +6091,9 @@ function bootCanvas(initialLayoutRequest) {
         nodes.forEach(function (n) {
           if (treeVisibleIds && !treeVisibleIds.has(n.id)) return;
           if (supplyVisibility && !supplyVisibility.visible.has(n.id)) return;
-          var radius = reviewingRecursion ? 5 / transform.k : sizeOf(n.kind) * .7;
+          var radius = reviewingFinding ? 5 / transform.k : sizeOf(n.kind) * .7;
           ctx.fillStyle = architectureNodeColor(n); ctx.beginPath(); ctx.arc(n.x, n.y, radius, 0, 6.2832); ctx.fill();
-          if (labelRecursion) {
+          if (labelFinding) {
             var label = (n.displayPath || n.label).split("::").pop();
             var y = n.y - 9 / transform.k;
             ctx.fillStyle = "#e6edf3";
@@ -6028,7 +6106,7 @@ function bootCanvas(initialLayoutRequest) {
       if (requestPath.length) drawRequestPath();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    function drawRecursionArrow(from, to) {
+    function drawFindingArrow(from, to) {
       var dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy);
       if (length * transform.k < 26) return;
       var ux = dx / length, uy = dy / length, size = 7 / transform.k;

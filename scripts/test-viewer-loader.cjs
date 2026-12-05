@@ -84,7 +84,7 @@ test('external fetch errors still report the graph URL and call onError', async 
 
 test('grouped navigation keeps filters left and switches retained tools and node details on the right', () => {
   const start = html.indexOf('function mountSidebarNavigation(');
-  const end = html.indexOf('function mountRecursionReview(', start);
+  const end = html.indexOf('function mountQualityReview(', start);
   const get = (id, hidden = true) => ({
     id, hidden, listeners: {}, attributes: {},
     getAttribute(name) { return this.attributes[name]; },
@@ -157,6 +157,69 @@ test('grouped navigation keeps filters left and switches retained tools and node
   assert.equal(nodes.get('inspector').hidden, true);
   assert.equal(graph.hidden, false);
   assert.deepEqual(changes, ['request-panel', 'ordered-path-panel', 'comments-panel', 'ordered-path-panel', 'graph-panel']);
+});
+
+test('automatic findings respect the saved setting and discard results after switching off', async () => {
+  const start = html.indexOf('function mountQualityReview(');
+  const end = html.indexOf('var MEASUREMENT_HEAT', start);
+  assert.ok(start > 0 && end > start);
+  const controls = new Map();
+  const timer = new Map();
+  let stored = 'false', next = 0, runs = 0, complete;
+  const context = {
+    document: { getElementById(id) {
+      if (!controls.has(id)) controls.set(id, {
+        addEventListener(_, listener) { this.change = listener; },
+        setAttribute(name, value) { this[name] = value; },
+        replaceChildren() {}
+      });
+      return controls.get(id);
+    } },
+    localStorage: { getItem: () => stored, setItem(_, value) { stored = value; } },
+    setTimeout(fn) { timer.set(++next, fn); return next; },
+    clearTimeout(id) { timer.delete(id); },
+    UIAPI: null
+  };
+  vm.runInNewContext(html.slice(start, end), context);
+  const ui = context.mountQualityReview(() => {
+    runs++;
+    return new Promise(resolve => { complete = resolve; });
+  }, () => {});
+  const toggle = controls.get('quality-automatic'), status = controls.get('quality-status');
+  ui.ready();
+  assert.equal(toggle.checked, false);
+  assert.equal(timer.size, 0);
+  toggle.checked = true; toggle.change();
+  assert.equal(stored, 'true');
+  timer.get(next)();
+  assert.equal(runs, 1);
+  toggle.checked = false; toggle.change();
+  assert.equal(stored, 'false');
+  complete({ procedures: 1, findings: [], otherRecursion: [] });
+  await Promise.resolve();
+  assert.equal(status.textContent, 'Automatic checks are off.');
+  assert.equal(controls.get('quality-badge').hidden, true);
+  toggle.checked = true; toggle.change();
+  timer.get(next)();
+  complete({ procedures: 1, findings: [], otherRecursion: [] });
+  await Promise.resolve();
+  assert.match(status.textContent, /0 alerts · 0 warnings · 1 captured body reviewed/);
+});
+
+test('request destinations sort by minimum captured call steps across branches and cycles', () => {
+  const start = html.indexOf('function requestPathDistances(');
+  const end = html.indexOf('function mountRequestPaths(', start);
+  assert.ok(start > 0 && end > start);
+  const context = {};
+  vm.runInNewContext(html.slice(start, end), context);
+  const graph = new Map([['root', ['a', 'b']], ['a', ['b', 'c']], ['b', ['c']], ['c', ['root', 'd']]]);
+  const distances = context.requestPathDistances('root', graph);
+  assert.deepEqual(Array.from(distances, ([path, steps]) => [path, steps]), [['a', 1], ['b', 1], ['c', 2], ['d', 3]]);
+  const paths = Array.from(distances, ([path, steps]) => ({ fn: { path, label: path }, steps }));
+  const sort = order => Array.from(context.requestPathOrder(paths, order), route => route.fn.path);
+  assert.deepEqual(sort('most'), ['d', 'c', 'a', 'b']);
+  assert.deepEqual(sort('fewest'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(sort('name'), ['a', 'b', 'c', 'd']);
 });
 
 test('tools keep the full filtered map until they have graph evidence', () => {
@@ -323,7 +386,7 @@ test('the execution worker loads the capture once and posts Architecture before 
       },
       applyModelTargets() {}
     },
-    ExecutionModel: { build: () => model, recursionReview(value) {
+    ExecutionModel: { build: () => model, reviewQuality(value) {
       assert.equal(value, model, 'quality review uses the full worker model');
       return { procedures: 1, groups: [] };
     } },
@@ -358,10 +421,11 @@ test('the execution worker loads the capture once and posts Architecture before 
   await context.self.onmessage({ data: { type: 'statechart_request', generation: 1 } });
   assert.equal(messages[2].type, 'statechart_ready');
   assert.equal(messages[2].statechart, model);
-  await context.self.onmessage({ data: { type: 'recursion_review', generation: 0 } });
+  await context.self.onmessage({ data: { type: 'quality_review', generation: 0 } });
   assert.equal(messages.length, 3);
-  await context.self.onmessage({ data: { type: 'recursion_review', generation: 1 } });
-  assert.equal(messages[3].type, 'recursion_result');
+  await context.self.onmessage({ data: { type: 'quality_review', generation: 1, requestId: 9 } });
+  assert.equal(messages[3].type, 'quality_result');
+  assert.equal(messages[3].requestId, 9);
   assert.equal(messages[3].result.procedures, 1);
 });
 
