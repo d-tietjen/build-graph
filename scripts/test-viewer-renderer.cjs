@@ -380,6 +380,7 @@ const pendingCPUColors=verifyCPUColors();
     STATE_UI: { pins: [], hasProcedure() { return true; } },
     FLOW_UI: { setCallEndpoint(kind, id) { endpointCalls.push([kind, id]); } },
     UIAPI: { fitSelection() {} },
+    SIDEBAR_NAV: { showDetails(visible) { detailPanel.hidden = !visible; } },
     document: {
       getElementById(id) {
         return { counts, detail, 'node-details-panel': detailPanel }[id] || null;

@@ -25,22 +25,19 @@
   .sidebar-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
     stroke-linecap: round; stroke-linejoin: round; transform: rotate(var(--collapse-arrow, 0deg)); }
   .sidebar-toggle[aria-expanded="false"] svg { transform: rotate(calc(var(--collapse-arrow, 0deg) + 180deg)); }
-  #sidebar-nav { flex: 0 0 172px; border-right: 1px solid #232a33; background: #11161e; }
-  #sidebar-tabs { display: flex; flex-direction: column; gap: 11px; padding: 12px 8px; }
-  .nav-section { display: grid; gap: 3px; border-top: 1px solid #232a33; padding-top: 9px; }
-  .nav-section-title { padding: 0 8px 3px; color: #9ba9bb; font-size: 11px; font-weight: 600; }
-  #sidebar-tabs button { width: 100%; min-height: 34px; display: flex; align-items: center; gap: 8px;
-    padding: 5px 7px; text-align: left; line-height: 1.25;
+  #sidebar-nav { flex: 0 0 148px; border-right: 1px solid #232a33; background: #11161e; }
+  #sidebar-tabs { display: flex; flex-direction: column; gap: 6px; padding: 12px 8px; }
+  #sidebar-tabs button { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; text-align: left; line-height: 1.25; font: inherit;
     color: #b4c0cf; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
   #sidebar-nav.is-collapsed #sidebar-tabs { gap: 7px; padding: 9px 5px; }
-  #sidebar-nav.is-collapsed :is(.nav-section-title, .nav-label) { display: none; }
+  #sidebar-nav.is-collapsed .nav-label { display: none; }
   #sidebar-nav.is-collapsed #sidebar-tabs button { justify-content: center; padding: 4px; }
   @media (max-width: 1100px) {
     #sidebar-nav { flex-basis: 46px; }
     #sidebar-tabs { gap: 7px; padding: 9px 5px; }
     #sidebar-nav .sidebar-footer { display: none; }
-    .nav-section { padding-top: 6px; }
-    .nav-section-title, .nav-label { display: none; }
+    .nav-label { display: none; }
     #sidebar-tabs button { justify-content: center; padding: 4px; }
   }
   #sidebar-tabs button:hover { background: #1b2532; color: #e6edf3; }
@@ -48,12 +45,14 @@
   #sidebar-tabs button:focus-visible { outline: 2px solid #58a6ff; outline-offset: 1px; }
   #sidebar-tabs svg { flex: 0 0 18px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
     stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  #left-sidebar { flex: 0 0 300px; border-right: 1px solid #232a33; }
+  #left-sidebar { flex: 0 0 clamp(196px, 19vw, 260px); border-right: 1px solid #232a33; }
   #side { padding: 16px; }
-  #side .muted { color: #a1adbc; font-size: 12px; }
-  #sidebar-panels > section[hidden] { display: none; }
+  #graph-stats { margin-top: 12px; padding-top: 9px; border-top: 1px solid #293545; }
+  :is(#side, #inspector) .muted { color: #a1adbc; font-size: 12px; }
+  .dock-heading { margin: 0; color: #f0f6fc; font-size: 15px; line-height: 1.3; font-weight: 650; }
+  #graph-intro .dock-heading { margin-bottom: 6px; }
   .sidebar-lead { margin: 0 0 14px; color: #b4c1d0; line-height: 1.5; }
-  #field-scope { margin-bottom: 12px; padding: 5px 8px; border-left: 2px solid #35567a; background: #141e2b; }
+  #field-scope { margin: 0 0 10px; padding: 7px 9px; border-left: 2px solid #5789be; background: #141e2b; }
   .analysis-panel { overflow-wrap: anywhere; }
   .sidebar-field { display: grid; gap: 4px; margin: 0 0 10px; color: #dce5ee; }
   .sidebar-field[hidden] { display: none; }
@@ -76,6 +75,7 @@
   .analysis-panel button:hover { background: #263446; }
   .analysis-panel button.sidebar-primary { background: #173659; border-color: #38679b; color: #f0f6fc; font-weight: 600; }
   .analysis-panel button.sidebar-primary:hover { background: #214974; }
+  .analysis-panel button:disabled { opacity: .55; cursor: default; }
   .analysis-panel :is(button, input, textarea, select, summary):focus-visible { outline: 2px solid #79c0ff; outline-offset: 2px; }
   .sidebar-options { margin: 10px 0; padding: 8px 10px; border: 1px solid #293545; border-radius: 6px; }
   .sidebar-options > summary, .sidebar-results summary { color: #b7d4f2; cursor: pointer; }
@@ -85,6 +85,11 @@
   .sidebar-results > div:empty { display: none; }
   .sidebar-results :is(.sidebar-card, .ordered-step) { min-width: 0; padding: 9px 10px; border: 1px solid #293545; border-radius: 6px; background: #131a23; }
   .sidebar-card > * + * { margin-top: 5px; }
+  .recursion-card > strong { display: block; }
+  .recursion-card[data-priority="review"] { border-left: 3px solid #e3b341; }
+  .recursion-card button[aria-pressed="true"] { background: #173659; border-color: #58a6ff; }
+  .recursion-calls { padding-left: 18px; }
+  .recursion-calls small { display: block; color: #a1adbc; }
   .analysis-panel pre { max-width: 100%; max-height: 36vh; overflow: auto; padding: 8px; border-radius: 5px;
     background: #10161f; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 ui-monospace, monospace; }
   .analysis-panel a { color: #79c0ff; }
@@ -111,6 +116,7 @@
     border-radius: 5px; padding: 3px 7px; cursor: pointer; font: inherit; }
   #graph-search { margin-top: 12px; }
   #graph-search #search, #state-side #state-search { margin: 0; }
+  .source-tree-rows { max-height: clamp(125px, 30vh, 320px); overflow: auto; scrollbar-gutter: stable; }
   #entry-effects-panel a { display: block; color: #58a6ff; overflow-wrap: anywhere; }
   .row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row .c { color: #8b949e; font-size: 11px; }
@@ -119,13 +125,22 @@
   button.facet-label { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   #connectionlist .row { cursor: default; }
   #connectionlist .sw { height: 2px; border-radius: 0; }
-  .right-sidebar { flex: 0 0 clamp(230px, 23vw, 350px); --collapse-arrow: 180deg;
+  .right-sidebar { flex: 0 0 clamp(275px, 27vw, 400px); --collapse-arrow: 180deg;
     border-left: 1px solid #30363d; background: #10161e; }
-  .right-sidebar .sidebar-content { padding: 14px; }
+  .right-sidebar .sidebar-content { padding: 0 16px 16px; }
   .right-sidebar .sidebar-footer { justify-content: flex-start; }
-  #request-panel h2 { margin: 0 0 12px; font-size: 15px; }
-  #request-panel .muted { color: #a1adbc; overflow-wrap: anywhere; }
-  #request-sidebar-content button { background: #1a222d; color: #e6edf3; border: 1px solid #384552; border-radius: 5px; padding: 5px 8px; cursor: pointer; text-align: left; }
+  .inspector-header { position: sticky; top: 0; z-index: 1; padding: 14px 0 0; background: #10161e; }
+  #inspector-views { margin-top: 10px; padding: 3px; gap: 4px; display: flex; border: 1px solid #293545;
+    border-radius: 8px; background: #0e141d; }
+  #inspector-views[hidden] { display: none; }
+  #inspector-views button { flex: 1; padding: 5px 8px; font: inherit; color: #b4c1d0; background: transparent;
+    border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+  #inspector-views button[aria-pressed="true"] { color: #d9edff; background: #1b304a; border-color: #315376; }
+  #inspector-views button:focus-visible { outline: 2px solid #79c0ff; }
+  #inspector-tools, #node-details-panel { padding-top: 12px; }
+  .inspector-tools-menu { padding-bottom: 11px; border-bottom: 1px solid #293545; margin-bottom: 12px; }
+  #node-details-panel .dock-heading { margin-bottom: 8px; }
+  #request-panel .muted { overflow-wrap: anywhere; }
   #request-functions { display: grid; gap: 5px; margin: 8px 0; max-height: min(32vh, 280px); overflow: auto; }
   #request-functions button { width: 100%; overflow-wrap: anywhere; }
   #request-functions button[aria-pressed="true"] { background: #173153; border-color: #58a6ff; }
@@ -135,7 +150,6 @@
   #request-order li { margin-bottom: 6px; overflow-wrap: anywhere; }
   #request-order small { display: block; color: #a1adbc; }
   .right-sidebar[hidden],
-  #request-panel:not([hidden]) + #node-details-panel,
   #app:is(.flow-active, .call-active, .state-active, .waterfall-active) .right-sidebar { display: none; }
   @media (max-width: 800px) {
     #app { display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: auto minmax(180px, 1fr) auto; }
@@ -169,6 +183,12 @@
     color: #c9d1d9; font-size: 11px; }
   .architecture-minimap canvas { position: absolute; left: 0; top: 24px; width: 220px; height: 130px; }
   .architecture-minimap .architecture-minimap-overlay { cursor: crosshair; touch-action: none; }
+  @media (max-width: 640px) {
+    .architecture-minimap { width: 130px; height: 96px; }
+    .architecture-minimap-head { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .architecture-minimap canvas { width: 128px; height: 71px; }
+    #hint { display: none; }
+  }
   #stage.flow-active > .architecture-minimap, #stage.call-active > .architecture-minimap,
   #stage.state-active > .architecture-minimap, #stage.waterfall-active > .architecture-minimap { display: none !important; }
   .swatch-legend { display: inline-block; width: 18px; height: 2px; background: #e3b341; vertical-align: middle; margin-right: 5px; }
@@ -186,6 +206,7 @@
     padding: 0 6px; background: transparent; border: 1px solid transparent; border-radius: 5px; font-size: 16px; }
   #node-details-close:hover { color: #e6edf3; background: #1b2532; }
   #modebar { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+  #app:not(.flow-active, .call-active, .state-active, .waterfall-active) #modebar { display: none; }
   #modebar button, #state-side button, #state-stage button, #waterfall-side button, #waterfall-stage button, #call-side button, #call-stage button, #flow-side button, #flow-stage button { background: #161b22; border: 1px solid #30363d; border-radius: 5px; color: #c9d1d9; cursor: pointer; padding: 4px 7px; }
   #modebar button.active { background: #173153; border-color: #58a6ff; color: #e6edf3; }
   #state-side { display: none; }
@@ -330,29 +351,10 @@
 <div id="app">
   <div id="sidebar-nav" class="viewer-sidebar">
     <div id="sidebar-tabs" class="sidebar-content" role="tablist" aria-label="Viewer navigation" aria-orientation="vertical">
-    <button id="sidebar-graph" type="button" role="tab" aria-label="Network map" aria-controls="graph-panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 7 4m-7 8 7-4M6 9v6"/><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg><span class="nav-label">Network map</span></button>
-    <div class="nav-section" role="group" aria-label="Requests">
-      <div class="nav-section-title" aria-hidden="true">Requests</div>
-      <button id="sidebar-request-path" type="button" role="tab" aria-label="Request path" aria-controls="request-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h7a4 4 0 0 1 0 8h-4a3 3 0 0 0 0 6h7"/></svg><span class="nav-label">Request path</span></button>
-      <button id="sidebar-call-paths" type="button" role="tab" aria-label="Call paths" aria-controls="call-paths-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4.5" cy="17" r="2.5"/><path d="M7 17h3a3 3 0 0 0 3-3v-4a3 3 0 0 1 3-3h5m-3-3 3 3-3 3"/></svg><span class="nav-label">Call paths</span></button>
-      <button id="sidebar-ordered-path" type="button" role="tab" aria-label="Ordered paths" aria-controls="ordered-path-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14m-14 6h10M5 18h6"/><circle cx="3" cy="6" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="3" cy="18" r="1"/><path d="M15 18h6m-3-3 3 3-3 3"/></svg><span class="nav-label">Ordered paths</span></button>
-    </div>
-    <div class="nav-section" role="group" aria-label="Analysis">
-      <div class="nav-section-title" aria-hidden="true">Analysis</div>
-      <button id="sidebar-entry-effects" type="button" role="tab" aria-label="Entry points and effects" aria-controls="entry-effects-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/></svg><span class="nav-label">Entry points and effects</span></button>
-      <button id="sidebar-value-flow" type="button" role="tab" aria-label="Value flow" aria-controls="value-flow-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 4-4 4 4-4 4-4-4Zm4 4v4a3 3 0 0 0 3 3h7m-3-3 3 3-3 3"/></svg><span class="nav-label">Value flow</span></button>
-      <button id="sidebar-guard-obligations" type="button" role="tab" aria-label="Required guards" aria-controls="guard-obligations-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><span class="nav-label">Required guards</span></button>
-      <button id="sidebar-failure-obligations" type="button" role="tab" aria-label="Failure and cleanup" aria-controls="failure-obligations-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10.3 4-8 14a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0ZM12 9v4m0 4h.01"/></svg><span class="nav-label">Failure and cleanup</span></button>
-      <button id="sidebar-resource-risks" type="button" role="tab" aria-label="Resources and concurrency" aria-controls="resource-risks-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg><span class="nav-label">Resources and concurrency</span></button>
-      <button id="sidebar-advisory" type="button" role="tab" aria-label="Dependency advisories" aria-controls="advisory-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Zm0-14v4m0 4h.01"/></svg><span class="nav-label">Dependency advisories</span></button>
-    </div>
-    <div class="nav-section" role="group" aria-label="Evidence">
-      <div class="nav-section-title" aria-hidden="true">Evidence</div>
-      <button id="sidebar-comments" type="button" role="tab" aria-label="Comments and documentation" aria-controls="comments-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Zm2 5h10M7 13h7"/></svg><span class="nav-label">Comments and documentation</span></button>
-      <button id="sidebar-measurements" type="button" role="tab" aria-label="Performance measurements" aria-controls="measurements-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M5 15V9m5 6V5m5 10v-4m5 4V7"/></svg><span class="nav-label">Performance measurements</span></button>
-      <button id="sidebar-revision-comparison" type="button" role="tab" aria-label="Compare builds" aria-controls="revision-comparison-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9v6m3 2a9 9 0 0 0 9-9"/><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/></svg><span class="nav-label">Compare builds</span></button>
-      <button id="sidebar-test-candidates" type="button" role="tab" aria-label="Test candidates" aria-controls="test-candidates-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5.5 8a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 10V3M8 14h8m-4 3h.01"/></svg><span class="nav-label">Test candidates</span></button>
-    </div>
+      <button id="sidebar-graph" type="button" role="tab" aria-label="Network map" aria-controls="graph-panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 7 4m-7 8 7-4M6 9v6"/><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg><span class="nav-label">Network map</span></button>
+      <button id="sidebar-paths" type="button" role="tab" aria-label="Paths" aria-controls="paths-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h7a4 4 0 0 1 0 8h-4a3 3 0 0 0 0 6h7"/></svg><span class="nav-label">Paths</span></button>
+      <button id="sidebar-quality" type="button" role="tab" aria-label="Code quality" aria-controls="quality-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><span class="nav-label">Code quality</span></button>
+      <button id="sidebar-evidence" type="button" role="tab" aria-label="Evidence" aria-controls="evidence-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Zm2 5h10M7 13h7"/></svg><span class="nav-label">Evidence</span></button>
     </div>
     <div class="sidebar-footer">
       <button class="sidebar-toggle" type="button" data-sidebar-toggle="navigation" aria-controls="sidebar-tabs" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -360,22 +362,20 @@
   </div>
   <div id="left-sidebar" class="viewer-sidebar">
   <div id="side" class="sidebar-content">
-    <div id="modebar"><button id="mode-architecture" class="active" type="button">Architecture</button><button id="mode-state" type="button" hidden>Execution flow</button><button id="mode-waterfall" type="button" hidden>Request flow</button><button id="mode-call" type="button" hidden>Call graph</button><button id="mode-flow" type="button" hidden>Sampled paths</button></div>
-    <div id="field-scope" class="muted" aria-live="polite" hidden></div>
-    <div id="sidebar-panels">
+    <div id="modebar"><button id="mode-architecture" class="active" type="button">Back to network map</button><button id="mode-state" type="button" hidden>Execution flow</button><button id="mode-waterfall" type="button" hidden>Request flow</button><button id="mode-call" type="button" hidden>Call graph</button><button id="mode-flow" type="button" hidden>Sampled paths</button></div>
     <section id="graph-panel" role="tabpanel" aria-labelledby="sidebar-graph">
-    <p class="sidebar-lead" id="graph-intro">
-      <span id="network-description">See how packages, types, and functions are connected in this build.</span>
-      <span id="request-description" hidden>Trace the recorded call order from a function to a dependent function.</span>
-    </p>
-    <div id="graph-stats"><div class="muted" id="counts"></div><div id="engine"></div></div>
-    <div id="capture-coverage" class="muted" role="status"></div>
+    <div id="graph-intro">
+      <h2 class="dock-heading">Network filters</h2>
+      <p class="sidebar-lead">Find symbols and choose what appears on the map.</p>
+    </div>
     <div id="graph-map-controls">
       <label class="sidebar-field" id="graph-search"><span>Find a symbol</span><input id="search" placeholder="Function, type, or module name" autocomplete="off" /></label>
       <div id="cratelist"></div>
       <section aria-labelledby="kinds-heading"><h2 class="sidebar-section-title" id="kinds-heading">Kinds</h2><div id="kindlist"></div></section>
       <section aria-labelledby="connections-heading"><h2 class="sidebar-section-title" id="connections-heading">Connections</h2><div id="connectionlist"></div></section>
     </div>
+    <div id="graph-stats"><div class="muted" id="counts"></div><div id="engine"></div></div>
+    <div id="capture-coverage" class="muted" role="status"></div>
     <div id="state-side"><p>Explore captured branches, loops, and calls. Select a procedure to focus the map, or pin procedures to find the flow that includes all of them.</p><div id="state-counts" class="muted">Indexing MIR states…</div><label class="sidebar-field"><span>Find a procedure</span><input id="state-search" placeholder="Function or source file" autocomplete="off" /></label><div id="state-search-results" class="muted"></div><h2 class="sidebar-section-title">Pinned procedures</h2><div id="state-pins"></div><button id="state-reset" type="button">Reset to whole application</button><div id="state-status" class="muted">All recorded branches and cycles stay in the model.</div><details id="state-evidence" class="sidebar-options"><summary>Analysis evidence appears after a query</summary></details></div>
     <div id="waterfall-side"><div class="listhdr">Request flow variants</div><div id="waterfall-status">Choose a compiled entry or open a function from Architecture.</div><label>Entry / local witness<select id="waterfall-entry"></select></label><label><input id="waterfall-unwind" type="checkbox" /> Include panic and unwind paths</label><button id="waterfall-reset" type="button">Reset entry and variant</button><div class="listhdr">Shared AND pins</div><div id="waterfall-pins"></div><div class="listhdr">Search bounds</div><div class="muted">24 paths · 160 MIR steps · 2 block visits · call depth 12 · 30,000 states. These limits apply to request flow examples; the execution statechart retains the full captured CFG.</div><div class="listhdr">Coverage and limits</div><div id="waterfall-diagnostics"></div></div>
     <div id="call-side"><div class="listhdr">Whole codebase</div><div id="call-counts" class="muted">Indexing callable symbols…</div><div class="listhdr">Find a function</div><input id="call-search" placeholder="function, crate, or source…" autocomplete="off" /><div id="call-results"></div></div>
@@ -396,46 +396,9 @@
       <label class="limit">Include panic/unwind paths <input id="flow-includeUnwind" type="checkbox" /></label>
     </div>
     </section>
-    <section id="call-paths-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-call-paths" hidden>
-      <p class="sidebar-lead">Find captured calls from one function to another. Select a node on the map and use its start or destination action, or enter both IDs below.</p><div id="call-paths-content"></div>
-    </section>
-    <section id="advisory-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-advisory" hidden>
-      <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
-    </section>
-    <section id="comments-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-comments" hidden>
-      <p class="sidebar-lead">Search captured comments and doc comments by keyword. Select a match to inspect the linked symbol or source file.</p><div id="comments-content"></div>
-    </section>
-    <section id="measurements-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-measurements" hidden>
-      <p class="sidebar-lead">Load a benchmark or profile report to see where its measurements map onto the graph. Choose a dataset after import.</p><div id="measurements-content"></div>
-    </section>
-    <section id="entry-effects-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-entry-effects" hidden>
-      <p class="sidebar-lead">Select an entry point to see the effects it can reach, or select an effect to trace back to its possible entries.</p><div id="entry-effects-content" class="sidebar-status">Indexing captured entries…</div>
-    </section>
-    <section id="revision-comparison-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-revision-comparison" hidden>
-      <p class="sidebar-lead">Compare the same queries across two builds. Start by exporting a snapshot of this build, or paste a comparison request with two saved snapshots.</p><div id="revision-comparison-content"></div>
-    </section>
-    <section id="test-candidates-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-test-candidates" hidden>
-      <p class="sidebar-lead">Draft a local Rust test for a captured function. Supply its signature, the expected behavior, and sample inputs. The result is generated code you can review and run separately.</p><div id="test-candidates-content"></div>
-    </section>
-    <section id="resource-risks-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-resource-risks" hidden>
-      <p class="sidebar-lead">Inspect where declared allocations, loops, or lock orders appear along a captured path. Fill in the operation and any known bounds in the model below.</p><div id="resource-risks-content"></div>
-    </section>
-    <section id="failure-obligations-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-failure-obligations" hidden>
-      <p class="sidebar-lead">Check whether a captured path reaches an exit with cleanup still required. Describe how calls acquire or release a resource and which exit states are allowed.</p><div id="failure-obligations-content"></div>
-    </section>
-    <section id="guard-obligations-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-guard-obligations" hidden>
-      <p class="sidebar-lead">Check whether captured routes to an operation include the guard you require. Identify both call sites and the values the guard checks.</p><div id="guard-obligations-content"></div>
-    </section>
-    <section id="value-flow-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-value-flow" hidden>
-      <p class="sidebar-lead">Follow how a value could move from a source, such as a return value, to a destination, such as a function argument. Specify both points in the model.</p><div id="value-flow-content"></div>
-    </section>
-    <section id="ordered-path-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-ordered-path" hidden>
-      <p class="sidebar-lead">Check whether a captured execution path visits your steps in order. Add exclusions to require the path to avoid particular operations.</p><div id="ordered-path-content"></div>
-    </section>
-    </div>
   </div>
     <div class="sidebar-footer">
-      <button class="sidebar-toggle" type="button" data-sidebar-toggle="feature panel" aria-controls="side" aria-expanded="true" aria-label="Collapse feature panel" title="Collapse feature panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button class="sidebar-toggle" type="button" data-sidebar-toggle="network filters" aria-controls="side" aria-expanded="true" aria-label="Collapse network filters" title="Collapse network filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
     </div>
   </div>
   <div id="stage">
@@ -447,9 +410,27 @@
     <div id="call-stage"><canvas id="call-canvas"></canvas><div id="call-toolbar"><strong>Radial whole-codebase call graph</strong><div id="call-render-counts">Indexing callable symbols…</div><div>Concentric rings follow call depth; crate sectors group callables. Outer rings show functions with unknown callees and disconnected functions. Solid curved links are known calls; dashed links are callback candidates.</div><button id="call-fit" type="button">Fit all</button></div><div id="call-detail"></div></div>
     <div id="flow-stage"><div id="flow-head"><h2>Compiler call-flow map</h2><div id="flow-status"></div><div id="flow-map-counts"></div><details id="flow-coverage"><summary>Coverage and limits</summary><div id="flow-coverage-list"></div></details><div id="flow-nav"><label>Direction <select id="flow-direction"><option value="lr">Left to right</option><option value="td">Top down</option></select></label><button id="flow-fit" type="button">Fit graph</button><button id="flow-fit-pins" type="button">Focus pins</button><label>Spacing <input id="flow-spacing" type="range" min="0.6" max="2" step="0.1" value="1" /></label><label>Zoom <input id="flow-zoom" type="range" min="0.05" max="2" step="0.01" value="1" /></label><span id="flow-zoom-value">100%</span></div><div id="flow-notes">Collected from MIR by rustc during cargo check, without running the application. Normal successors are shown by default; turn on panic/unwind paths to include cleanup and unwinding. Named calls without a MIR body are marked as partial body coverage while their recorded callsite continuations remain visible. Dynamic targets stay uncertain. Bounds limit view expansion; ordered details retain every event and source location.</div></div><div id="flow-graph"></div><details id="flow-detail"><summary>Ordered path details</summary><div id="flow-traces"></div></details></div>
   </div>
-  <aside id="request-panel" class="viewer-sidebar right-sidebar" aria-labelledby="request-title" hidden>
-    <div id="request-sidebar-content" class="sidebar-content">
-    <h2 id="request-title">Request path</h2>
+  <aside id="inspector" class="viewer-sidebar right-sidebar" aria-label="Inspector" hidden>
+    <div id="inspector-content" class="sidebar-content">
+      <div class="inspector-header">
+        <h2 id="inspector-title" class="dock-heading" hidden></h2>
+        <div id="inspector-views" role="group" aria-label="Inspector view" hidden>
+          <button id="inspector-show-tool" type="button" aria-controls="inspector-tools" aria-pressed="true">Tool</button>
+          <button id="inspector-show-node" type="button" aria-controls="node-details-panel" aria-pressed="false">Node details</button>
+        </div>
+      </div>
+      <div id="inspector-tools" hidden>
+    <div id="field-scope" class="muted" aria-live="polite" hidden></div>
+    <div id="paths-tools" role="tabpanel" aria-labelledby="sidebar-paths" hidden>
+      <label class="inspector-tools-menu sidebar-field"><span>Tool</span><select id="paths-tool" data-tool-menu>
+        <option value="request-panel">Request path</option>
+        <option value="call-paths-panel">Call paths</option>
+        <option value="ordered-path-panel">Ordered paths</option>
+        <option value="entry-effects-panel">Entry points and effects</option>
+        <option value="value-flow-panel">Value flow</option>
+      </select></label>
+    <section id="request-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Choose a function and trace its recorded call order to a dependent function.</p>
     <label class="sidebar-field"><span>Find a function</span><input id="request-search" type="search" autocomplete="off" /></label>
     <div id="request-functions" aria-label="Functions"></div>
     <button id="request-more" type="button" hidden>Show more functions</button>
@@ -460,18 +441,83 @@
     <div id="request-status" class="muted" role="status">Indexing functions…</div>
     <ol id="request-order" aria-label="Recorded call order"></ol>
     <button id="request-clear" type="button" hidden>Clear path</button>
+    </section>
+    <section id="call-paths-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Find captured calls from one function to another. Select a node on the map and use its start or destination action, or enter both IDs below.</p><div id="call-paths-content"></div>
+    </section>
+    <section id="ordered-path-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Check whether a captured execution path visits your steps in order. Add exclusions to require the path to avoid particular operations.</p><div id="ordered-path-content"></div>
+    </section>
+    <section id="entry-effects-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Select an entry point to see the effects it can reach, or select an effect to trace back to its possible entries.</p><div id="entry-effects-content" class="sidebar-status">Indexing captured entries…</div>
+    </section>
+    <section id="value-flow-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Follow how a value could move from a source, such as a return value, to a destination, such as a function argument. Specify both points in the model.</p><div id="value-flow-content"></div>
+    </section>
+    </div>
+    <div id="quality-tools" role="tabpanel" aria-labelledby="sidebar-quality" hidden>
+      <label class="inspector-tools-menu sidebar-field"><span>Tool</span><select id="quality-tool" data-tool-menu>
+        <option value="recursion-panel">Recursion review</option>
+        <option value="guard-obligations-panel">Required guards</option>
+        <option value="failure-obligations-panel">Failure and cleanup</option>
+        <option value="resource-risks-panel">Resources and concurrency</option>
+        <option value="test-candidates-panel">Test candidates</option>
+      </select></label>
+    <section id="recursion-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Find direct recursive calls and review groups whose captured normal returns all require recursion.</p>
+      <div class="sidebar-actions">
+        <button id="recursion-scan" class="sidebar-primary" type="button" disabled>Scan captured Rust</button>
+        <button id="recursion-clear" type="button" hidden>Clear map focus</button>
+      </div>
+      <div id="recursion-status" class="sidebar-status" role="status"></div>
+      <div id="recursion-results" class="sidebar-results"></div>
+      <details class="sidebar-options">
+        <summary>What this check covers</summary>
+        <p>Uses reachable, directly resolved calls and normal control flow in the captured MIR. It omits possible dispatch, uncaptured bodies, and unwinding. Branch feasibility and stack depth remain unknown.</p>
+      </details>
+    </section>
+    <section id="guard-obligations-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Check whether captured routes to an operation include the guard you require. Identify both call sites and the values the guard checks.</p><div id="guard-obligations-content"></div>
+    </section>
+    <section id="failure-obligations-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Check whether a captured path reaches an exit with cleanup still required. Describe how calls acquire or release a resource and which exit states are allowed.</p><div id="failure-obligations-content"></div>
+    </section>
+    <section id="resource-risks-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Inspect where declared allocations, loops, or lock orders appear along a captured path. Fill in the operation and any known bounds in the model below.</p><div id="resource-risks-content"></div>
+    </section>
+    <section id="test-candidates-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Draft a local Rust test for a captured function. Supply its signature, the expected behavior, and sample inputs. The result is generated code you can review and run separately.</p><div id="test-candidates-content"></div>
+    </section>
+    </div>
+    <div id="evidence-tools" role="tabpanel" aria-labelledby="sidebar-evidence" hidden>
+      <label class="inspector-tools-menu sidebar-field"><span>Tool</span><select id="evidence-tool" data-tool-menu>
+        <option value="comments-panel">Comments and documentation</option>
+        <option value="measurements-panel">Performance measurements</option>
+        <option value="revision-comparison-panel">Compare builds</option>
+        <option value="advisory-panel">Dependency advisories</option>
+      </select></label>
+    <section id="comments-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Search captured comments and doc comments by keyword. Select a match to inspect the linked symbol or source file.</p><div id="comments-content"></div>
+    </section>
+    <section id="measurements-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Load a benchmark or profile report to see where its measurements map onto the graph. Choose a dataset after import.</p><div id="measurements-content"></div>
+    </section>
+    <section id="revision-comparison-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Compare the same queries across two builds. Start by exporting a snapshot of this build, or paste a comparison request with two saved snapshots.</p><div id="revision-comparison-content"></div>
+    </section>
+    <section id="advisory-panel" class="analysis-panel" hidden>
+      <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
+    </section>
+    </div>
+      </div>
+      <section id="node-details-panel" aria-labelledby="node-details-title" hidden>
+        <button id="node-details-close" type="button" aria-label="Close node details" title="Close node details">×</button>
+        <h2 id="node-details-title" class="dock-heading">Node details</h2>
+        <div id="detail"></div>
+      </section>
     </div>
     <div class="sidebar-footer">
-      <button class="sidebar-toggle" type="button" data-sidebar-toggle="request path panel" aria-controls="request-sidebar-content" aria-expanded="true" aria-label="Collapse request path panel" title="Collapse request path panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
-    </div>
-  </aside>
-  <aside id="node-details-panel" class="viewer-sidebar right-sidebar" aria-label="Node details" hidden>
-    <div id="node-details-content" class="sidebar-content">
-      <button id="node-details-close" type="button" aria-label="Close node details" title="Close node details">×</button>
-      <div id="detail"></div>
-    </div>
-    <div class="sidebar-footer">
-      <button class="sidebar-toggle" type="button" data-sidebar-toggle="node details" aria-controls="node-details-content" aria-expanded="true" aria-label="Collapse node details" title="Collapse node details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button class="sidebar-toggle" type="button" data-sidebar-toggle="inspector" aria-controls="inspector-content" aria-expanded="true" aria-label="Collapse inspector" title="Collapse inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
     </div>
   </aside>
 </div>
@@ -1919,7 +1965,9 @@ function mountUI(api) {
     return true;
   }
   function renderSourceTree() {
-    var box = document.getElementById("cratelist"); box.innerHTML = "";
+    var box = document.getElementById("cratelist"), priorRows = box.querySelector(".source-tree-rows");
+    var scrollTop = priorRows ? priorRows.scrollTop : 0;
+    box.innerHTML = "";
     var h = document.createElement("h2"); h.className = "sidebar-section-title"; h.textContent = "Packages and source files"; box.appendChild(h);
     var actions = document.createElement("div"); actions.className = "tree-visibility-actions";
     [["Show all", true], ["Hide all", false]].forEach(function (item) {
@@ -1933,6 +1981,8 @@ function mountUI(api) {
     box.appendChild(actions);
     var help = document.createElement("p"); help.className = "muted";
     help.textContent = "Select a folder to focus it. Use its eye icon to show or hide it."; box.appendChild(help);
+    var rows = document.createElement("div");
+    rows.className = "source-tree-rows"; box.appendChild(rows);
     function addNode(n) {
       var row = document.createElement("div");
       row.className = "row tree-row " + n.kind;
@@ -1966,10 +2016,11 @@ function mountUI(api) {
 
       row.addEventListener("click", function () { pickSource(n); });
       row.addEventListener("dblclick", function () { if (n.children.length) { n.open = !n.open; renderSourceTree(); } });
-      box.appendChild(row);
+      rows.appendChild(row);
       if (n.open) n.children.forEach(addNode);
     }
     G.sourceTree.forEach(addNode);
+    rows.scrollTop = scrollTop;
     mark();
   }
   function refreshSidebar() {
@@ -2033,7 +2084,7 @@ function neighborhoodIds(id, depth) {
   return Object.keys(seen);
 }
 function setDetailPanelVisible(visible) {
-  document.getElementById("node-details-panel").hidden = !visible;
+  SIDEBAR_NAV.showDetails(visible);
   if (UIAPI && UIAPI.resize) UIAPI.resize();
 }
 function showFunctionDetail(id, noFit, preserveContext) {
@@ -2568,41 +2619,33 @@ var FIELD_PANEL = "graph-panel", FIELD_EVIDENCE = new Map(), FIELD_ROUTES = new 
 var FIELD_CALLS = new Set(["call", "native_call", "boundary", "candidate", "reference",
   "trait_reference", "architecture_call", "aggregate_call"]);
 var FIELD_COMPILED = new Set(["call", "boundary", "candidate", "reference"]);
-function fieldCallable(node) {
-  return node.kind === "function" || node.kind === "method" || node.kind === "boundary";
-}
-function fieldCompiled(node) {
-  return node.bodyStatus === "captured_mir" || node.kind === "boundary";
-}
-function fieldSource(node) { return !!node.source_file; }
 var FIELD_PANELS = {
-  "call-paths-panel": ["Callable symbols and directed call evidence", fieldCallable, FIELD_CALLS],
-  "advisory-panel": ["Cargo packages and dependency links", function (n) { return n.kind === "package"; }, new Set(["dependency"])],
-  "comments-panel": ["Source-linked symbols", fieldSource, new Set(["contains"])],
-  "measurements-panel": ["Callable symbols available for measurement matching", fieldCallable, new Set(["call", "native_call"])],
-  "entry-effects-panel": ["Compiled callable context", fieldCompiled, FIELD_CALLS],
-  "revision-comparison-panel": ["Source-linked symbols in this capture", fieldSource, null],
-  "test-candidates-panel": ["Source-linked callable symbols", function (n) { return fieldCallable(n) && fieldSource(n); }, FIELD_COMPILED],
-  "resource-risks-panel": ["Compiled and native call context", function (n) { return fieldCompiled(n) || fieldCallable(n) && n.language === "native"; }, FIELD_CALLS],
-  "failure-obligations-panel": ["Compiled calls for failure and cleanup queries", fieldCompiled, FIELD_COMPILED],
-  "guard-obligations-panel": ["Compiled calls for guard queries", fieldCompiled, FIELD_COMPILED],
-  "value-flow-panel": ["Compiled calls for value queries", fieldCompiled, FIELD_COMPILED],
-  "ordered-path-panel": ["Compiled calls for ordered-path queries", fieldCompiled, FIELD_COMPILED]
+  "call-paths-panel": FIELD_CALLS,
+  "advisory-panel": new Set(["dependency"]),
+  "comments-panel": new Set(["contains"]),
+  "measurements-panel": new Set(["call", "native_call"]),
+  "entry-effects-panel": FIELD_CALLS,
+  "revision-comparison-panel": null,
+  "test-candidates-panel": FIELD_COMPILED,
+  "resource-risks-panel": FIELD_CALLS,
+  "failure-obligations-panel": FIELD_COMPILED,
+  "guard-obligations-panel": FIELD_COMPILED,
+  "value-flow-panel": FIELD_COMPILED,
+  "ordered-path-panel": FIELD_COMPILED,
+  "recursion-panel": new Set(["call"])
 };
 function fieldScope(graph, panel, evidence, baseIds) {
-  var rule = FIELD_PANELS[panel];
-  if (!rule) return null;
+  if (!Object.hasOwn(FIELD_PANELS, panel) || !evidence || !evidence.nodes.size) return null;
   var visible = new Set();
   baseIds.forEach(function (id) {
     var node = graph.byId[id];
     if (!node) return;
-    var matches = evidence ? evidence.nodes.has(id) || evidence.nodes.has(node.path) ||
+    var matches = evidence.nodes.has(id) || evidence.nodes.has(node.path) ||
       (node.flowPaths || []).some(function (path) { return evidence.nodes.has(path); }) ||
-      node.kind === "package" && evidence.nodes.has("package:" + node.packageId) : rule[1](node);
+      node.kind === "package" && evidence.nodes.has("package:" + node.packageId);
     if (matches) visible.add(id);
   });
-  return { visible: visible, categories: rule[2],
-    pairs: evidence && evidence.pairs, label: evidence ? evidence.label : rule[0] };
+  return { visible: visible, categories: FIELD_PANELS[panel], pairs: evidence.pairs, label: evidence.label };
 }
 function setFieldEvidence(panel, ids, label, pairs) {
   if (!SIDEBAR_NAV) return;
@@ -2631,47 +2674,65 @@ function showFieldPanel(panel, userSelection) {
     if (requestChanged && FLOW_UI) FLOW_UI.refreshRequestPath();
   }
   if ((userSelection || panel !== "graph-panel") && G && FLOW_UI && !ARCH_ACTIVE) FLOW_UI.activateArchitecture();
+  if (UIAPI && UIAPI.resize) UIAPI.resize();
 }
 function mountSidebarNavigation(doc, onChange) {
-  var side = doc.getElementById("side");
-  var requestPanel = doc.getElementById("request-panel");
-  var networkDescription = doc.getElementById("network-description");
-  var requestDescription = doc.getElementById("request-description");
+  var inspector = doc.getElementById("inspector"), content = doc.getElementById("inspector-content");
+  var title = doc.getElementById("inspector-title"), views = doc.getElementById("inspector-views");
+  var tools = doc.getElementById("inspector-tools"), details = doc.getElementById("node-details-panel");
+  var toolButton = doc.getElementById("inspector-show-tool"), nodeButton = doc.getElementById("inspector-show-node");
   var tabs = Array.from(doc.getElementById("sidebar-nav").querySelectorAll("[role=tab]"));
-  var controls = tabs.map(function (tab) { return tab.getAttribute("aria-controls"); });
-  // The request tab foregrounds the right panel while retaining the map controls.
-  var panels = controls.map(function (id) { return doc.getElementById(id === "request-panel" ? "graph-panel" : id); });
-  var offsets = new Map(), active = 0;
-  function select(index, focus, userSelection) {
+  var groups = tabs.map(function (tab) { return doc.getElementById(tab.getAttribute("aria-controls")); });
+  var menus = groups.map(function (group, index) { return index ? group.querySelector("[data-tool-menu]") : null; });
+  var offsets = new Map(), active = 0, panelId = "graph-panel", hasDetails = false, viewingNode = false;
+  function render() {
+    var hasTool = active !== 0;
+    var showDetails = hasDetails && (!hasTool || viewingNode);
+    inspector.hidden = !hasTool && !hasDetails;
+    title.hidden = !hasTool;
+    title.textContent = tabs[active].getAttribute("aria-label");
+    views.hidden = !hasTool || !hasDetails;
+    tools.hidden = !hasTool || showDetails;
+    details.hidden = !showDetails;
+    toolButton.setAttribute("aria-pressed", String(!showDetails));
+    nodeButton.setAttribute("aria-pressed", String(showDetails));
+  }
+  function showView(node) {
+    if (!viewingNode && active) offsets.set(panelId, content.scrollTop);
+    viewingNode = node;
+    render();
+    content.scrollTop = node ? 0 : offsets.get(panelId) || 0;
+  }
+  function select(index, focus, userSelection, requestedPanel) {
+    var nextPanelId = requestedPanel || (index ? menus[index].value : "graph-panel");
+    if (active && !viewingNode) offsets.set(panelId, content.scrollTop);
     if (index !== active) {
-      var previous = panels[active], next = panels[index];
-      offsets.set(previous.id, side.scrollTop);
+      if (active) groups[active].hidden = true;
       tabs[active].setAttribute("aria-selected", "false");
       tabs[active].tabIndex = -1;
-      if (previous !== next) {
-        previous.hidden = true;
-        next.hidden = false;
-        side.scrollTop = offsets.get(next.id) || 0;
-      }
       active = index;
-      var requestActive = controls[active] === "request-panel";
-      requestPanel.hidden = requestDescription.hidden = !requestActive;
-      networkDescription.hidden = requestActive;
+      if (active) groups[active].hidden = false;
       tabs[active].setAttribute("aria-selected", "true");
       tabs[active].tabIndex = 0;
     }
-    if (onChange) onChange(controls[active], !!userSelection);
+    if (panelId !== "graph-panel") doc.getElementById(panelId).hidden = true;
+    panelId = nextPanelId;
+    if (active) {
+      menus[active].value = panelId;
+      doc.getElementById(panelId).hidden = false;
+    }
+    viewingNode = false;
+    render();
+    content.scrollTop = offsets.get(panelId) || 0;
+    if (onChange) onChange(panelId, !!userSelection);
     if (focus) tabs[active].focus();
   }
+  toolButton.addEventListener("click", function () { showView(false); });
+  nodeButton.addEventListener("click", function () { showView(true); });
   tabs.forEach(function (tab, index) {
     tab.title = tab.getAttribute("aria-label");
-    tab.addEventListener("click", function () {
-      select(index, false, true);
-      if (controls[index] === "request-panel") {
-        var search = doc.getElementById("request-search");
-        if (search) search.focus();
-      }
-    });
+    tab.addEventListener("click", function () { select(index, false, true); });
+    if (menus[index]) menus[index].addEventListener("change", function () { select(index, false, true); });
     tab.addEventListener("keydown", function (event) {
       var next;
       if (event.key === "ArrowDown") next = (index + 1) % tabs.length;
@@ -2683,10 +2744,18 @@ function mountSidebarNavigation(doc, onChange) {
       select(next, true, true);
     });
   });
-  return function (panelId) {
-    var index = controls.indexOf(panelId);
-    if (index !== -1) select(index, false);
+  function open(id) {
+    if (id === "graph-panel") { select(0, false); return; }
+    var index = menus.findIndex(function (menu) {
+      return menu && Array.from(menu.options).some(function (option) { return option.value === id; });
+    });
+    if (index !== -1) select(index, false, false, id);
+  }
+  open.showDetails = function (visible) {
+    hasDetails = visible;
+    showView(visible && panelId !== "request-panel");
   };
+  return open;
 }
 function mountSidebarCollapses(doc, onResize) {
   doc.querySelectorAll("[data-sidebar-toggle]").forEach(function (button) {
@@ -2702,6 +2771,85 @@ function mountSidebarCollapses(doc, onResize) {
       onResize();
     });
   });
+}
+function mountRecursionReview(run) {
+  var scan = document.getElementById("recursion-scan"), clear = document.getElementById("recursion-clear");
+  var status = document.getElementById("recursion-status"), results = document.getElementById("recursion-results");
+  var actor = {}, owner = null, generation = 0, selected = null;
+  function clearFocus(fit) {
+    if (owner) applyEntryEffectHighlight(null, owner);
+    owner = null;
+    if (selected) selected.setAttribute("aria-pressed", "false");
+    selected = null;
+    clear.hidden = true;
+    if (fit && UIAPI) UIAPI.fitVisible();
+  }
+  function focus(group, button) {
+    clearFocus(false);
+    var aliases = ARCH_PROJECTION.aliases;
+    var ids = group.members.map(function (path) { return aliases.get(path); }).filter(Boolean);
+    if (!ids.length) { status.textContent = "These callsites have no corresponding map nodes in this capture."; return; }
+    var pairs = group.calls.map(function (call) {
+      return aliases.get(call.caller) + "\t" + aliases.get(call.target);
+    });
+    closeDetail();
+    owner = claimEntryEffectHighlight(actor, generation, "recursion-panel");
+    var label = group.requiresRecursion ? "No alternate normal return in captured flow" : "Recursive call group";
+    applyEntryEffectHighlight({ activeNodeIds: ids, activeEdgePairs: pairs, label: label }, owner);
+    selected = button;
+    button.setAttribute("aria-pressed", "true");
+    clear.hidden = false;
+    if (UIAPI) UIAPI.fitVisible();
+  }
+  function element(tag, content) {
+    var node = document.createElement(tag);
+    if (content) node.textContent = content;
+    return node;
+  }
+  function render(review) {
+    var count = review.groups.length;
+    var priority = review.groups.filter(function (group) { return group.requiresRecursion; }).length;
+    status.textContent = review.procedures ? count.toLocaleString() + (review.workspace ? " workspace-linked" : "") +
+      " recursive " + (count === 1 ? "group" : "groups") + " · " + priority + " with no alternate normal return" +
+      " · " + review.procedures.toLocaleString() + " captured bodies analyzed" : "This capture has no Rust MIR bodies.";
+    review.groups.forEach(function (group) {
+      var card = element("article");
+      card.className = "sidebar-card recursion-card";
+      if (group.requiresRecursion) card.dataset.priority = "review";
+      card.appendChild(element("strong", group.requiresRecursion ? "No alternate normal return" : "Recursive call group"));
+      card.appendChild(element("div", group.members[0] + (group.members.length > 1
+        ? " and " + (group.members.length - 1) + " more" : "")));
+      var actions = element("div"); actions.className = "sidebar-actions";
+      var button = element("button", "Show on map"); button.type = "button";
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", function () { if (selected === button) clearFocus(true); else focus(group, button); });
+      actions.appendChild(button); card.appendChild(actions);
+      var detail = element("details");
+      detail.appendChild(element("summary", "Callsites (" + group.calls.length + ")"));
+      var list = element("ul"); list.className = "recursion-calls";
+      group.calls.forEach(function (call) {
+        var item = element("li", call.caller + " → " + call.target);
+        if (call.file) item.appendChild(element("small", call.file + (call.line ? ":" + call.line : "")));
+        list.appendChild(item);
+      });
+      detail.appendChild(list); card.appendChild(detail); results.appendChild(card);
+    });
+  }
+  clear.addEventListener("click", function () { clearFocus(true); });
+  scan.addEventListener("click", function () {
+    var mine = ++generation;
+    clearFocus(false); results.replaceChildren(); scan.disabled = true;
+    status.textContent = "Reviewing captured calls…";
+    run().then(function (review) { if (mine === generation) render(review); })
+      .catch(function (error) { if (mine === generation) status.textContent = "Review unavailable. " + error.message; })
+      .finally(function () { if (mine === generation) scan.disabled = false; });
+  });
+  return {
+    ready: function () { scan.disabled = false; },
+    reset: function () {
+      generation++; clearFocus(false); results.replaceChildren(); scan.disabled = true; status.textContent = "";
+    }
+  };
 }
 var MEASUREMENT_HEAT = null, MEASUREMENT_PICK = null;
 function measurementDetail(id) {
@@ -2998,8 +3146,6 @@ function setupEntryEffectsUI(query) {
       query({ op: "effects", phase: phase || undefined, category: category || undefined, page: { offset: effectOffset, limit: 100 } }),
       query({ op: "buildInventory", phase: phase || undefined, page: { offset: buildOffset, limit: 50 } })]).then(function (results) {
       if (mine !== inventoryGeneration) return; entries = results[0].entries; effects = results[1].effects; buildEvidence = results[2];
-      setFieldEvidence("entry-effects-panel", (entries.items || []).concat(effects.items || []).map(function (row) { return row.nodeId; }),
-        "Entries and effects on these pages");
       render();
     }).catch(function (e) { if (mine === inventoryGeneration) { error = String(e.message || e); render(); } });
   }
@@ -3214,12 +3360,15 @@ function mountRequestPaths(query, showPath, activate) {
           var label = node.display_path || node.path || node.label;
           return (paths.length ? paths : [null]).map(function (path) {
             var display = paths.length > 1 ? path : label;
-            var fn = { id: node.id, path: path, label: display,
+            var fn = { id: node.id, path: path, label: display, workspace: node.capture_scope === "workspace",
               search: (display + " " + (path || "") + " " + (node.source_file || "")).toLowerCase() };
             if (path) byPath.set(path, fn);
             return fn;
           });
-        }).sort(function (a, b) { return a.label.localeCompare(b.label); });
+        }).sort(function (a, b) {
+          return Number(b.workspace) - Number(a.workspace) || Number(!!b.path) - Number(!!a.path) ||
+            a.label.localeCompare(b.label);
+        });
       (model.calls || []).forEach(function (call) {
         if (!byPath.has(call.procedure)) return;
         if (!outgoing.has(call.procedure)) outgoing.set(call.procedure, new Set());
@@ -3823,6 +3972,14 @@ function flowWorkerMain() {
         self.postMessage({ type: "statechart_ready", generation: m.generation, statechart: model });
       return;
     }
+    if (m.type === "recursion_review" && model && m.generation === captureGeneration) {
+      try {
+        self.postMessage({ type: "recursion_result", generation: m.generation, result: ExecutionModel.recursionReview(model) });
+      } catch (error) {
+        self.postMessage({ type: "recursion_result", generation: m.generation, error: error.message });
+      }
+      return;
+    }
     if(m.type==="program_query"&&evidenceCore){var pq=++programQuery,pid=m.requestId,pc=m.catalogToken,pe=evidenceCore;
       Promise.resolve().then(function(){return pe.queryProgram(m.request,{cancelled:function(){return pq!==programQuery;}});}).then(function(result){if(pq===programQuery)self.postMessage({type:"program_result",requestId:pid,catalogToken:pc,result:result});}).catch(function(error){if(pq===programQuery)self.postMessage({type:"program_error",requestId:pid,catalogToken:pc,message:String(error.message||error),code:error.code});});return;
     }
@@ -3964,6 +4121,15 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
   var pins = [], root = null, generation = 0, catalogToken = 0, modelGeneration = 0,
     waterfallGeneration = 0, mode = false, paths = [];
   var modelPendingPins = [];
+  var recursionPending = null;
+  var recursionUI = mountRecursionReview(function () {
+    if (!ready) return Promise.reject(new Error("The capture is still indexing."));
+    if (!worker) return Promise.resolve().then(function () { return ExecutionModel.recursionReview(fallbackModel); });
+    return new Promise(function (resolve, reject) {
+      recursionPending = { resolve: resolve, reject: reject };
+      worker.postMessage({ type: "recursion_review", generation: catalogToken });
+    });
+  });
   var effectRequestId = 0, effectPending = new Map();
   function queryEntryEffects(request) {
     var mine = catalogToken;
@@ -4378,7 +4544,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
       requestPaths.setCatalog(setFunctionProjection(meta.overview, meta.statechart), meta.statechart);
     }
     renderPins(); renderSearch(); compute();
-    effectsUI.ready(); connectionUI.ready();
+    effectsUI.ready(); connectionUI.ready(); recursionUI.ready();
     if (!firstReady) { firstReady = true; onReady(meta); }
   }
   function startFallback(rawText) {
@@ -4417,6 +4583,11 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
     var request = rawText && typeof rawText === "object" ? rawText : null;
     generation++; catalogToken++; modelGeneration++; waterfallGeneration++; displayedAnalysis = null; resetEntryEffectHighlight();
     effectPending.forEach(function (pending) { pending.reject(new Error("Capture changed")); }); effectPending.clear();
+    recursionUI.reset();
+    if (recursionPending) {
+      recursionPending.reject(new Error("Capture changed"));
+      recursionPending = null;
+    }
     requestPaths.reset();
     cancelProgram();connectionUI.reset(); effectsUI.reset(); orderedUI.reset(); valuesUI.reset(); guardsUI.reset(); failuresUI.reset(); resourcesUI.reset(); revisionsUI.reset();candidatesUI.reset();measurementsUI.reset();commentsUI.reset(true);cancelCommentDetails();if(commentConfigPending){commentConfigPending.reject(new Error("Capture changed"));commentConfigPending=null;}commentConfigGeneration++;fallbackComments=null;fallbackMeasurements=null;revisionCaptures.clear();revisionCapture=null; fallbackEffects = null;
     showAnalysisEvidence(null);
@@ -4462,6 +4633,10 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
             catch (error) { capture.onError(error); }
           }
           else if (m.type === "ready" && m.generation === catalogToken) setCatalog(m);
+          else if (m.type === "recursion_result" && m.generation === catalogToken && recursionPending) {
+            var review = recursionPending; recursionPending = null;
+            if (m.error) review.reject(new Error(m.error)); else review.resolve(m.result);
+          }
           else if (m.type === "statechart_ready" && m.generation === catalogToken) {
             orderedViewModel = ARCH_MODEL = m.statechart;
             if (STATE_UI) STATE_UI.setData(m.statechart);
@@ -5459,6 +5634,8 @@ function bootCanvas(initialLayoutRequest) {
         });
       }
       if (ENTRY_EFFECT_ACTIVE) {
+        var reviewingRecursion = ENTRY_EFFECT_ACTIVE.owner?.panel === "recursion-panel";
+        var labelRecursion = reviewingRecursion && ENTRY_EFFECT_ACTIVE.nodes.size <= 12;
         ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 1.6 / transform.k; ctx.beginPath();
         links.forEach(function (l) {
           if (!ENTRY_EFFECT_ACTIVE.edges.has(l.source.id + "\t" + l.target.id) || !architectureLinkEnabled(l)) return;
@@ -5466,17 +5643,42 @@ function bootCanvas(initialLayoutRequest) {
           if (supplyVisibility && !supplyVisibility.edgePairs.has(l.source.id + "\t" + l.target.id)) return;
           if (l.source === l.target) { var radius = 7 / transform.k; ctx.moveTo(l.source.x, l.source.y - radius);
             ctx.arc(l.source.x, l.source.y - 2 * radius, radius, Math.PI * 0.5, Math.PI * 2); }
-          else { ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y); }
+          else {
+            ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y);
+            if (reviewingRecursion) drawRecursionArrow(l.source, l.target);
+          }
         }); ctx.stroke();
+        if (labelRecursion) {
+          ctx.font = "600 " + 12 / transform.k + "px system-ui";
+          ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+          ctx.strokeStyle = "#0e1116"; ctx.lineWidth = 3 / transform.k;
+        }
         nodes.forEach(function (n) {
           if (treeVisibleIds && !treeVisibleIds.has(n.id)) return;
           if (supplyVisibility && !supplyVisibility.visible.has(n.id)) return;
-          ctx.fillStyle = architectureNodeColor(n); ctx.beginPath(); ctx.arc(n.x, n.y, sizeOf(n.kind) * .7, 0, 6.2832); ctx.fill();
+          var radius = reviewingRecursion ? 5 / transform.k : sizeOf(n.kind) * .7;
+          ctx.fillStyle = architectureNodeColor(n); ctx.beginPath(); ctx.arc(n.x, n.y, radius, 0, 6.2832); ctx.fill();
+          if (labelRecursion) {
+            var label = (n.displayPath || n.label).split("::").pop();
+            var y = n.y - 9 / transform.k;
+            ctx.fillStyle = "#e6edf3";
+            ctx.strokeText(label, n.x, y, 140 / transform.k);
+            ctx.fillText(label, n.x, y, 140 / transform.k);
+          }
         });
       } else if (supplyVisibility) paintSupply();
       else { if (sel && !hideOthers) paint(false, 0.06); paint(true, requestPath.length ? 0.22 : 1); }
       if (requestPath.length) drawRequestPath();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function drawRecursionArrow(from, to) {
+      var dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy);
+      if (length * transform.k < 26) return;
+      var ux = dx / length, uy = dy / length, size = 7 / transform.k;
+      var x = from.x + dx * .7, y = from.y + dy * .7;
+      ctx.moveTo(x - size * (ux + uy / 2), y - size * (uy - ux / 2));
+      ctx.lineTo(x, y);
+      ctx.lineTo(x - size * (ux - uy / 2), y - size * (uy + ux / 2));
     }
     function drawRequestPath() {
       var visits = new Map(), scale = transform.k;

@@ -82,85 +82,84 @@ test('external fetch errors still report the graph URL and call onError', async 
   assert.match(overlay.textContent, /could not load graph.json.gz: offline/);
 });
 
-test('grouped navigation opens the map and request panel first and retains panel state', () => {
+test('grouped navigation keeps filters left and switches retained tools and node details on the right', () => {
   const start = html.indexOf('function mountSidebarNavigation(');
-  const end = html.indexOf('var MEASUREMENT_HEAT', start);
-  assert.ok(start >= 0 && end > start, 'sidebar navigation helper found');
-  const markup = html.slice(html.indexOf('<div id="sidebar-nav"'), html.indexOf('<div id="state-side"'));
-  const tabs = Array.from(markup.matchAll(/<button id="(sidebar-[^"]+)"[^>]*aria-label="([^"]+)" aria-controls="([^"]+)"/g),
-    ([, id, label, panel]) => ({
-      id, panel, listeners: {}, attributes: { 'aria-controls': panel, 'aria-label': label },
-      getAttribute(name) { return this.attributes[name]; },
-      setAttribute(name, value) { this.attributes[name] = value; },
-      addEventListener(name, handler) { this.listeners[name] = handler; },
-      focus() { this.focused = true; }
-    }));
-  assert.equal(tabs.length, 14);
-  assert.deepEqual(tabs.slice(0, 4).map(tab => tab.panel),
-    ['graph-panel', 'request-panel', 'call-paths-panel', 'ordered-path-panel']);
-  assert.match(html, /<aside id="request-panel"[^>]* hidden>/);
-  assert.deepEqual(Array.from(markup.matchAll(/class="nav-section" role="group" aria-label="([^"]+)"/g),
-    match => match[1]), ['Requests', 'Analysis', 'Evidence']);
-  const side = { scrollTop: 27 };
-  const networkDescription = { hidden: false };
-  const requestDescription = { hidden: true };
-  const requestSearch = { focus() { this.focused = true; } };
-  const panels = new Map(tabs.map((tab, index) => {
-    assert.ok(html.includes('id="' + tab.panel + '"'), 'tab controls a real panel');
-    return [tab.panel, { id: tab.panel, hidden: index !== 0 }];
-  }));
-  const doc = { getElementById(id) {
-    if (id === 'side') return side;
-    if (id === 'network-description') return networkDescription;
-    if (id === 'request-description') return requestDescription;
-    if (id === 'request-search') return requestSearch;
-    if (id === 'sidebar-nav') return { querySelectorAll: () => tabs };
-    return panels.get(id);
-  } };
+  const end = html.indexOf('function mountRecursionReview(', start);
+  const get = (id, hidden = true) => ({
+    id, hidden, listeners: {}, attributes: {},
+    getAttribute(name) { return this.attributes[name]; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, handler) { this.listeners[name] = handler; },
+    focus() { this.focused = true; }
+  });
+  const nav = html.slice(html.indexOf('<div id="sidebar-nav"'), html.indexOf('<div id="left-sidebar"'));
+  const tabs = Array.from(nav.matchAll(/<button id="([^"]+)"[^>]*aria-label="([^"]+)" aria-controls="([^"]+)"/g),
+    ([, id, label, panel]) => Object.assign(get(id), { attributes: { 'aria-controls': panel, 'aria-label': label } }));
+  assert.deepEqual(tabs.map(tab => tab.attributes['aria-label']), ['Network map', 'Paths', 'Code quality', 'Evidence']);
+  const right = html.slice(html.indexOf('<aside id="inspector"'), html.indexOf('</aside>'));
+  const nodes = new Map(['inspector', 'inspector-content', 'inspector-title', 'inspector-views',
+    'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel'].map(id => [id, get(id)]));
+  const graph = get('graph-panel', false);
+  assert.ok(html.indexOf('id="graph-panel"') < html.indexOf('<div id="stage"'));
+  nodes.set(graph.id, graph);
+  const panels = [];
+  for (const tab of tabs.slice(1)) {
+    const id = tab.attributes['aria-controls'];
+    const start = right.indexOf('<div id="' + id + '"');
+    const markup = right.slice(start, right.indexOf('</select>', start));
+    const options = Array.from(markup.matchAll(/<option value="([^"]+)"/g), ([, value]) => ({ value }));
+    assert.ok(options.length > 0);
+    const menu = Object.assign(get(id + '-select'), { options, value: options[0].value });
+    nodes.set(id, Object.assign(get(id), { querySelector: () => menu, menu }));
+    for (const { value } of options) {
+      assert.ok(right.includes('<section id="' + value + '"'));
+      const panel = get(value);
+      panels.push(panel);
+      nodes.set(value, panel);
+    }
+  }
+  assert.equal(panels.length, 14);
+  const doc = { getElementById: id => id === 'sidebar-nav' ? { querySelectorAll: () => tabs } : nodes.get(id) };
   const context = {};
   vm.runInNewContext(html.slice(start, end), context);
   const changes = [];
   const open = context.mountSidebarNavigation(doc, panel => changes.push(panel));
-  const active = () => Array.from(panels.values()).filter(panel => !panel.hidden).map(panel => panel.id);
-  const comments = tabs.find(tab => tab.panel === 'comments-panel');
-  assert.deepEqual(active(), ['graph-panel']);
-  comments.listeners.click();
-  assert.deepEqual(active(), ['comments-panel']);
-  assert.equal(comments.title, 'Comments and documentation');
-  assert.equal(comments.attributes['aria-selected'], 'true');
-  assert.equal(comments.tabIndex, 0);
-  assert.equal(side.scrollTop, 0);
-  side.scrollTop = 85;
+  const shown = () => panels.filter(panel => !panel.hidden).map(panel => panel.id);
+  const scroller = nodes.get('inspector-content');
   let prevented = false;
-  comments.listeners.keydown({ key: 'Home', preventDefault() { prevented = true; } });
-  assert.deepEqual(active(), ['graph-panel']);
-  assert.equal(networkDescription.hidden, false);
-  assert.equal(side.scrollTop, 27);
-  assert.ok(prevented && tabs[0].focused);
-  open('comments-panel');
-  assert.equal(side.scrollTop, 85);
-  open('ordered-path-panel');
-  assert.deepEqual(active(), ['ordered-path-panel']);
-  assert.equal(comments.tabIndex, -1);
-  open('graph-panel');
-  tabs[0].listeners.keydown({ key: 'ArrowDown', preventDefault() {} });
-  assert.deepEqual(active(), ['graph-panel', 'request-panel'], 'the request tab opens its picker beside the map controls');
+  tabs[0].listeners.keydown({ key: 'ArrowDown', preventDefault() { prevented = true; } });
+  assert.ok(prevented && tabs[1].focused);
+  assert.deepEqual(shown(), ['request-panel']);
+  assert.equal(graph.hidden, false);
+  assert.equal(nodes.get('inspector').hidden, false);
   assert.equal(tabs[1].attributes['aria-selected'], 'true');
-  assert.ok(tabs[1].focused);
-  assert.equal(requestSearch.focused, undefined, 'arrow navigation retains focus on the tab');
+  const paths = nodes.get('paths-tools').menu;
+  paths.value = 'ordered-path-panel';
+  paths.listeners.change();
+  assert.deepEqual(shown(), ['ordered-path-panel']);
+  scroller.scrollTop = 85;
+  open('comments-panel');
+  assert.deepEqual(shown(), ['comments-panel']);
+  assert.equal(scroller.scrollTop, 0);
   tabs[1].listeners.click();
-  assert.ok(requestSearch.focused, 'activating Request path focuses its function picker');
-  assert.equal(networkDescription.hidden, true);
-  assert.equal(requestDescription.hidden, false);
+  assert.deepEqual(shown(), ['ordered-path-panel']);
+  assert.equal(scroller.scrollTop, 85);
+  open.showDetails(true);
+  assert.equal(nodes.get('inspector-tools').hidden, true);
+  assert.equal(nodes.get('node-details-panel').hidden, false);
+  nodes.get('inspector-show-tool').listeners.click();
+  assert.equal(nodes.get('inspector-tools').hidden, false);
+  assert.equal(scroller.scrollTop, 85);
   tabs[0].listeners.click();
-  assert.deepEqual(active(), ['graph-panel'], 'returning to Network map hides the request panel');
-  assert.equal(networkDescription.hidden, false);
-  assert.equal(requestDescription.hidden, true);
-  assert.deepEqual(changes, ['comments-panel', 'graph-panel', 'comments-panel', 'ordered-path-panel',
-    'graph-panel', 'request-panel', 'request-panel', 'graph-panel']);
+  assert.deepEqual(shown(), []);
+  assert.equal(nodes.get('node-details-panel').hidden, false);
+  open.showDetails(false);
+  assert.equal(nodes.get('inspector').hidden, true);
+  assert.equal(graph.hidden, false);
+  assert.deepEqual(changes, ['request-panel', 'ordered-path-panel', 'comments-panel', 'ordered-path-panel', 'graph-panel']);
 });
 
-test('each analysis tab intersects its data scope with the current graph filters', () => {
+test('tools keep the full filtered map until they have graph evidence', () => {
   const begin = html.indexOf('var FIELD_PANEL =');
   const end = html.indexOf('function mountSidebarNavigation(', begin);
   assert.ok(begin >= 0 && end > begin);
@@ -178,14 +177,12 @@ test('each analysis tab intersects its data scope with the current graph filters
     boundary: { kind: 'boundary' },
     type: { kind: 'struct', source_file: 'app.rs' }
   } };
-  assert.equal(Object.keys(context.FIELD_PANELS).length, 12);
+  assert.equal(Object.keys(context.FIELD_PANELS).length, 13);
   const base = new Set(['app', 'dep', 'run', 'helper', 'type']);
   const scope = (panel, evidence) => context.fieldScope(graph, panel, evidence, base);
   assert.equal(scope('graph-panel'), null);
-  assert.deepEqual(Array.from(scope('advisory-panel').visible), ['app', 'dep']);
-  assert.deepEqual(Array.from(scope('comments-panel').visible), ['run', 'type']);
-  assert.deepEqual(Array.from(scope('call-paths-panel').visible), ['run', 'helper']);
-  assert.deepEqual(Array.from(scope('ordered-path-panel').visible), ['run']);
+  for (const panel of Object.keys(context.FIELD_PANELS)) assert.equal(scope(panel), null);
+  assert.equal(scope('call-paths-panel', { nodes: new Set() }), null);
   assert.deepEqual(Array.from(scope('advisory-panel', { nodes: new Set(['package:dependency']) }).visible), ['dep']);
   assert.deepEqual(Array.from(scope('comments-panel', { nodes: new Set(['type']) }).visible), ['type']);
   context.FIELD_SCOPE = scope('call-paths-panel', {
@@ -200,7 +197,7 @@ test('each analysis tab intersects its data scope with the current graph filters
   assert.ok(!context.architectureLinkEnabled({ source: 'run', target: 'helper', cat: 'call' }));
   assert.deepEqual(Array.from(base), ['app', 'dep', 'run', 'helper', 'type']);
   let activations = 0;
-  Object.assign(context, { G: null, ARCH_ACTIVE: false, applyTreeVisibility() {},
+  Object.assign(context, { G: null, UIAPI: null, ARCH_ACTIVE: false, applyTreeVisibility() {},
     FLOW_UI: { activateArchitecture() { activations++; } } });
   context.showFieldPanel('comments-panel');
   assert.equal(activations, 0, 'early tabs do not start a second graph load');
@@ -326,7 +323,10 @@ test('the execution worker loads the capture once and posts Architecture before 
       },
       applyModelTargets() {}
     },
-    ExecutionModel: { build: () => model },
+    ExecutionModel: { build: () => model, recursionReview(value) {
+      assert.equal(value, model, 'quality review uses the full worker model');
+      return { procedures: 1, groups: [] };
+    } },
     ExecutionModelView: { layout: model => model },
     AnalysisEvidence: { create(data, options) {
       assert.equal(data, graph);
@@ -358,6 +358,11 @@ test('the execution worker loads the capture once and posts Architecture before 
   await context.self.onmessage({ data: { type: 'statechart_request', generation: 1 } });
   assert.equal(messages[2].type, 'statechart_ready');
   assert.equal(messages[2].statechart, model);
+  await context.self.onmessage({ data: { type: 'recursion_review', generation: 0 } });
+  assert.equal(messages.length, 3);
+  await context.self.onmessage({ data: { type: 'recursion_review', generation: 1 } });
+  assert.equal(messages[3].type, 'recursion_result');
+  assert.equal(messages[3].result.procedures, 1);
 });
 
 test('flow view starts a single transfer and replays queued actions against complete data', () => {

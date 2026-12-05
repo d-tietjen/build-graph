@@ -114,9 +114,7 @@
   function source(node) {
     return { source_file: node.source_file || null, source_location: node.source_location || null };
   }
-  function disconnectedRoots(procedures, calls, application) {
-    // One representative of each source SCC covers an isolated recursion
-    // region that a simple zero-indegree search would omit.
+  function callComponents(procedures, calls) {
     var ids = procedures.map(function (p) { return p.id; }).sort();
     var next = new Map(ids.map(function (id) { return [id, []]; }));
     var prev = new Map(ids.map(function (id) { return [id, []]; }));
@@ -148,6 +146,11 @@
       }
       members.push(group.sort());
     });
+    return { members: members, component: component, next: next };
+  }
+  function disconnectedRoots(procedures, calls, application) {
+    // One representative of each source component also covers isolated recursion.
+    var { members, component, next } = callComponents(procedures, calls);
     var incoming = new Set();
     next.forEach(function (children, id) { children.forEach(function (child) {
       if (component.get(id) !== component.get(child)) incoming.add(component.get(child));
@@ -155,6 +158,66 @@
     var app = new Set(application);
     return members.filter(function (group, index) { return !incoming.has(index) && !group.some(function (id) { return app.has(id); }); })
       .map(function (group) { return group[0]; }).sort();
+  }
+  function recursionReview(model) {
+    var nodes = new Map(model.nodes.map(function (node) { return [node.id, node]; }));
+    var procedures = new Map(model.procedures.map(function (procedure) { return [procedure.id, procedure]; }));
+    var successors = new Map(model.nodes.map(function (node) { return [node.id, []]; }));
+    model.edges.forEach(function (edge) {
+      if (edge.kind === 'normal' || edge.kind === 'return' ||
+          edge.kind === 'continuation' && edge.action === 'normal') successors.get(edge.from).push(edge.to);
+    });
+    model.calls.forEach(function (call) {
+      if (call.tail) successors.get(call.from).push(procedures.get(call.procedure).normalExit);
+    });
+    function reachable(entry, barriers) {
+      var seen = new Set(), pending = [entry];
+      while (pending.length) {
+        var id = pending.pop();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (barriers && barriers.has(id)) continue;
+        successors.get(id).forEach(function (target) { pending.push(target); });
+      }
+      return seen;
+    }
+    var normalPaths = new Map(model.procedures.map(function (procedure) {
+      return [procedure.id, reachable(procedure.entry)];
+    }));
+    var direct = model.calls.filter(function (call) {
+      return (call.directKey || call.calleeId) && !call.unknown && call.callbackParameter === null &&
+        (call.resolution === 'idMatched' || call.resolution === 'pathMatched') &&
+        call.targets.length === 1 && normalPaths.get(call.procedure).has(call.from);
+    });
+    var { members, component } = callComponents(model.procedures, direct);
+    var internal = members.map(function () { return []; });
+    direct.forEach(function (call) {
+      var index = component.get(call.procedure);
+      if (index === component.get(call.targets[0])) internal[index].push(call);
+    });
+    var workspace = model.procedures.some(function (procedure) { return procedure.capture_scope === 'workspace'; });
+    var groups = [];
+    members.forEach(function (ids, index) {
+      var calls = internal[index];
+      if (!calls.length || workspace && !ids.some(function (id) {
+        return procedures.get(id).capture_scope === 'workspace';
+      })) return;
+      var barriers = new Map(ids.map(function (id) { return [id, new Set()]; }));
+      calls.forEach(function (call) { barriers.get(call.procedure).add(call.from); });
+      var requiresRecursion = ids.every(function (id) {
+        var procedure = procedures.get(id);
+        return normalPaths.get(id).has(procedure.normalExit) &&
+          !reachable(procedure.entry, barriers.get(id)).has(procedure.normalExit);
+      });
+      groups.push({ members: ids, requiresRecursion: requiresRecursion, calls: calls.map(function (call) {
+        var node = nodes.get(call.from);
+        return { caller: call.procedure, target: call.targets[0], file: node.source_file, line: node.source_location };
+      }) });
+    });
+    groups.sort(function (a, b) {
+      return Number(b.requiresRecursion) - Number(a.requiresRecursion) || a.members[0].localeCompare(b.members[0]);
+    });
+    return { procedures: model.procedures.length, workspace: workspace, groups: groups };
   }
   function possibleCallbackTargets(procedures, calls) {
     // This union is for the unpinned diagram only. Analyze retains the
@@ -1053,5 +1116,6 @@
         work: work, states: stateCount, limits: limits, timeoutMs: query.timeoutMs || 2000 } };
   }
 
-  return { build: build, analyze: analyze, analyzeOrdered: analyzeOrdered, disconnectedRoots: disconnectedRoots };
+  return { build: build, analyze: analyze, analyzeOrdered: analyzeOrdered, disconnectedRoots: disconnectedRoots,
+    recursionReview: recursionReview };
 });

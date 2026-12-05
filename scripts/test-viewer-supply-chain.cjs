@@ -143,7 +143,7 @@ const sideContext = { G: graph, UIAPI: null, ARCH_FOCUS_ID: null, Map, Set,
     contains: '#fff', use: '#fff', impl: '#fff', struct: '#fff' },
   document: { createElement: domNode, getElementById(id) { return sidebar[id]; },
     querySelectorAll(selector) {
-      const box = selector.includes('cratelist') ? sidebar.cratelist : sidebar.kindlist;
+      const box = selector.includes('cratelist') ? sourceRows() : sidebar.kindlist;
       return box.children.filter(node => node.className.includes('row'));
     } },
   relCat: context.relCat, treeIcon() { return ''; }, hideDetail() {}, refreshFunctionFocus() {}
@@ -159,7 +159,8 @@ sideContext.mountUI(sideApi);
 const canonical = sideContext.G;
 assert.equal(sideContext.G, canonical);
 assert.ok(visibleIds.has('appModule'), 'the Field includes structural nodes by default');
-function row(key) { return sidebar.cratelist.children.find(node => node.getAttribute('data-v') === key); }
+function sourceRows() { return sidebar.cratelist.children.find(node => node.className === 'source-tree-rows'); }
+function row(key) { return sourceRows().children.find(node => node.getAttribute('data-v') === key); }
 function eye(key) { return row(key).children.find(node => node.className.startsWith('tree-eye')); }
 function action(label) { return sidebar.cratelist.children[1].children.find(node => node.textContent === label); }
 assert.ok(row('package:B') && row('package:C') && row('native:libcrypto.so'));

@@ -34,6 +34,26 @@ function readGraph(path) {
 }
 function active(result, type, id) { return result[type].includes(id); }
 
+test('recursion review prioritizes direct cycles whose members have no alternate normal return', () => {
+  const branch = block('bb0', 'switch', [successor('bb1'), successor('bb2')]);
+  const model = Model.build(graph(
+    fn('app::run', [call('bb0', 'app::a', 'bb1'), block('bb1', 'return')]),
+    fn('app::a', [call('bb0', 'app::b', 'bb1'), block('bb1', 'return')]),
+    fn('app::b', [call('bb0', 'app::a', 'bb1'), block('bb1', 'return')]),
+    fn('app::count', [branch, call('bb1', 'app::count', 'bb2'), block('bb2', 'return')]),
+    fn('app::unreachable', [block('bb0', 'return'), call('bb1', 'app::unreachable', 'bb0')]),
+    fn('app::indirect', [call('bb0', null, 'bb1', { callee_targets: ['app::indirect'] }), block('bb1', 'return')])
+  ));
+  const review = Model.recursionReview(model);
+  assert.equal(review.procedures, 6);
+  assert.deepEqual(review.groups.map(group => [group.members, group.requiresRecursion]), [
+    [['app::a', 'app::b'], true], [['app::count'], false]
+  ]);
+  assert.deepEqual(review.groups[0].calls.map(({ caller, target, file, line }) => [caller, target, file, line]), [
+    ['app::a', 'app::b', 'src/lib.rs', 1], ['app::b', 'app::a', 'src/lib.rs', 1]
+  ]);
+});
+
 test('dependency package filters repeated compiler IDs and native symbols remain opaque', async () => {
   const a = withFunctionId(fn('dep[pkg-a]::parse', [block('bb0', 'return')]), 'shared-id');
   const b = withFunctionId(fn('dep[pkg-b]::parse', [block('bb0', 'return')]), 'shared-id');
