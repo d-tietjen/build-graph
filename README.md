@@ -86,12 +86,11 @@ positions, using Metal on supported Macs and the Rust CPU solver elsewhere.
 Viewer assets are bundled for offline use. Press Ctrl-C to stop the server.
 Small `graph.html` exports also open directly with browser placement.
 
-- Open **Graph controls** to switch between **Field** and **Function graph**,
-  choose a layout, or adjust package visibility.
-- Select a function to see its callers and callees. Use **Call paths** to find
-  the captured routes between two functions.
-- Open **Execution flow** for the full captured statechart. Use **Flamegraph**
-  or **UML sequence** on a function to inspect a bounded request variant.
+- Use **Graph controls** to filter packages, nodes, and edges on the Network map.
+- Select a function in **Request path** and choose a dependent function to see
+  a numbered call order on the map.
+- Use **Call paths** for routes between two functions, or open a function's
+  **Flamegraph** or **UML sequence** for a bounded request variant.
 
 The [viewer walkthrough](docs/cli-reference.md#explore-the-viewer) covers every
 sidebar tab and explains how to read the results.

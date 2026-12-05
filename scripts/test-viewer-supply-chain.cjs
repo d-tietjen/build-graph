@@ -155,21 +155,13 @@ const sideApi = { select(ids) { selection = Array.from(ids); }, clear() { select
 sideContext.mountUI(sideApi);
 const canonical = sideContext.G;
 function controls() { return sidebar['architecture-controls']; }
-function controlSelect(label) { return controls().children.find(node => node.tagName === 'select' &&
-  node.getAttribute('aria-label') === label); }
-assert.ok(controlSelect('Architecture preset') && controlSelect('Architecture layout'),
-  'Preset and Layout are named native controls in the sidebar');
+assert.equal(controls().children.filter(node => node.tagName === 'select').length, 0,
+  'the Field and Network choices are fixed');
+assert.ok(controls().children.some(node => node.textContent === 'Network layout'));
 assert.equal(controls().children.filter(node => node.tagName === 'details').length, 2,
-  'node and connection settings are collapsed below the folder tree controls');
-controlSelect('Architecture preset').value = 'function';
-controlSelect('Architecture preset').listeners.change();
-assert.equal(sideContext.G, canonical, 'preset keeps one canonical graph object');
-assert.ok(!visibleIds.has('appModule') && visibleIds.has('depFn') && visibleIds.has('sysrootBoundary'),
-  'Function preset is a visibility mask and keeps dependency/sysroot functions');
-controlSelect('Architecture preset').value = 'field';
-controlSelect('Architecture preset').listeners.change();
+  'node and connection filters remain available');
 assert.equal(sideContext.G, canonical);
-assert.ok(visibleIds.has('appModule'), 'Field preset restores structural nodes');
+assert.ok(visibleIds.has('appModule'), 'the Field includes structural nodes by default');
 function row(key) { return sidebar.cratelist.children.find(node => node.getAttribute('data-v') === key); }
 function eye(key) { return row(key).children.find(node => node.className.startsWith('tree-eye')); }
 function action(label) { return sidebar.cratelist.children[1].children.find(node => node.textContent === label); }

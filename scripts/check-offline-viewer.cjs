@@ -62,6 +62,24 @@ async function check() {
     await page.locator('#cv').waitFor({ state: 'visible' });
     await page.waitForFunction(() => window.forceStarts > 0);
     assert.match(await page.locator('#capture-coverage').textContent(), /captured/);
+    assert.equal(await page.locator('#architecture-controls select').count(), 0);
+    assert.match(await page.locator('#architecture-controls').textContent(), /Network layout/);
+
+    // Use a real compiled capture to exercise the same request query and map in
+    // standalone mode, without depending on a server or an external script.
+    await page.locator("#request-search").fill("ordered_fixture::ordered");
+    await page.getByRole("button", { name: /ordered$/ }).click();
+    assert.equal(await page.locator("#request-dependencies").evaluate(details => details.open), true);
+    const dependents = await page.locator("#request-target option").allTextContents();
+    assert.ok(dependents.some(name => name.endsWith("::sink")));
+    await page.locator("#request-target").selectOption("ordered_fixture::sink");
+    await page.waitForFunction(() => document.querySelector("#request-status").textContent.startsWith("One recorded"));
+    const calls = await page.locator("#request-order li").allTextContents();
+    assert.match(calls.join("\n"), /ordered[\s\S]*source[\s\S]*identity[\s\S]*sink/);
+    assert.equal(await page.locator("#cv").isVisible(), true);
+    assert.equal(await page.locator("#stage").evaluate(stage => stage.classList.contains("state-active")), false);
+    await page.getByRole("button", { name: "Clear path", exact: true }).click();
+    assert.equal(await page.locator("#request-order li").count(), 0);
 
     const native = startViewer(capture);
     viewers.push(native.child);

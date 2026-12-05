@@ -128,10 +128,9 @@ placement available when the server cannot provide it.
 
 ### Browse Structure and Calls
 
-In **Graph controls**, choose **Field** to show architecture relationships or
-**Function graph** to focus on callable nodes and directed edges. Choose
-**Network**, **Radial**, or **Tree · left to right** to arrange the graph. Node
-and connection type filters refine the preset. The package tree groups Rust
+The Field uses the **Network** layout for architecture relationships and
+directed calls. The node and connection type filters in **Graph controls**
+let you narrow what the map displays. The package tree groups Rust
 toolchain code, workspace code, and dependencies. Select a folder to focus it,
 or use its eye icon to change visibility. **Show all** and **Hide all** reset
 folder visibility. Use the minimap to navigate while keeping the main zoom.
@@ -151,8 +150,18 @@ coverage before deciding whether an isolated callable is unused.
 
 ### Explore Execution
 
-**Execution flow** opens the statechart for every recorded MIR block and
-successor in the selected build configuration. Zoom into a procedure to see
+The **Request path** panel sits beside the Network map. Search for a function,
+then select it to expand its transitive callees. Choose a dependent function
+to see a numbered call order on the same map. The numbered list includes the
+source location when capture provides one. A repeated node is marked with a
+plus on the map and appears once per call in the list.
+
+The map shows one compiler-derived path prefix through the selected callee.
+The dropdown lists recorded candidates, and unavailable bodies are marked
+explicitly. Alternate branches can have different call orders.
+
+From **Ordered paths**, choose **Open execution flow** to inspect recorded MIR blocks and
+successors in the selected build configuration. Zoom into a procedure to see
 branches, loops, calls, returns, and unwind paths. Pin multiple procedures to
 highlight recorded routes that include all pins. Binary entry points anchor
 application flow. External or dynamic calls remain marked where their target
