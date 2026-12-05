@@ -62,6 +62,17 @@ async function check() {
     await page.locator('#cv').waitFor({ state: 'visible' });
     await page.waitForFunction(() => window.forceStarts > 0);
     assert.match(await page.locator('#capture-coverage').textContent(), /captured/);
+    const toolbar = page.locator('.architecture-bar');
+    assert.match(await toolbar.locator('summary').getAttribute('title'), /coverage is limited/);
+    assert.match(await toolbar.getByRole('button', { name: 'fit', exact: true }).getAttribute('title'), /visible graph/);
+    assert.match(await toolbar.getByRole('button', { name: 'fit sel', exact: true }).getAttribute('title'), /current selection/);
+    const hideOthers = toolbar.getByRole('button', { name: 'hide others', exact: true });
+    assert.match(await hideOthers.getAttribute('title'), /^Hide nodes/);
+    await hideOthers.click();
+    const showOthers = toolbar.getByRole('button', { name: 'show others', exact: true });
+    assert.match(await showOthers.getAttribute('title'), /^Show nodes/);
+    await showOthers.click();
+    assert.match(await hideOthers.getAttribute('title'), /^Hide nodes/);
     assert.equal(await page.getByText('Graph controls', { exact: true }).count(), 0);
     assert.equal(await page.locator('#network-description').isVisible(), true);
     assert.equal(await page.getByRole('heading', { name: 'Packages and source files', exact: true }).isVisible(), true);

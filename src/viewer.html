@@ -1348,6 +1348,7 @@ function controlBar(stage) {
   var coverage = document.createElement("details"); coverage.id = "function-coverage";
   coverage.style.cssText = "max-width:480px;font-size:11px;color:#c9d1d9;";
   var summary = document.createElement("summary"); summary.textContent = "Capture coverage";
+  summary.title = "See what this build captured and where coverage is limited.";
   var detail = document.createElement("div"); detail.id = "function-coverage-detail";
   detail.textContent = ARCH_COVERAGE_TEXT;
   detail.style.cssText = "position:absolute;right:0;top:30px;max-width:480px;padding:8px;background:#161b22;border:1px solid #30363d;border-radius:6px;line-height:1.5;";
@@ -5491,6 +5492,7 @@ function bootCanvas(initialLayoutRequest) {
       fitSelection: function () { fitVisible(); },
       setIsolation: function (active) {
         hideOthers = active; hob.textContent = active ? "show others" : "hide others";
+        hob.title = active ? "Show nodes outside the current selection." : "Hide nodes outside the current selection.";
         draw(); if (minimap) minimap.refreshViewport();
       },
       setSupplyChainScope: function (ids) {
@@ -5565,9 +5567,15 @@ function bootCanvas(initialLayoutRequest) {
         if (visible.length) applyFit(visible); else draw();
       }
     }
-    bar.appendChild(mkbtn("fit", fitVisible));
-    bar.appendChild(mkbtn("fit sel", function () { fitVisible(); }));
-    var hob = mkbtn("hide others", function () { hideOthers = !hideOthers; hob.textContent = hideOthers ? "show others" : "hide others"; draw(); }); bar.appendChild(hob);
+    var fit = mkbtn("fit", fitVisible);
+    fit.title = "Zoom to fit the visible graph.";
+    bar.appendChild(fit);
+    var fitSel = mkbtn("fit sel", fitVisible);
+    fitSel.title = "Fit the visible graph. Use Hide others to frame only the current selection.";
+    bar.appendChild(fitSel);
+    var hob = mkbtn("hide others", function () { api.setIsolation(!hideOthers); });
+    hob.title = "Hide nodes outside the current selection.";
+    bar.appendChild(hob);
     mountUI(api);
     openInitialFocus();
     api.setActive(ARCH_ACTIVE);
