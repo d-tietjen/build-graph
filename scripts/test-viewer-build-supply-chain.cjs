@@ -290,7 +290,8 @@ if (process.env.BUILD_SUPPLY_CAPTURE) test('actual emitted compiler capture buil
       [n.id, n.attributes.symbol_id].includes(root.nodeId));
     assert.equal(rootBodies.length, 1, 'emitted compiler entry owns one exact captured build body');
     for (const callee of ['std::fs::write', 'std::process::Command::status', 'std::env::var_os']) {
-      const calls = JSON.parse(rootBodies[0].attributes.flow).blocks.filter(b => b.callee === callee);
+      const calls = JSON.parse(rootBodies[0].attributes.flow).blocks.filter(b =>
+        (b.callee_display || b.callee) === callee);
       assert(calls.length, 'emitted real build body calls ' + callee);
       for (const call of calls) {
         assert.equal(call.callee_crate, 'std');

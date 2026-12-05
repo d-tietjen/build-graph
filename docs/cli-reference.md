@@ -160,6 +160,10 @@ The map shows one compiler-derived path prefix through the selected callee.
 The dropdown lists recorded candidates, and unavailable bodies are marked
 explicitly. Alternate branches can have different call orders.
 
+Driver captures include optimized MIR that rustc exposes for direct calls
+into its loaded toolchain libraries. These bodies can include inlined code,
+and calls with unavailable MIR remain graph boundaries.
+
 From **Ordered paths**, choose **Open execution flow** to inspect recorded MIR blocks and
 successors in the selected build configuration. Zoom into a procedure to see
 branches, loops, calls, returns, and unwind paths. Pin multiple procedures to

@@ -341,7 +341,7 @@ if (process.env.BUILD_SUPPLY_CAPTURE) test('actual controlled compiler capture e
   assert.equal(scriptBodies.length, 1, 'selected compiler entry owns one exact captured build body');
   const scriptBody = JSON.parse(scriptBodies[0].attributes.flow);
   for (const callee of ['std::fs::write', 'std::process::Command::status', 'std::env::var_os']) {
-    const calls = scriptBody.blocks.filter(b => b.callee === callee);
+    const calls = scriptBody.blocks.filter(b => (b.callee_display || b.callee) === callee);
     assert(calls.length, 'real build body calls ' + callee);
     for (const call of calls) {
       assert.equal(call.callee_crate, 'std');

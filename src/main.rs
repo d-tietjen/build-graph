@@ -46,6 +46,7 @@ use clap::{Args, Parser, Subcommand};
 /// Override with `--nightly` if you built the driver against another.
 #[cfg(feature = "rustc-driver")]
 const DEFAULT_DRIVER_NIGHTLY: &str = "nightly-2026-02-27";
+const DRIVER_FLOWS_DIR: &str = "driver-flows-v12";
 
 #[derive(Parser)]
 #[command(
@@ -838,7 +839,7 @@ fn driver_input_fingerprint(
         }
     }
     let mut sources = HashSet::new();
-    if let Ok(entries) = std::fs::read_dir(out.join("driver-flows-v11")) {
+    if let Ok(entries) = std::fs::read_dir(out.join(DRIVER_FLOWS_DIR)) {
         for entry in entries.flatten() {
             if entry.path().extension().and_then(|ext| ext.to_str()) != Some("json") {
                 continue;
@@ -1264,7 +1265,7 @@ fn run_extract_observed_with_scope(
     let retain_capture_summary = c.driver_requested()
         && driver_layer_valid
         && out.join("driver-import-report-v1.json").is_file()
-        && std::fs::read_dir(out.join("driver-flows-v11"))
+        && std::fs::read_dir(out.join(DRIVER_FLOWS_DIR))
             .ok()
             .is_some_and(|entries| {
                 entries.flatten().any(|entry| {

@@ -598,7 +598,7 @@ function buildSourceTree(nodes, crateNames, crateColor) {
   });
   nodes.forEach(function (n) {
     var packageId = n.packageId || n.package_id, root;
-    if (!packageId && n.language !== "native" && SUPPLY_INDEX) {
+    if (!packageId && n.captureScope !== "toolchain_metadata" && n.language !== "native" && SUPPLY_INDEX) {
       var ownership = SUPPLY_INDEX.ownership(n);
       if (ownership.packageIds.length === 1 && ownership.status === "legacy" &&
           packageById.get(ownership.packageIds[0]) &&
@@ -747,6 +747,7 @@ function supplyPackageType(pkg) {
   return "external source unknown";
 }
 function packageDescription(node) {
+  if (node.captureScope === "toolchain_metadata") return "Rust toolchain";
   if (node.packageRole === "ffi_declaration" || node.nativeBoundaryKind === "ffi_symbol")
     return "FFI declaration · implementation unavailable";
   if ((node.language === "native" || node.kind === "native_library" ||
@@ -775,6 +776,7 @@ function declarationDescription(node) {
     "exact package " + id) + " · native implementation package unknown";
 }
 function bodyDescription(node) {
+  if (node.captureScope === "toolchain_metadata") return "Optimized MIR from toolchain metadata";
   if (node.packageRole === "ffi_declaration" || node.nativeBoundaryKind === "ffi_symbol")
     return "FFI symbol declaration · native implementation unavailable · MIR unavailable";
   if (node.language === "native") return node.bodyStatus === "native_disassembly" ?
@@ -842,10 +844,14 @@ function setFunctionProjection(overview, model) {
   ARCH_PROJECTION = ArchitectureOrganization.project(overview, model);
   var coverage = model.coverage || {}, bodies = coverage.bodyMapping || {}, symbols = coverage.bodySymbols || {};
   var calls = coverage.callsiteResolution || {};
+  var toolchainBodies = (model.procedures || []).filter(function (procedure) {
+    return procedure.capture_scope === "toolchain_metadata";
+  }).length;
   var coverageBox = document.getElementById("function-coverage-detail");
   ARCH_COVERAGE_TEXT =
     "Flow bodies imported " + (bodies.imported || 0) + "/" + (bodies.total || 0) +
     " · MIR bodies " + (bodies.mirImported || 0) + "/" + (bodies.imported || 0) +
+    (toolchainBodies ? " (" + toolchainBodies + " optimized toolchain bodies)" : "") +
     " · symbol linked " + (symbols.linked || 0) + "/" + (symbols.total || 0) +
     " (" + (symbols.eligibleWithBody || 0) + " body eligible, " + (symbols.declarationWithoutBody || 0) +
     " declarations, " + (symbols.unknownBodyStatus || 0) + " body status unknown)" +
@@ -867,6 +873,7 @@ function setFunctionProjection(overview, model) {
       source_location: n.source_location, attributes: { kind: n.kind === "closure" ? "function" : n.kind,
         crate: n.crate, path: n.path, display_path: n.display_path,
         package_id: n.package_id, capture_scope: n.capture_scope, language: n.language,
+        toolchain_artifact: n.toolchain_artifact,
         body_status: n.body_status, native_symbol: n.native_symbol,
         native_artifact: n.native_artifact, native_library_id: n.native_library_id,
         native_direct_calls: n.native_direct_calls, native_call_diagnostics: n.native_call_diagnostics,
@@ -1085,6 +1092,7 @@ function buildG(data) {
       packageSource: a.package_source || null, workspaceMember: a.workspace_member === true || a.workspace_member === "true",
       captureScope: a.capture_scope || mappedFlow && mappedFlow.capture_scope || null,
       language: a.language || mappedFlow && mappedFlow.language || (flowOnly ? "rust" : null),
+      calleeArtifact: a.toolchain_artifact || null,
       bodyStatus: mappedFlow || flowOnly ? "captured_mir" : a.body_status || null, flowOnly: flowOnly,
       nativeSymbol: a.native_symbol || null, nativeArtifact: a.native_artifact || null,
       nativeLibraryId: a.native_library_id || null, nativeDirectCalls: a.native_direct_calls ?? null,

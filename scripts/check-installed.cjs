@@ -35,6 +35,7 @@ try {
     return matches[0].body.procedure;
   };
   const ordered = procedure('ordered'), source = procedure('source'), sink = procedure('sink');
+  const repeated = procedure('repeated');
   const paths = new Map(data.nodes.map(node => [node.id, node.attributes.path]));
   assert.ok(data.edges.some(edge => edge.relation === 'calls' &&
     paths.get(edge.source) === 'ordered' && paths.get(edge.target) === 'sink'));
@@ -48,6 +49,21 @@ try {
   assert.ok(JSON.stringify(result.witness).includes('lib.rs'));
   const replay = analyze(graph, { op: 'replay', replay: result.replay });
   assert.deepEqual(replay.witness, result.witness);
+
+  const repeatedBody = data.nodes.find(node => node.attributes.path === repeated && node.attributes.flow);
+  const wrappingCall = JSON.parse(repeatedBody.attributes.flow).blocks.find(block =>
+    block.callee_display?.endsWith('::wrapping_sub'));
+  assert.ok(wrappingCall, 'compiler captured the call to the toolchain wrapping_sub body');
+  const toolchainBody = data.nodes.find(node => node.attributes.path === wrappingCall.callee);
+  assert.equal(toolchainBody.attributes.capture_scope, 'toolchain_metadata');
+  assert.equal(toolchainBody.attributes.toolchain_artifact, wrappingCall.callee_artifact);
+  assert.equal(toolchainBody.attributes.function_id, wrappingCall.callee_id);
+  assert.equal(JSON.parse(toolchainBody.attributes.flow).compiler_function_id, wrappingCall.callee_compiler_id);
+  const toolchainRoute = analyze(graph, { op: 'orderedPath', function: repeated,
+    target: { kind: 'procedure', id: wrappingCall.callee } });
+  assert.ok(toolchainRoute.witness?.steps.some(step => step.target === wrappingCall.callee),
+    'ordered witness reaches the imported toolchain procedure');
+
   const gzipGraph = path.join(scratch, 'capture.gz');
   fs.writeFileSync(gzipGraph, zlib.gzipSync(fs.readFileSync(graph)));
   assert.deepEqual(analyze(gzipGraph, request).witness, result.witness);
