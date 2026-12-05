@@ -82,7 +82,7 @@ test('external fetch errors still report the graph URL and call onError', async 
   assert.match(overlay.textContent, /could not load graph.json.gz: offline/);
 });
 
-test('sidebar icons switch panels with clicks and keyboard while keeping panel state', () => {
+test('grouped navigation opens the map and request panel first and retains panel state', () => {
   const start = html.indexOf('function mountSidebarNavigation(');
   const end = html.indexOf('var MEASUREMENT_HEAT', start);
   assert.ok(start >= 0 && end > start, 'sidebar navigation helper found');
@@ -95,9 +95,14 @@ test('sidebar icons switch panels with clicks and keyboard while keeping panel s
       addEventListener(name, handler) { this.listeners[name] = handler; },
       focus() { this.focused = true; }
     }));
-  assert.equal(tabs.length, 13);
+  assert.equal(tabs.length, 14);
+  assert.deepEqual(tabs.slice(0, 4).map(tab => tab.panel),
+    ['graph-panel', 'request-panel', 'call-paths-panel', 'ordered-path-panel']);
+  assert.deepEqual(Array.from(markup.matchAll(/class="nav-section" role="group" aria-label="([^"]+)"/g),
+    match => match[1]), ['Requests', 'Analysis', 'Evidence']);
   const side = { scrollTop: 27 };
   const title = { textContent: 'Graph controls' };
+  const requestSearch = { focus() { this.focused = true; } };
   const panels = new Map(tabs.map((tab, index) => {
     assert.ok(html.includes('id="' + tab.panel + '"'), 'tab controls a real panel');
     return [tab.panel, { id: tab.panel, hidden: index !== 0 }];
@@ -105,6 +110,7 @@ test('sidebar icons switch panels with clicks and keyboard while keeping panel s
   const doc = { getElementById(id) {
     if (id === 'side') return side;
     if (id === 'sidebar-title') return title;
+    if (id === 'request-search') return requestSearch;
     if (id === 'sidebar-nav') return { querySelectorAll: () => tabs };
     return panels.get(id);
   } };
@@ -134,7 +140,17 @@ test('sidebar icons switch panels with clicks and keyboard while keeping panel s
   open('ordered-path-panel');
   assert.deepEqual(active(), ['ordered-path-panel']);
   assert.equal(comments.tabIndex, -1);
-  assert.deepEqual(changes, ['comments-panel', 'graph-panel', 'comments-panel', 'ordered-path-panel']);
+  open('graph-panel');
+  tabs[0].listeners.keydown({ key: 'ArrowDown', preventDefault() {} });
+  assert.deepEqual(active(), ['graph-panel'], 'the request tab keeps the map controls visible');
+  assert.equal(tabs[1].attributes['aria-selected'], 'true');
+  assert.ok(tabs[1].focused);
+  assert.equal(requestSearch.focused, undefined, 'arrow navigation retains focus on the tab');
+  tabs[1].listeners.click();
+  assert.ok(requestSearch.focused, 'activating Request path focuses its function picker');
+  assert.equal(title.textContent, 'Graph controls');
+  assert.deepEqual(changes, ['comments-panel', 'graph-panel', 'comments-panel', 'ordered-path-panel',
+    'graph-panel', 'request-panel', 'request-panel']);
 });
 
 test('each analysis tab intersects its data scope with the current graph filters', () => {

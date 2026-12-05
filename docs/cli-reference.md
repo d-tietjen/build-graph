@@ -179,6 +179,11 @@ reference views.
 
 ### Choose an Analysis Tab
 
+**Network map** opens the graph. The **Requests** group contains the function
+picker and path queries. **Analysis** groups code and dependency checks.
+**Evidence** contains documentation search, measurements, build comparisons,
+and test candidates.
+
 | Tab | Start here |
 | --- | --- |
 | **Graph controls** | Choose what to show and how to lay out the graph. |
