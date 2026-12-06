@@ -217,15 +217,18 @@
   #app:is(.flow-active, .call-active, .state-active, .waterfall-active) #map-node-actions { display: none; }
   #map-action-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     color: #79c0ff; margin-right: 4px; }
-  #map-node-actions button, #map-dock-close { padding: 4px 7px; border: 1px solid #344354;
+  #map-node-actions button, #map-dock-header button { padding: 4px 7px; border: 1px solid #344354;
     border-radius: 5px; background: #192330; color: #dce6f2; cursor: pointer; font: inherit; }
-  #map-node-actions button:hover, #map-dock-close:hover { background: #243449; }
+  #map-node-actions button:hover, #map-dock-header button:hover { background: #243449; }
   #map-dock { display: flex; flex-direction: column; flex: 0 1 39%; min-height: 0; background: #101821;
     border-top: 1px solid #3b5067; }
+  #map-dock.is-collapsed { flex: 0 0 auto; }
   #map-dock-header { display: flex; align-items: center; justify-content: space-between;
     padding: 7px 12px; border-bottom: 1px solid #2a3645; }
+  #map-dock-controls { display: flex; gap: 6px; }
   #map-dock-content { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; }
   #map-dock-content:has(> #waterfall-stage) { display: flex; flex-direction: column; padding: 0; }
+  #map-dock.is-collapsed #map-dock-content { display: none; }
   #map-dock-content > #waterfall-stage { display: flex; position: relative; inset: auto;
     flex: 1 0 auto; min-height: 0; width: 100%; }
   #map-dock-content:has(> #waterfall-stage) > details { flex: none; max-height: 120px; overflow: auto; padding: 6px 10px; }
@@ -495,7 +498,10 @@
   <section id="map-dock" aria-labelledby="map-dock-title" hidden>
     <div id="map-dock-header">
       <h2 id="map-dock-title" class="dock-heading"></h2>
-      <button id="map-dock-close" type="button" aria-label="Close map panel">Close</button>
+      <div id="map-dock-controls">
+        <button id="map-dock-toggle" type="button" aria-controls="map-dock-content" aria-expanded="true" aria-label="Collapse request trace" hidden>Collapse</button>
+        <button id="map-dock-close" type="button" aria-label="Close map panel">Close</button>
+      </div>
     </div>
     <div id="map-dock-content"></div>
   </section>
@@ -3337,10 +3343,18 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
   };
   return open;
 }
-function mountMapDock(doc, onOpen, onClose) {
+function mountMapDock(doc, onOpen, onClose, onResize) {
   var dock = doc.getElementById("map-dock"), body = doc.getElementById("map-dock-content");
   var title = doc.getElementById("map-dock-title"), dismiss = doc.getElementById("map-dock-close");
+  var toggle = doc.getElementById("map-dock-toggle");
   var current = null;
+  function setCollapsed(collapsed) {
+    dock.classList.toggle("is-collapsed", collapsed);
+    body.hidden = collapsed;
+    toggle.textContent = collapsed ? "Expand" : "Collapse";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", toggle.textContent + " request trace");
+  }
   function move(node, destination) {
     var placeholder = doc.createComment(node.id), hidden = node.hidden;
     node.before(placeholder); destination.appendChild(node); node.hidden = false;
@@ -3349,17 +3363,22 @@ function mountMapDock(doc, onOpen, onClose) {
   function close(restoreFocus) {
     if (!current) return;
     var prior = current; current = null;
+    setCollapsed(false);
     prior.restore.forEach(function (restore) { restore(); });
     body.replaceChildren(); dock.hidden = true;
     onClose(prior.id, prior.page);
     if (restoreFocus && prior.trigger && prior.trigger.isConnected) prior.trigger.focus();
   }
   function open(id, label) {
-    if (current && current.id === id) return;
+    if (current && current.id === id) {
+      if (body.hidden) { setCollapsed(false); onResize(); }
+      return;
+    }
     var node = doc.getElementById(id);
     if (!node) return;
     close();
     current = { id: id, page: FIELD_PANEL, trigger: doc.activeElement, restore: [] };
+    toggle.hidden = id !== "waterfall-stage";
     if (id === "waterfall-stage") {
       var options = doc.createElement("details"), summary = doc.createElement("summary");
       summary.textContent = "Trace options"; options.appendChild(summary); body.appendChild(options);
@@ -3369,6 +3388,7 @@ function mountMapDock(doc, onOpen, onClose) {
     title.textContent = label; dock.hidden = false;
     onOpen(id);
   }
+  toggle.addEventListener("click", function () { setCollapsed(!body.hidden); onResize(); });
   dismiss.addEventListener("click", function () { close(true); });
   doc.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && current) close(true);
@@ -7030,6 +7050,8 @@ MAP_DOCK = mountMapDock(document, function (id) {
   if (id === "waterfall-stage" && FLOW_UI) FLOW_UI.closeMapTrace();
   if (UIAPI && UIAPI.setRequestPath) UIAPI.setRequestPath([]);
   showFieldPanel(page, false);
+}, function () {
+  if (UIAPI && UIAPI.resize) UIAPI.resize();
 });
 SIDEBAR_NAV = mountSidebarNavigation(document, showFieldPanel, MAP_DOCK.close);
 document.getElementById("evidence-fit").addEventListener("click", function () { if (UIAPI) UIAPI.fitEvidence(); });

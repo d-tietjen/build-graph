@@ -210,7 +210,8 @@ reference views.
 Selecting a captured function also exposes its actions above the map. Call
 paths, entry effects, ordered paths, and request paths open beneath the canvas
 alongside their highlights. Selecting a flamegraph or UML variant traces its
-recorded call order on the same map.
+recorded call order on the same map. Collapse the request trace to make room on
+the map while keeping the selected variant.
 **Analysis** groups code and dependency checks.
 Under **Evidence**, open **Comments and documentation**, **Performance
 measurements**, **Compare builds**, or **Dependency advisories** directly from
