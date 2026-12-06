@@ -139,6 +139,10 @@ pub struct GraphJson {
     pub capture_coverage: Option<crate::export::CaptureCoverage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_comparison: Option<GitComparison>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_previews: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peer_source_previews: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -376,6 +380,8 @@ impl Graph {
             output_tokens: 0,
             capture_coverage: None,
             git_comparison: None,
+            source_previews: BTreeMap::new(),
+            peer_source_previews: BTreeMap::new(),
         }
     }
 }

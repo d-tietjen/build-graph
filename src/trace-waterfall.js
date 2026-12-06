@@ -285,7 +285,7 @@
           if (boundedCaller) messages.push({
             type: bar.callKind === 'tail_call' ? 'tail_call' : 'call',
             from: boundedCaller.function, to: bar.function, step: bar.start,
-            activationId: bar.id, label: 'unexpanded call at recorded bound',
+            activationId: bar.id, callsiteId: bar.callsiteId || null, label: 'unexpanded call at recorded bound',
             source_file: bar.source_file, source_location: bar.source_location
           });
           notes.push({ step: bar.start, function: bar.function,
@@ -383,7 +383,8 @@
     var notes = doc.getElementById('waterfall-diagnostics'), active = false, roots = [];
     var pins = [], focused = null, result = null, variants = [], sequences = [], selected = 0;
     var mode = 'flamegraph', flameLayout = 'order', flame = aggregate([]), ordered = [];
-    var zoomId = 0, lastFlameWidth = 0;
+    var zoomId = 0, lastFlameWidth = 0, selectedStep = null;
+    var onMap = !!hooks.mapSelect;
     var selectRow = doc.getElementById('waterfall-select-row');
     var head = doc.getElementById('waterfall-head');
     var modeControls = doc.createElement('span');
@@ -391,6 +392,7 @@
     var backButton = doc.createElement('button'), macroButton = doc.createElement('button');
     var resetZoomButton = doc.createElement('button');
     var orderButton = doc.createElement('button'), mergedButton = doc.createElement('button');
+    var layoutSelect = doc.createElement('select');
     var zoomLabel = doc.createElement('span');
     var hoverStatus = doc.createElement('div'), plotCounts = doc.createElement('div');
     sequenceButton.type = flameButton.type = backButton.type = macroButton.type =
@@ -399,16 +401,27 @@
     orderButton.textContent = 'Call order'; mergedButton.textContent = 'Merged stacks';
     backButton.textContent = 'Back one stack';
     resetZoomButton.textContent = 'Reset zoom';
-    macroButton.textContent = hooks.mapFocus ? 'Close trace' : 'Back to macro graph';
+    macroButton.textContent = onMap ? 'Close trace' : 'Back to macro graph';
     modeControls.appendChild(flameButton); modeControls.appendChild(sequenceButton);
-    modeControls.appendChild(orderButton); modeControls.appendChild(mergedButton);
-    modeControls.appendChild(backButton); modeControls.appendChild(resetZoomButton);
-    if (!hooks.mapFocus) modeControls.appendChild(macroButton);
-    modeControls.appendChild(zoomLabel);
-    modeControls.style.marginRight = '14px';
-    if (hooks.mapFocus) selectRow.replaceChildren(modeControls, select);
-    else selectRow.replaceChildren(modeControls, ' Inspect bounded variant ', select,
-      ' · selector includes every returned bounded example.');
+    if (onMap) {
+      modeControls.className = 'trace-modes';
+      detail.setAttribute('role', 'group');
+      select.setAttribute('aria-label', 'Trace variant');
+      layoutSelect.setAttribute('aria-label', 'Stack layout');
+      [[ 'order', 'Call order' ], [ 'merged', 'Merged stacks' ]].forEach(function (layout) {
+        var option = doc.createElement('option'); option.value = layout[0]; option.textContent = layout[1];
+        layoutSelect.appendChild(option);
+      });
+      selectRow.replaceChildren(modeControls, select, layoutSelect, resetZoomButton);
+      plotCounts.setAttribute('role', 'status');
+    } else {
+      modeControls.appendChild(orderButton); modeControls.appendChild(mergedButton);
+      modeControls.appendChild(backButton); modeControls.appendChild(resetZoomButton);
+      modeControls.appendChild(macroButton); modeControls.appendChild(zoomLabel);
+      modeControls.style.marginRight = '14px';
+      selectRow.replaceChildren(modeControls, ' Inspect bounded variant ', select,
+        ' · selector includes every returned bounded example.');
+    }
     hoverStatus.id = 'flame-hover-status'; head.appendChild(hoverStatus);
     plotCounts.id = 'flame-plot-counts'; head.appendChild(plotCounts);
     var ns = 'http://www.w3.org/2000/svg';
@@ -424,7 +437,10 @@
       if (label != null) n.textContent = label;
       return n;
     }
-    function shortName(name) { var parts = String(name || '').split('::'); return parts.slice(-2).join('::'); }
+    function shortName(name) {
+      var label = hooks.mapLabel && hooks.mapLabel(name);
+      return label || String(name || '').split('::').slice(-2).join('::');
+    }
     function flameColor(name) {
       var hash = 2166136261;
       for (var i = 0; i < name.length; i++) hash = Math.imul(hash ^ name.charCodeAt(i), 16777619);
@@ -435,6 +451,12 @@
       pinsBox.replaceChildren();
       pinsBox.textContent = pins.length ? pins.join(' · ') : 'No AND pins; showing bounded examples from the selected entry.';
     }
+    function setStatus(message) {
+      status.textContent = message;
+      if (onMap && !variants.length) {
+        plotCounts.textContent = message; head.classList.add('trace-status'); select.disabled = true;
+      }
+    }
     function ask() {
       if (!active || !entry.value) return;
       if (result && result.orderedEvidence) notes.replaceChildren();
@@ -442,8 +464,7 @@
       flame = aggregate([]); zoomId = 0;
       if (hooks.variant) hooks.variant(null);
       compare.replaceChildren(); select.replaceChildren(); detail.replaceChildren(); sourceInfo(null);
-      status.textContent = 'Exploring bounded compiler paths…';
-      if (hooks.mapFocus) plotCounts.textContent = status.textContent;
+      setStatus('Exploring bounded compiler paths…');
       hooks.query({ root: entry.value, pins: pins.slice(), includeUnwind: panic.checked,
         maxPaths: 24, maxSteps: 160, maxVisits: 2, maxDepth: 12, maxStates: 30000 });
     }
@@ -483,6 +504,24 @@
     function activate(on) { active = on; }
     function sourceInfo(item) {
       info.replaceChildren();
+      if (onMap) {
+        var selection = hooks.mapSelect(item);
+        if (!item) return;
+        var caption = doc.createElement('span');
+        caption.textContent = (selection && selection.label || shortName(item.function) || 'Unknown function') +
+          (item.step != null ? ' · Step ' + (item.step + 1) : '') +
+          (item.label ? ' · ' + item.label : '') +
+          (!selection ? ' · No captured map node' : selection.visible ? '' : ' · Hidden by map filters');
+        caption.title = [caption.textContent, item.function, item.source_file &&
+          item.source_file + (item.source_location ? ':' + item.source_location : '')].filter(Boolean).join('\n');
+        info.appendChild(caption);
+        if (item.function && hooks.canPin && hooks.canPin(item.function)) {
+          var action = doc.createElement('button'); action.type = 'button';
+          action.textContent = pins.indexOf(item.function) >= 0 ? 'Remove AND pin' : 'Add AND pin';
+          action.onclick = function () { hooks.pin(item.function); }; info.appendChild(action);
+        }
+        return;
+      }
       if (!item) { info.textContent = 'Select a span, frame, or decision marker for source and pin actions.'; return; }
       var title = doc.createElement('strong'); title.textContent = item.function || '(unknown)'; info.appendChild(title);
       var summary = doc.createElement('div');
@@ -509,14 +548,25 @@
       if (item.function && item.function !== '(unknown)' &&
           (!hooks.canPin || hooks.canPin(item.function))) {
         var focus = doc.createElement('button');
-        focus.textContent = hooks.mapFocus ? 'Show on network map' :
-          item.aggregate || item.sequence ? 'Expand execution flow' : 'Show in full statechart';
+        focus.textContent = item.aggregate || item.sequence ? 'Expand execution flow' : 'Show in full statechart';
         focus.onclick = function () {
-          if (hooks.mapFocus) hooks.mapFocus(item.function);
-          else if (item.aggregate || item.sequence) hooks.execution(item.function);
+          if (item.aggregate || item.sequence) hooks.execution(item.function);
           else hooks.focus(item.function);
         }; info.appendChild(focus);
       }
+    }
+    function bindStep(element, item, label) {
+      element.setAttribute('class', 'trace-step');
+      element.setAttribute('role', 'button'); element.setAttribute('tabindex', '0');
+      element.setAttribute('aria-label', label); element.setAttribute('aria-pressed', 'false');
+      element.onclick = function () {
+        if (selectedStep) selectedStep.setAttribute('aria-pressed', 'false');
+        selectedStep = element; element.setAttribute('aria-pressed', 'true');
+        sourceInfo(item);
+      };
+      element.onkeydown = function (event) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); element.onclick(); }
+      };
     }
     function mini(variant, index, sharedSteps) {
       var button = doc.createElement('button'); button.type = 'button';
@@ -616,34 +666,35 @@
         flameLayout === 'order' ? ' Selected variant' : ' All bounded examples';
       backButton.style.display = path.length ? '' : 'none';
       resetZoomButton.disabled = !path.length;
+      if (onMap) resetZoomButton.hidden = !path.length;
       hoverStatus.textContent = 'Hover a frame for compiled-event counts and uncertainty.';
       var w = Math.max(320, detail.parentElement.clientWidth || stage.clientWidth || 980,
-        flameLayout === 'order' && !hooks.mapFocus ? tree.weight * 12 + 16 : 0);
+        flameLayout === 'order' && !onMap ? tree.weight * 12 + 16 : 0);
       lastFlameWidth = w;
       detail.style.width = flameLayout === 'order' ? w + 'px' : '100%';
       if (!tree.traceCount || !frame.weight) {
         detail.setAttribute('width', w); detail.setAttribute('height', 160);
         detail.setAttribute('viewBox', '0 0 ' + w + ' 160');
         detail.style.height = '160px';
-        detail.appendChild(el('text', { x: 12, y: 58, fill: '#34302a', 'font-size': 13 },
+        detail.appendChild(el('text', { x: 12, y: 58, fill: onMap ? '#b9cddd' : '#34302a', 'font-size': 13 },
           'No captured bounded trace frames to aggregate for this selection.'));
         return;
       }
       function height(node) {
         return 1 + node.children.reduce(function (max, child) { return Math.max(max, height(child)); }, 0);
       }
-      var levels = height(frame), row = hooks.mapFocus ? 14 : 18;
-      var top = hooks.mapFocus ? 6 : 60, h = (hooks.mapFocus ? 16 : 89) + levels * row;
+      var levels = height(frame), row = onMap ? 14 : 18;
+      var top = onMap ? 6 : 60, h = (onMap ? 16 : 89) + levels * row;
       detail.setAttribute('width', w); detail.setAttribute('height', h);
       detail.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
       detail.style.height = h + 'px';
-      if (!hooks.mapFocus) detail.appendChild(el('text', { x: 8, y: 21, fill: '#322c24', 'font-size': 12 },
+      if (!onMap) detail.appendChild(el('text', { x: 8, y: 21, fill: '#322c24', 'font-size': 12 },
         flameLayout === 'order' ?
           'Call order · selected bounded variant ' + (selected + 1) + ' of ' + variants.length +
           ' · width follows compiled-event positions, not time.' :
           'Merged stacks · inclusive compiled-event steps across ' + tree.traceCount +
           ' bounded examples, not runtime samples or time.'));
-      if (!hooks.mapFocus) detail.appendChild(el('text', { x: 8, y: 40, fill: '#5a4d40', 'font-size': 11 },
+      if (!onMap) detail.appendChild(el('text', { x: 8, y: 40, fill: '#5a4d40', 'font-size': 11 },
         flameLayout === 'order' ?
           'Every recorded invocation stays separate at its event position; open and unknown boundaries are uncertain.' :
           'Alphabetical stack grouping is not execution order. Open and unknown boundaries remain uncertain.'));
@@ -667,7 +718,7 @@
           (node.unknownCount ? ' · ' + node.unknownCount + ' unknown markers' : '');
         var rect = el('rect', { x: x, y: y, width: width, height: row - 1, rx: 0,
           fill: node.id ? flameColor(node.function) : '#f0d59b',
-          stroke: '#fff8ec', 'stroke-width': 1 });
+          stroke: onMap ? '#17202c' : '#fff8ec', 'stroke-width': 1 });
         rect.onmouseenter = function () { hoverStatus.textContent = detailText; };
         rect.onmouseleave = function () { hoverStatus.textContent =
           'Hover a frame for compiled-event counts and uncertainty.'; };
@@ -675,6 +726,10 @@
           rect.style.cursor = 'pointer';
           rect.setAttribute('role', 'button'); rect.setAttribute('tabindex', '0');
           rect.setAttribute('aria-label', 'Inspect and zoom ' + detailText);
+          if (onMap) {
+            rect.setAttribute('class', 'trace-step');
+            rect.setAttribute('aria-pressed', String(zoomId === node.id));
+          }
           var inspect = function () {
             zoomId = node.id; renderFlame();
             sourceInfo(Object.assign({ function: node.function, aggregate: true,
@@ -686,7 +741,9 @@
           };
           rect.onclick = inspect;
           rect.onkeydown = function (event) {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inspect(); }
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault(); inspect();
+            if (onMap) detail.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
           };
         }
         rect.appendChild(el('title', {}, detailText));
@@ -702,7 +759,7 @@
           detail.appendChild(el('text', { x: x + 4, y: y + 12, fill: '#2c251d',
             'font-size': 11, 'font-family': 'Verdana, sans-serif',
             'clip-path': 'url(#flame-clip-' + node.id + ')',
-            'pointer-events': 'none' }, fullName));
+            'pointer-events': 'none' }, onMap && node.function ? shortName(node.function) : fullName));
         }
         var childX = x;
         var children = flameLayout === 'order' ? node.children : node.children.slice().sort(function (a, b) {
@@ -717,16 +774,17 @@
         });
       }
       draw(frame, 8, w - 16, 0);
-      if (hooks.mapFocus && !preserveInfo) detail.parentElement.scrollTop = detail.parentElement.scrollHeight;
-      if (!hooks.mapFocus) detail.appendChild(el('text', { x: 8, y: h - 11, fill: '#73583b', 'font-size': 11 },
+      if (onMap && !preserveInfo) detail.parentElement.scrollTop = detail.parentElement.scrollHeight;
+      if (!onMap) detail.appendChild(el('text', { x: 8, y: h - 11, fill: '#73583b', 'font-size': 11 },
         (result && result.truncated ? 'Search cap reached; more variants may exist. ' : '') +
         (flameLayout === 'order' ?
           'Only this selected bounded variant is plotted; continuation beyond its recorded bound is unknown.' :
           'Only captured bounded examples contribute to merged stacks.')));
     }
     function renderSequence(sequence) {
-      detail.replaceChildren(); sourceInfo(null);
+      detail.replaceChildren(); selectedStep = null; sourceInfo(null);
       detail.style.width = ''; detail.style.height = '';
+      if (onMap) { detail.parentElement.scrollLeft = 0; detail.parentElement.scrollTop = 0; }
       if (!sequence || !sequence.participants.length) {
         detail.setAttribute('width', 980); detail.setAttribute('height', 160);
         detail.setAttribute('viewBox', '0 0 980 160');
@@ -734,12 +792,22 @@
           'No recorded activation in this bounded variant.'));
         return;
       }
-      var row = 38, top = 112;
-      var w = Math.max(980, 180 + sequence.participants.length * 210);
-      var h = top + Math.max(1, sequence.steps) * row + 65;
+      var row = onMap ? 30 : 38, top = onMap ? 55 : 112;
+      var gap = onMap ? 164 : 210;
+      var w = Math.max(onMap ? detail.parentElement.clientWidth || 320 : 980,
+        38 + sequence.participants.length * gap);
+      var steps = new Map();
+      if (onMap) {
+        var visibleSteps = new Set();
+        sequence.activations.forEach(function (a) { visibleSteps.add(a.start); visibleSteps.add(a.end); });
+        sequence.messages.concat(sequence.fragments, sequence.notes).forEach(function (event) { visibleSteps.add(event.step); });
+        Array.from(visibleSteps).sort(function (a, b) { return a - b; })
+          .forEach(function (step, index) { steps.set(step, index); });
+      }
+      var h = top + Math.max(1, onMap ? steps.size : sequence.steps) * row + 45;
       var positions = new Map();
-      sequence.participants.forEach(function (p, i) { positions.set(p.id, 120 + i * 210); });
-      function yFor(step) { return top + step * row; }
+      sequence.participants.forEach(function (p, i) { positions.set(p.id, (onMap ? 100 : 120) + i * gap); });
+      function yFor(step) { return top + (onMap ? steps.get(step) : step) * row; }
       detail.setAttribute('width', w); detail.setAttribute('height', h);
       detail.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
       var defs = el('defs');
@@ -747,18 +815,23 @@
         refX: 6, refY: 3.5, orient: 'auto' });
       arrow.appendChild(el('path', { d: 'M 0 0 L 7 3.5 L 0 7 z', fill: '#b6cde0' }));
       defs.appendChild(arrow); detail.appendChild(defs);
-      detail.appendChild(el('text', { x: 18, y: 24, fill: '#b9cddd', 'font-size': 12 },
+      if (!onMap) detail.appendChild(el('text', { x: 18, y: 24, fill: '#b9cddd', 'font-size': 12 },
         'UML sequence · variant ' + (selected + 1) + ' of ' + variants.length +
         ' bounded examples · vertical order is compiled MIR events, not time.'));
-      detail.appendChild(el('text', { x: 18, y: 43, fill: '#9db5c8', 'font-size': 11 },
+      if (!onMap) detail.appendChild(el('text', { x: 18, y: 43, fill: '#9db5c8', 'font-size': 11 },
         'Only this selected path is ordered. Opaque bodies and open bounds do not imply a completed return.'));
       sequence.participants.forEach(function (p) {
         var x = positions.get(p.id), name = shortName(p.id);
-        detail.appendChild(el('rect', { x: x - 79, y: 59, width: 158, height: 31,
-          rx: 4, fill: p.opaque ? '#5a4534' : '#28485f', stroke: '#9eb7c9' }));
-        detail.appendChild(el('text', { x: x, y: 79, fill: '#ecf4fa',
-          'font-size': 11, 'text-anchor': 'middle' }, name));
-        detail.appendChild(el('line', { x1: x, y1: 90, x2: x, y2: h - 42,
+        var y = onMap ? 8 : 59, width = onMap ? 148 : 158;
+        var participant = el('g');
+        participant.appendChild(el('title', {}, p.id));
+        participant.appendChild(el('rect', { x: x - width / 2, y: y, width: width, height: 28,
+          rx: 4, fill: p.opaque ? '#5a4534' : '#28485f', stroke: '#809db2', class: 'trace-step-mark' }));
+        participant.appendChild(el('text', { x: x, y: y + 18, fill: '#ecf4fa',
+          'font-size': 11, 'text-anchor': 'middle' }, onMap && name.length > 23 ? name.slice(0, 21) + '…' : name));
+        if (onMap) bindStep(participant, { function: p.id }, 'Highlight ' + name);
+        detail.appendChild(participant);
+        detail.appendChild(el('line', { x1: x, y1: y + 28, x2: x, y2: h - 42,
           stroke: '#819bae', 'stroke-width': 1, 'stroke-dasharray': '5 5' }));
       });
       sequence.fragments.forEach(function (fragment) {
@@ -773,14 +846,16 @@
         var x = positions.get(a.function) + a.recursiveOffset * 13;
         var y = yFor(a.start) - 10;
         var rect = el('rect', { x: x - 6, y: y, width: 12,
-          height: Math.max(20, (a.end - a.start + 1) * row - 8), rx: 2,
+          height: Math.max(20, yFor(a.end) - yFor(a.start) + row - 8), rx: 2,
           fill: a.outcome.indexOf('unavailable') >= 0 ? '#806149' : '#5daee0',
           stroke: '#d8e7f2', 'stroke-width': 1,
           'stroke-dasharray': a.outcome === 'open / truncated boundary' ? '3 3' : 'none' });
         rect.style.cursor = 'pointer';
         rect.appendChild(el('title', {}, a.function + ' · activation ' + a.id + ' · ' + a.outcome));
-        rect.onclick = function () { sourceInfo(Object.assign({ sequence: true,
-          step: a.start, label: 'activation ' + a.id + ' · ' + a.outcome }, a)); };
+        var item = Object.assign({ sequence: true,
+          step: a.start, label: 'activation ' + a.id + ' · ' + a.outcome }, a);
+        if (onMap) bindStep(rect, item, 'Step ' + (a.start + 1) + ' activation of ' + shortName(a.function));
+        else rect.onclick = function () { sourceInfo(item); };
         detail.appendChild(rect);
       });
       sequence.messages.forEach(function (m) {
@@ -790,15 +865,24 @@
         var attrs = { stroke: dashed ? '#d4ad78' : '#b6cde0',
           'stroke-width': 1.6, fill: 'none', 'marker-end': 'url(#sequence-arrow)' };
         if (dashed) attrs['stroke-dasharray'] = '6 4';
-        if (from === to) detail.appendChild(el('path', Object.assign({
+        var tag = from === to ? 'path' : 'line';
+        var shape = from === to ? {
           d: 'M ' + from + ' ' + y + ' H ' + (from + 52) + ' V ' + (y + 13) +
-            ' H ' + (from + 12) }, attrs)));
-        else detail.appendChild(el('line', Object.assign({
-          x1: from + (to > from ? 9 : -9), y1: y,
-          x2: to + (to > from ? -9 : 9), y2: y }, attrs)));
+            ' H ' + (from + 12) } : { x1: from + (to > from ? 9 : -9), y1: y,
+          x2: to + (to > from ? -9 : 9), y2: y };
+        var message = el('g');
+        if (onMap) {
+          var label = 'Step ' + (m.step + 1) + ' ' + m.label + ' to ' + shortName(m.to);
+          message.appendChild(el('title', {}, label));
+          message.appendChild(el(tag, Object.assign({ stroke: 'transparent', 'stroke-width': 16, fill: 'none' }, shape)));
+          bindStep(message, Object.assign({ sequence: true, function: m.to }, m), label);
+          attrs.class = 'trace-step-mark';
+        }
+        message.appendChild(el(tag, Object.assign(attrs, shape)));
         var textX = Math.min(from, to) + 15;
-        detail.appendChild(el('text', { x: textX, y: y - 5, fill: dashed ? '#e4bd88' : '#dce9f2',
+        message.appendChild(el('text', { x: textX, y: y - 5, fill: dashed ? '#e4bd88' : '#dce9f2',
           'font-size': 10 }, m.label));
+        detail.appendChild(message);
       });
       sequence.notes.forEach(function (note, i) {
         var x = positions.get(note.function);
@@ -813,13 +897,21 @@
     }
     function render() {
       compare.replaceChildren(); select.replaceChildren();
-      var comparing = mode === 'flamegraph' && flameLayout === 'order';
+      var comparing = mode === 'flamegraph' && flameLayout === 'order' && !onMap;
       compare.style.display = comparing ? 'grid' : 'none';
       stage.classList.toggle('flamegraph-mode', mode === 'flamegraph');
       stage.classList.toggle('call-order-mode', mode === 'flamegraph' && flameLayout === 'order');
       hoverStatus.style.display = mode === 'flamegraph' ? '' : 'none';
-      plotCounts.style.display = mode === 'flamegraph' || hooks.mapFocus ? '' : 'none';
-      sequenceButton.disabled = mode === 'sequence'; flameButton.disabled = mode === 'flamegraph';
+      plotCounts.style.display = mode === 'flamegraph' || onMap ? '' : 'none';
+      sequenceButton.disabled = !onMap && mode === 'sequence'; flameButton.disabled = !onMap && mode === 'flamegraph';
+      if (onMap) {
+        sequenceButton.setAttribute('aria-pressed', String(mode === 'sequence'));
+        flameButton.setAttribute('aria-pressed', String(mode === 'flamegraph'));
+        layoutSelect.hidden = resetZoomButton.hidden = mode !== 'flamegraph';
+        layoutSelect.value = flameLayout;
+        select.disabled = !variants.length;
+        head.classList.toggle('trace-status', !variants.length);
+      }
       orderButton.style.display = mergedButton.style.display = mode === 'flamegraph' ? '' : 'none';
       orderButton.disabled = flameLayout === 'order'; mergedButton.disabled = flameLayout === 'merged';
       backButton.style.display = mode === 'flamegraph' && zoomId ? '' : 'none';
@@ -858,7 +950,7 @@
         (result && result.truncated ? ' · SEARCH CAP: more variants may exist' : '') +
         (shown.some(function (variant) { return !variant.reachedExit; }) ?
           ' · continuation beyond recorded bound omitted' : '');
-      if (hooks.mapFocus) {
+      if (onMap) {
         description.textContent = mode === 'flamegraph' ?
           'Frame width counts compiled events. Select a variant to trace it on the map.' :
           'Calls and returns from one compiled variant. Select a frame to inspect its source.';
@@ -882,8 +974,9 @@
       }
       variants.forEach(function (variant, i) {
         var option = doc.createElement('option'); option.value = i;
-        option.textContent = 'Variant ' + (i + 1) + ' · ' + variant.steps + ' steps · ' +
-          (variant.reachedExit ? 'recorded exit' : 'boundary/bound'); select.appendChild(option);
+        var summary = variant.reachedExit ? 'recorded exit' : 'boundary/bound';
+        option.textContent = 'Variant ' + (i + 1) + ' · ' + variant.steps + ' steps' + (onMap ? '' : ' · ' + summary);
+        option.title = summary; select.appendChild(option);
       });
       select.value = String(selected);
       if (mode === 'flamegraph') renderFlame(); else renderSequence(sequences[selected]);
@@ -891,6 +984,7 @@
     }
     function setMode(next) {
       if (next !== 'sequence' && next !== 'flamegraph') return;
+      if (onMap && mode !== next) zoomId = 0;
       mode = next; render();
     }
     function setResult(next) {
@@ -936,6 +1030,7 @@
     }
     sequenceButton.onclick = function () { setMode('sequence'); };
     flameButton.onclick = function () { setMode('flamegraph'); };
+    layoutSelect.onchange = function () { flameLayout = layoutSelect.value; zoomId = 0; render(); };
     orderButton.onclick = function () { flameLayout = 'order'; zoomId = 0; render(); };
     mergedButton.onclick = function () { flameLayout = 'merged'; zoomId = 0; render(); };
     macroButton.onclick = function () { hooks.back(); };
@@ -947,7 +1042,7 @@
     resetZoomButton.onclick = function () { zoomId = 0; renderFlame(); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(function () {
       var width = Math.max(320, detail.parentElement.clientWidth || stage.clientWidth || 980,
-        flameLayout === 'order' && !hooks.mapFocus ? currentFlame().weight * 12 + 16 : 0);
+        flameLayout === 'order' && !onMap ? currentFlame().weight * 12 + 16 : 0);
       if (active && mode === 'flamegraph' && width !== lastFlameWidth) renderFlame(true);
     }).observe(detail.parentElement);
     entry.onchange = ask; panic.onchange = ask;
@@ -959,7 +1054,7 @@
     pinText();
     return { setCatalog: setCatalog, open: open, openWitness: openWitness, clearWitness: clearWitness, setMode: setMode,
       hasWitness: function () { return !!(result && result.orderedEvidence); },
-      setPins: setPins, setResult: setResult,
+      setPins: setPins, setResult: setResult, setError: function (message) { setStatus('Trace query error: ' + message); },
       activate: activate, request: ask, stats: function () { return { active: active, root: entry.value,
         pins: pins.slice(), variants: variants.length, selected: selected, mode: mode,
         flamePath: flamePath(), flameLayout: flameLayout,

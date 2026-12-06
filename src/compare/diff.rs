@@ -326,6 +326,18 @@ pub(super) fn write_maps(out: &Path, edits: &[LineEdits], compress: bool) -> Res
     let head_revision = Revision::new(&head, &head_export, head.git_comparison.as_ref().unwrap());
     let base_delta = delta(&base_revision, &head_revision, edits);
     let head_delta = delta(&head_revision, &base_revision, edits);
+    fn peer_previews(changes: &GitGraphDelta, peer: &GraphJson) -> BTreeMap<String, String> {
+        changes
+            .peer_nodes
+            .iter()
+            .filter_map(|entry| entry.node.source_file.as_ref())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|path| Some((path.clone(), peer.source_previews.get(path)?.clone())))
+            .collect()
+    }
+    base.peer_source_previews = peer_previews(&base_delta, &head);
+    head.peer_source_previews = peer_previews(&head_delta, &base);
     for (path, graph, export, changes) in [
         (base_path.as_path(), &mut base, &mut base_export, base_delta),
         (out, &mut head, &mut head_export, head_delta),

@@ -97,6 +97,9 @@ struct CommonArgs {
     /// Output directory (default: <target-dir>/build-graph).
     #[arg(long)]
     out: Option<String>,
+    /// Include captured workspace Rust source in the graph for the code viewer.
+    #[arg(long)]
+    include_source: bool,
     /// Also build the rich nightly rustdoc item layer (Layer 2).
     #[arg(long)]
     rich: bool,
@@ -1589,6 +1592,9 @@ fn run_extract_observed_with_scope(
     let (nodes, edges) = (graph.node_count(), graph.edge_count());
     let mut doc = graph.into_doc();
     doc.capture_coverage = Some(coverage.clone());
+    if c.include_source {
+        doc.source_previews = export_sources::previews(&doc, &meta.workspace_root, &sources);
+    }
     if let Some(branch) = &c.branch_capture {
         doc.git_comparison = Some(branch.for_workspace(meta.workspace_root.as_std_path())?);
     }

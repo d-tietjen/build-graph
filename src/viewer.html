@@ -211,33 +211,66 @@
   }
   #map-workspace { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
-  #map-node-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
-    padding: 7px 10px; background: #111923; border-bottom: 1px solid #2a3645; }
+  #map-node-actions { display: flex; align-items: center; flex: none; gap: 6px;
+    padding: 5px 10px; background: #111923; border-top: 1px solid #2a3645; }
   #map-node-actions[hidden], #map-dock[hidden] { display: none; }
   #app:is(.flow-active, .call-active, .state-active, .waterfall-active) #map-node-actions { display: none; }
-  #map-action-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: #79c0ff; margin-right: 4px; }
-  #map-node-actions button, #map-dock-header button { padding: 4px 7px; border: 1px solid #344354;
+  #map-action-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: #79c0ff; }
+  #map-node-actions button, #map-dock-header button, .map-menu > summary { padding: 4px 7px; border: 1px solid #344354;
     border-radius: 5px; background: #192330; color: #dce6f2; cursor: pointer; font: inherit; }
-  #map-node-actions button:hover, #map-dock-header button:hover { background: #243449; }
+  #map-node-actions > button, .map-menu { flex: none; }
+  #map-node-actions button:hover, #map-dock-header button:hover, .map-menu > summary:hover { background: #243449; }
+  .map-menu { position: relative; }
+  .map-menu > summary { white-space: nowrap; }
+  .map-menu-items { position: absolute; right: 0; z-index: 12; min-width: max-content; padding: 5px;
+    background: #151e29; border: 1px solid #44576c; border-radius: 6px; box-shadow: 0 4px 16px #0008; }
+  .map-menu:not([open]) > .map-menu-items { display: none; }
+  #map-node-actions .map-menu[open] > .map-menu-items { bottom: calc(100% + 5px); display: grid; gap: 3px; }
+  #map-node-actions .map-menu-items button { text-align: left; border-color: transparent; }
+  #map-dock-controls .map-menu-items { top: calc(100% + 5px); min-width: min(260px, 60vw);
+    max-width: min(340px, 65vw); max-height: 30vh; overflow: auto; }
+  .node-source { margin: 10px 0; border: 1px solid #344354; border-radius: 6px; overflow: hidden; }
+  .node-source-header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #192330; }
+  .node-source-path { flex: 1; min-width: 0; color: #a8c8e8; overflow-wrap: anywhere; font: 11px ui-monospace, monospace; }
+  .node-source-header button { flex: none; }
+  .node-source-status { padding: 6px 8px; }
+  .node-source-code { max-height: 250px; overflow: auto; background: #0e141d; font: 12px/1.55 ui-monospace, monospace; tab-size: 4; }
+  .node-source-line { display: grid; grid-template-columns: max-content 1fr; min-width: max-content; white-space: pre; }
+  .node-source-line[aria-current="location"] { background: #302b19; box-shadow: inset 3px 0 #f2cc60; color: #fff1bc; }
+  .node-source-number { min-width: 5ch; text-align: right; padding: 0 8px; color: #9cabbc; user-select: none; }
+  .node-source-line[aria-current="location"] .node-source-number { color: #f2cc60; }
+  .node-source-line code { font: inherit; padding-right: 8px; }
   #map-dock { display: flex; flex-direction: column; flex: 0 1 39%; min-height: 0; background: #101821;
     border-top: 1px solid #3b5067; }
   #map-dock.is-collapsed { flex: 0 0 auto; }
   #map-dock-header { display: flex; align-items: center; justify-content: space-between;
     padding: 7px 12px; border-bottom: 1px solid #2a3645; }
   #map-dock-controls { display: flex; gap: 6px; }
+  #map-dock-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #map-dock-content { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; }
   #map-dock-content:has(> #waterfall-stage) { display: flex; flex-direction: column; padding: 0; }
   #map-dock.is-collapsed #map-dock-content { display: none; }
   #map-dock-content > #waterfall-stage { display: flex; position: relative; inset: auto;
-    flex: 1 0 auto; min-height: 0; width: 100%; }
-  #map-dock-content:has(> #waterfall-stage) > details { flex: none; max-height: 120px; overflow: auto; padding: 6px 10px; }
-  #map-dock-content #waterfall-side { display: block; }
+    flex: 1; min-height: 0; width: 100%; }
+  #map-dock-controls #waterfall-side { display: block; padding: 5px; }
   #map-dock-content #waterfall-stage #waterfall-compare { display: none !important; }
-  #map-dock-content #waterfall-head { padding: 6px 10px; }
-  #map-dock-content #waterfall-select-row, #map-dock-content #waterfall-info { min-height: 0; padding: 5px 10px; }
-  #map-dock-content #waterfall-detail-scroll { min-height: 118px; max-height: 240px; }
-  #map-dock-content #flame-hover-status { display: none !important; }
+  #map-dock-content #waterfall-head { display: none; }
+  #map-dock-content #waterfall-head.trace-status { display: block; padding: 4px 10px; }
+  #map-dock-content #waterfall-head > :not(#flame-plot-counts) { display: none; }
+  #map-dock-content #waterfall-select-row { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; }
+  #map-dock-content #waterfall-select-row select { min-width: 0; max-width: 100%; padding: 4px 5px; color: #e6edf3; background: #161b22; border: 1px solid #344354; border-radius: 4px; }
+  .trace-modes { display: inline-flex; gap: 2px; }
+  #map-dock-content #waterfall-select-row button[aria-pressed="true"] { border-color: #5799d8; background: #1a3148; color: #edf7ff; }
+  #map-dock-content #waterfall-stage #waterfall-detail-scroll { background: #101923; }
+  #map-dock-content #waterfall-info { flex: none; min-height: 0; padding: 4px 10px; display: flex; align-items: center; gap: 8px; }
+  #map-dock-content #waterfall-info:empty { display: none; }
+  #map-dock-content #waterfall-info span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #map-dock-content #waterfall-info button { margin: 0 0 0 auto; flex: none; }
+  #map-dock-content #waterfall-detail [role="button"] { cursor: pointer; }
+  #map-dock-content .trace-step:is(:hover, :focus-visible, [aria-pressed="true"]) .trace-step-mark,
+  #map-dock-content rect.trace-step:is(:focus-visible, [aria-pressed="true"]) { stroke: #f2cc60; stroke-width: 2.5; }
+  #map-dock-content .trace-step[aria-pressed="true"] text { fill: #f2cc60; }
   #map-dock-content #request-functions { max-height: 92px; }
   #cv { position: absolute; inset: 0; width: 100%; height: 100%; }
   #tip { position: absolute; pointer-events: none; background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px; font-size: 12px; max-width: 380px; opacity: 0; z-index: 6; }
@@ -485,7 +518,6 @@
     </div>
   </div>
   <div id="map-workspace">
-  <div id="map-node-actions" role="group" aria-label="Selected function actions" hidden></div>
   <div id="stage">
     <div id="tip"></div>
     <div id="overlay">loading…</div>
@@ -505,6 +537,7 @@
     </div>
     <div id="map-dock-content"></div>
   </section>
+  <div id="map-node-actions" role="group" aria-label="Selected function actions" hidden></div>
   </div>
   <aside id="inspector" class="viewer-sidebar right-sidebar" aria-label="Inspector" hidden>
     <div id="inspector-content" class="sidebar-content">
@@ -1338,7 +1371,8 @@ function buildG(data) {
   return { nodes: nodes, byId: byId, links: links, adj: adj, relCount: relCount,
     crates: crates, layoutGroups: layoutGroups, layoutGroupNames: Object.keys(layoutGroups).sort(),
     kinds: kinds, idsByKind: idsByKind, crateNames: crateNames, crateColor: crateColor,
-    sourceTree: sourceTree, gitComparison: data.git_comparison };
+    sourceTree: sourceTree, gitComparison: data.git_comparison,
+    sourcePreviews: data.source_previews, peerSourcePreviews: data.peer_source_previews };
 }
 
 function indexRenderedGraph(nodes, links, comparison) {
@@ -1888,7 +1922,7 @@ function displayCapture(data) {
     edges[offset + 2] = relationIds.get(edge.relation);
   });
   return { nodes: nodes, edges: edges, endpoints: endpoints, relations: relations, capture_coverage: data.capture_coverage,
-    git_comparison: data.git_comparison };
+    git_comparison: data.git_comparison, source_previews: data.source_previews, peer_source_previews: data.peer_source_previews };
 }
 function expandDisplayCapture(graph) {
   var words = graph.edges, edges = new Array(words.length / 3);
@@ -1899,7 +1933,8 @@ function expandDisplayCapture(graph) {
     var offset = i * 3;
     edges[i] = { source: endpoint(words[offset]), target: endpoint(words[offset + 1]), relation: graph.relations[words[offset + 2]] };
   }
-  return { nodes: graph.nodes, edges: edges, capture_coverage: graph.capture_coverage, git_comparison: graph.git_comparison };
+  return { nodes: graph.nodes, edges: edges, capture_coverage: graph.capture_coverage, git_comparison: graph.git_comparison,
+    source_previews: graph.source_previews, peer_source_previews: graph.peer_source_previews };
 }
 
 function inlineCapture() {
@@ -2259,6 +2294,52 @@ function setDetailPanelVisible(visible) {
   SIDEBAR_NAV.showDetails(visible);
   if (UIAPI && UIAPI.resize) UIAPI.resize();
 }
+function renderNodeSource(node, anchor) {
+  if (!node.source_file || !anchor || typeof ARCH_FIELD_G === "undefined" || !ARCH_FIELD_G) return;
+  var file = node.source_file, line = Number(node.source_location);
+  var files = node.gitPeer ? ARCH_FIELD_G.peerSourcePreviews : ARCH_FIELD_G.sourcePreviews;
+  var captured = files && Object.prototype.hasOwnProperty.call(files, file) &&
+    (!node.captureScope || node.captureScope === "workspace" || node.workspaceMember) && files[file];
+  var panel = document.createElement("section"), header = document.createElement("div");
+  panel.className = "node-source"; panel.setAttribute("aria-label", "Source code");
+  header.className = "node-source-header";
+  var location = document.createElement("span"); location.className = "node-source-path";
+  location.textContent = file + (line > 0 ? ":" + line : "");
+  header.appendChild(location); panel.appendChild(header); anchor.after(panel);
+  if (typeof captured !== "string" || !captured.length) {
+    var status = document.createElement("div"); status.className = "node-source-status dk";
+    status.textContent = !files && !node.gitPeer && (!node.captureScope || node.captureScope === "workspace")
+      ? "Capture with --include-source to preview workspace code here." : "Source preview unavailable for this node.";
+    panel.appendChild(status);
+    return;
+  }
+  var lines = captured.split(/\r?\n/);
+  if (lines[lines.length - 1] === "") lines.pop();
+  var code = document.createElement("div"), full = false;
+  code.className = "node-source-code"; code.tabIndex = 0;
+  code.setAttribute("role", "region"); code.setAttribute("aria-label", location.textContent);
+  var start = line > 0 && line <= lines.length ? Math.max(0, line - 5) : 0;
+  var end = Math.min(lines.length, Math.max(start + 13, line > 0 && line <= lines.length ? line + 8 : 0));
+  var expand = mkbtn("Full file", function () { full = !full; render(); });
+  if (start || end < lines.length) header.appendChild(expand);
+  panel.appendChild(code);
+  function render() {
+    var rows = document.createDocumentFragment(), selectedRow;
+    for (var i = full ? 0 : start; i < (full ? lines.length : end); i++) {
+      var row = document.createElement("div"), number = document.createElement("span"), text = document.createElement("code");
+      row.className = "node-source-line";
+      number.className = "node-source-number"; number.textContent = i + 1;
+      text.textContent = lines[i] || " ";
+      if (i + 1 === line) { row.setAttribute("aria-current", "location"); selectedRow = row; }
+      row.append(number, text); rows.appendChild(row);
+    }
+    code.replaceChildren(rows);
+    code.scrollTop = full && selectedRow ? selectedRow.offsetTop - code.offsetTop - code.clientHeight / 3 : 0;
+    expand.textContent = full ? "Show excerpt" : "Full file";
+    expand.setAttribute("aria-expanded", String(full));
+  }
+  render();
+}
 function showFunctionDetail(id, noFit, preserveContext) {
   var n = G && G.byId[id];
   if (!n || !ARCH_PROJECTION) return;
@@ -2267,6 +2348,7 @@ function showFunctionDetail(id, noFit, preserveContext) {
   refreshFunctionFocus(preserveContext);
   var path = n.flowPaths && n.flowPaths[0] || n.path;
   var d = document.getElementById("detail");
+  var onMap = typeof MAP_DOCK !== "undefined" && !!MAP_DOCK;
   var selected = functionFocusIds();
   var boundaryCount = selected.filter(function (other) { var item = G.byId[other];
     return item && (item.kind === "boundary" || item.packageRole === "ffi_declaration"); }).length;
@@ -2341,19 +2423,27 @@ function showFunctionDetail(id, noFit, preserveContext) {
     " <span class='dk'>" + esc(n.kind) + "</span></div><div class='dk'>" + esc(n.crate || "") +
     "</div><div class='dsrc'>" + pathDetail + "</div><div class='dk'>" +
     metadata + "<br>" + summary + (referenceDetails.length ? "<br>" + referenceDetails.join("<br>") : "") +
-    (n.source_file ? "<br>" + esc(n.source_file) + (n.source_location ? ":" + n.source_location : "") : "") +
+    (!onMap && n.source_file ? "<br>" + esc(n.source_file) + (n.source_location ? ":" + n.source_location : "") : "") +
     (typeof measurementDetail === "function" ? measurementDetail(id) : "") +
     "</div><div id='function-actions'></div><div id='function-pins'></div>";
-  var comments = typeof renderCommentsForDetail === "function" ? renderCommentsForDetail(id, d) : null;
-  var onMap = typeof MAP_DOCK !== "undefined" && !!MAP_DOCK;
+  if (onMap) renderNodeSource(n, d.querySelector(".dsrc"));
+  if (typeof renderCommentsForDetail === "function") renderCommentsForDetail(id, d);
   var actions = onMap ? document.getElementById("map-node-actions") : d.querySelector("#function-actions");
+  var more;
   if (onMap) {
     var label = document.createElement("strong");
     label.id = "map-action-name"; label.textContent = n.label;
     label.title = n.displayPath || path || n.label;
     actions.replaceChildren(label); actions.hidden = false;
+    more = mapMenu(document, "More actions");
   }
-  function action(label, callback) { actions.appendChild(mkbtn(label, callback)); }
+  function action(label, callback, primary) {
+    var parent = onMap && !primary ? more.items : actions;
+    parent.appendChild(mkbtn(label, function () {
+      if (more && more.menu.open) { more.menu.open = false; more.summary.focus(); }
+      callback();
+    }));
+  }
   action(onMap ? "Call path start" : "Use as call-path start", function () { if (FLOW_UI) FLOW_UI.setCallEndpoint("from", id, onMap); });
   action(onMap ? "Call path destination" : "Use as call-path destination", function () { if (FLOW_UI) FLOW_UI.setCallEndpoint("to", id, onMap); });
   if (n.kind !== "boundary" && n.language !== "native") {
@@ -2364,14 +2454,11 @@ function showFunctionDetail(id, noFit, preserveContext) {
     action(STATE_UI.pins.indexOf(path) >= 0 ? "Remove AND pin" : "Add AND pin", function () {
       STATE_UI.pin(path, function () { if (DETAIL_ID === id) showFunctionDetail(id); });
     });
-    action("Flamegraph", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "flamegraph"); });
-    action("UML sequence", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "sequence"); });
-    action(onMap ? "Request path" : "Show request path", function () { if (FLOW_UI) FLOW_UI.exploreFullPath(path, onMap); });
+    action(onMap ? "Trace" : "Flamegraph", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "flamegraph"); }, true);
+    if (!onMap) action("UML sequence", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "sequence"); });
+    action(onMap ? "Request path" : "Show request path", function () { if (FLOW_UI) FLOW_UI.exploreFullPath(path, onMap); }, true);
   }
-  if (onMap && comments) action("Comments", function () {
-    setDetailPanelVisible(true);
-    comments.open = true; comments.scrollIntoView({ block: "nearest" });
-  });
+  if (more) actions.appendChild(more.menu);
   var pinsBox = d.querySelector("#function-pins");
   if (STATE_UI && STATE_UI.pins.length) {
     var heading = document.createElement("div"); heading.className = "dk";
@@ -2405,7 +2492,6 @@ function showDetail(id, preserveContext) {
   if (n.nativeSymbol) html += "<div class='dk'>native symbol " + esc(n.nativeSymbol) + "</div>";
   if (n.nativeAbi) html += "<div class='dk'>ABI " + esc(n.nativeAbi) + "</div>";
   if (n.nativeArtifact) html += "<div class='dk'>artifact " + esc(n.nativeArtifact) + "</div>";
-  if (n.source_file) html += "<div class='dsrc'>" + esc(n.source_file) + (n.source_location ? ":" + n.source_location : "") + "</div>";
   var capturedFlow = n.language !== "native" && n.flowOnly && n.path && STATE_UI && STATE_UI.hasProcedure(n.path);
   if (FLOW_UI && (FLOW_UI.hasSymbol(id) || capturedFlow)) html += "<button id='explore-flow' type='button' style='margin:3px 0 8px;padding:5px 8px;background:#173153;border:1px solid #2f81f7;border-radius:5px;color:#e6edf3;cursor:pointer'>Show request path</button>";
   html += "<div class='depth'><span>degree</span><input id='depthctl' type='range' min='0' max='4' step='1' value='1'><output id='depthout'></output></div>";
@@ -2420,6 +2506,7 @@ function showDetail(id, preserveContext) {
   });
   if (!nb.length) html += "<div class='dk' style='margin-top:6px'>No captured relations</div>";
   d.innerHTML = html;
+  if (typeof renderNodeSource === "function") renderNodeSource(n, d.firstElementChild);
   if(typeof renderCommentsForDetail==="function")renderCommentsForDetail(id,d);
   var flowButton = d.querySelector("#explore-flow");
   if (flowButton) flowButton.addEventListener("click", function () {
@@ -3343,6 +3430,16 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
   };
   return open;
 }
+function mapMenu(doc, label) {
+  var menu = doc.createElement("details"), summary = doc.createElement("summary"), items = doc.createElement("div");
+  menu.className = "map-menu"; summary.textContent = label; items.className = "map-menu-items";
+  menu.append(summary, items);
+  menu.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || !menu.open) return;
+    event.stopPropagation(); menu.open = false; summary.focus();
+  });
+  return { menu: menu, summary: summary, items: items };
+}
 function mountMapDock(doc, onOpen, onClose, onResize) {
   var dock = doc.getElementById("map-dock"), body = doc.getElementById("map-dock-content");
   var title = doc.getElementById("map-dock-title"), dismiss = doc.getElementById("map-dock-close");
@@ -3354,6 +3451,10 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     toggle.textContent = collapsed ? "Expand" : "Collapse";
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute("aria-label", toggle.textContent + " request trace");
+    if (current && current.options) {
+      if (collapsed) current.options.open = false;
+      current.options.hidden = collapsed;
+    }
   }
   function move(node, destination) {
     var placeholder = doc.createComment(node.id), hidden = node.hidden;
@@ -3365,6 +3466,7 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     var prior = current; current = null;
     setCollapsed(false);
     prior.restore.forEach(function (restore) { restore(); });
+    if (prior.options) prior.options.remove();
     body.replaceChildren(); dock.hidden = true;
     onClose(prior.id, prior.page);
     if (restoreFocus && prior.trigger && prior.trigger.isConnected) prior.trigger.focus();
@@ -3380,9 +3482,9 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     current = { id: id, page: FIELD_PANEL, trigger: doc.activeElement, restore: [] };
     toggle.hidden = id !== "waterfall-stage";
     if (id === "waterfall-stage") {
-      var options = doc.createElement("details"), summary = doc.createElement("summary");
-      summary.textContent = "Trace options"; options.appendChild(summary); body.appendChild(options);
-      current.restore.push(move(doc.getElementById("waterfall-side"), options));
+      var options = mapMenu(doc, "Options");
+      current.options = options.menu; toggle.before(options.menu);
+      current.restore.push(move(doc.getElementById("waterfall-side"), options.items));
     }
     current.restore.push(move(node, body));
     title.textContent = label; dock.hidden = false;
@@ -3390,6 +3492,11 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
   }
   toggle.addEventListener("click", function () { setCollapsed(!body.hidden); onResize(); });
   dismiss.addEventListener("click", function () { close(true); });
+  doc.addEventListener("pointerdown", function (event) {
+    doc.querySelectorAll(".map-menu[open]").forEach(function (menu) {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
   doc.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && current) close(true);
   });
@@ -5715,7 +5822,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
             if (WATERFALL_UI) WATERFALL_UI.setResult(m.result);
           }
           else if (m.type === "waterfall_error" && m.generation === waterfallGeneration && m.catalogToken === catalogToken) {
-            document.getElementById("waterfall-status").textContent = "Trace query error: " + m.message;
+            if (WATERFALL_UI) WATERFALL_UI.setError(m.message);
           }
           else if (m.type === "error" && m.generation === catalogToken) {
             showAnalysisEvidence(null);
@@ -5791,8 +5898,8 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
       catalogToken: catalog, pins: request.pins, options: request }); return; }
     setTimeout(function () {
       if (mine !== waterfallGeneration || catalog !== catalogToken || !fallbackIndex) return;
-      function failure(error) { if (mine === waterfallGeneration && catalog === catalogToken)
-        document.getElementById("waterfall-status").textContent = "Trace query error: " + (error.message || error); }
+      function failure(error) { if (mine === waterfallGeneration && catalog === catalogToken && WATERFALL_UI)
+        WATERFALL_UI.setError(error.message || error); }
       var job;
       try { job = ExecutionFlow.begin(fallbackIndex, request.pins, request); } catch (error) { failure(error); return; }
       function chunk() {
@@ -6562,7 +6669,7 @@ function bootCanvas(initialLayoutRequest) {
       byColor = {}; nodes.forEach(function (n) { var c = architectureNodeColor(n); (byColor[c] = byColor[c] || []).push(n); });
     }
     rebuildDrawIndexes();
-    var focus = null, hideOthers = false, fieldFocus = null, fieldHidden = false, requestPath = [];
+    var focus = null, hideOthers = false, fieldFocus = null, fieldHidden = false, requestPath = [], traceSelection = null;
     var supplyScopeIds = null, supplyVisibility = null, treeVisibleIds = null;
     function refreshSupplyVisibility() {
       supplyVisibility = maskGraphVisibility(supplyGraphVisibility(G, supplyScopeIds, focus), treeVisibleIds);
@@ -6743,7 +6850,23 @@ function bootCanvas(initialLayoutRequest) {
       } else if (supplyVisibility) paintSupply();
       else { if (sel && !hideOthers) paint(false, 0.06); paint(true, requestPath.length ? 0.22 : 1); }
       if (requestPath.length) drawRequestPath();
+      if (traceSelection && traceNodeVisible(traceSelection)) drawTraceSelection(G.byId[traceSelection]);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function traceNodeVisible(id) {
+      return !!(G.byId[id] && (!treeVisibleIds || treeVisibleIds.has(id)) &&
+        (!supplyVisibility || supplyVisibility.visible.has(id)) && (!hideOthers || active(G.byId[id])));
+    }
+    function drawTraceSelection(node) {
+      var scale = transform.k, radius = Math.max(15 / scale, sizeOf(node.kind) + 3 / scale);
+      ctx.beginPath(); ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI);
+      ctx.strokeStyle = "#0e1116"; ctx.lineWidth = 5 / scale; ctx.stroke();
+      ctx.strokeStyle = "#f2cc60"; ctx.lineWidth = 2.5 / scale; ctx.stroke();
+      ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.font = "600 " + 12 / scale + "px system-ui";
+      var y = node.y - radius - 3 / scale;
+      ctx.strokeStyle = "#0e1116"; ctx.lineWidth = 4 / scale;
+      ctx.strokeText(node.label, node.x, y, 180 / scale);
+      ctx.fillStyle = "#ffe094"; ctx.fillText(node.label, node.x, y, 180 / scale);
     }
     function drawEvidenceNodes(showingGit) {
       var highlighted = nodes.filter(function (node) {
@@ -6894,9 +7017,20 @@ function bootCanvas(initialLayoutRequest) {
       setConnectionVisibility: draw,
       refreshRouteEdges: function () { refreshNodeColors(); draw(); },
       fitVisible: function () { fitVisible(); },
-      fitTraceNode: function (id) {
-        var node = G.byId[id];
-        if (node && (!treeVisibleIds || treeVisibleIds.has(id))) applyFit([node], transform.k);
+      setTraceSelection: function (id) {
+        traceSelection = id;
+        var visible = traceNodeVisible(id);
+        if (visible) {
+          var node = G.byId[id], x = transform.applyX(node.x), y = transform.applyY(node.y);
+          if (x < 24 || x > W - 24 || y < 34 || y > H - 24) {
+            var k = transform.k;
+            d3.select(cv).call(zoom.transform,
+              d3.zoomIdentity.translate(W / 2 - node.x * k, H / 2 - node.y * k).scale(k));
+          }
+        }
+        draw();
+        if (minimap) minimap.refreshViewport();
+        return visible;
       },
       fitEvidence: function () {
         if (!evidenceContext()) return;
@@ -6976,7 +7110,7 @@ function bootCanvas(initialLayoutRequest) {
       viewport: function () { return { x0: (0 - transform.x) / transform.k,
         y0: (0 - transform.y) / transform.k, x1: (W - transform.x) / transform.k,
         y1: (H - transform.y) / transform.k }; },
-      focusId: function () { return ARCH_FOCUS_ID || DETAIL_ID; },
+      focusId: function () { return traceSelection && traceNodeVisible(traceSelection) ? traceSelection : ARCH_FOCUS_ID || DETAIL_ID; },
       navigate: function (point) {
         var k = transform.k;
         d3.select(cv).call(zoom.transform,
@@ -7047,7 +7181,10 @@ MAP_DOCK = mountMapDock(document, function (id) {
   refreshFunctionFocus();
   showFieldPanel(id, false);
 }, function (id, page) {
-  if (id === "waterfall-stage" && FLOW_UI) FLOW_UI.closeMapTrace();
+  if (id === "waterfall-stage") {
+    if (FLOW_UI) FLOW_UI.closeMapTrace();
+    if (UIAPI && UIAPI.setTraceSelection) UIAPI.setTraceSelection(null);
+  }
   if (UIAPI && UIAPI.setRequestPath) UIAPI.setRequestPath([]);
   showFieldPanel(page, false);
 }, function () {
@@ -7061,11 +7198,16 @@ WATERFALL_UI = TraceWaterfall.mount(document, {
   query: function (request) { if (FLOW_UI) FLOW_UI.queryWaterfall(request); },
   activate: function () { if (FLOW_UI) FLOW_UI.activateMapTrace(); },
   variant: function (trace) { if (mapToolIsOpen("waterfall-stage")) showMapTrace(trace); },
-  mapFocus: function (path) {
+  mapSelect: function (item) {
+    if (!UIAPI || !UIAPI.setTraceSelection || !mapToolIsOpen("waterfall-stage")) return null;
+    var id = item && ARCH_PROJECTION && (ARCH_PROJECTION.aliases.get(item.function) ||
+      ARCH_PROJECTION.boundaryCallsites.get(item.callsiteId));
+    var visible = UIAPI.setTraceSelection(id || null);
+    return id && G.byId[id] ? { label: G.byId[id].label, visible: visible } : null;
+  },
+  mapLabel: function (path) {
     var id = ARCH_PROJECTION && ARCH_PROJECTION.aliases.get(path);
-    if (!id) return;
-    showFunctionDetail(id, true, true);
-    if (UIAPI && UIAPI.fitTraceNode) UIAPI.fitTraceNode(id);
+    return id && G && G.byId[id] && G.byId[id].label;
   },
   pin: function (path) { if (STATE_UI) STATE_UI.pin(path); },
   focus: function (path) { if (STATE_UI && FLOW_UI) { STATE_UI.focus(path); FLOW_UI.activateState(); } },

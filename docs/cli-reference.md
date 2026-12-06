@@ -207,11 +207,13 @@ reference views.
 
 **Network map** opens the graph. Click a node to open its details in the right sidebar. The
 **Requests** group contains the function picker and path queries.
-Selecting a captured function also exposes its actions above the map. Call
-paths, entry effects, ordered paths, and request paths open beneath the canvas
-alongside their highlights. Selecting a flamegraph or UML variant traces its
-recorded call order on the same map. Collapse the request trace to make room on
-the map while keeping the selected variant.
+Selecting a captured function exposes **Trace**, **Request path**, and **More actions**
+below the map. Selecting a variant traces its recorded call order on the map.
+Click a flamegraph frame or a UML call or return to highlight its node. Collapse
+the request trace to make room on the map while keeping the selected variant.
+Pass `--include-source` when capturing or comparing to view workspace Rust files
+in **Node details**, with the selected line highlighted. This embeds source text
+in the exported capture. The capture includes up to 256 KiB per file and 4 MiB per revision.
 **Analysis** groups code and dependency checks.
 Under **Evidence**, open **Comments and documentation**, **Performance
 measurements**, **Compare builds**, or **Dependency advisories** directly from

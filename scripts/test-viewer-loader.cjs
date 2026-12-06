@@ -416,7 +416,7 @@ for (const external of [false, true]) test(`Architecture bootstrap uses ${extern
   });
 });
 
-test('worker transport preserves Field topology and native evidence counts', () => {
+test('worker transport preserves Field topology, source previews and native evidence counts', () => {
   const { context } = harness();
   const nodes = [
     { id: 'method', label: 'method', source_file: 'src/lib.rs', source_location: 10,
@@ -428,10 +428,14 @@ test('worker transport preserves Field topology and native evidence counts', () 
   const edges = [{ source: 'body', target: 'native', relation: 'native_calls', weight: 1 },
     { source: 'method', target: 'outside-capture', relation: 'uses' }];
   const capture_coverage = { items: "complete", references: "partial", references_produced: true };
-  const packed = context.displayCapture({ nodes, edges, capture_coverage });
+  const source_previews = { 'src/lib.rs': 'fn new() {}' };
+  const peer_source_previews = { 'src/lib.rs': 'fn old() {}' };
+  const packed = context.displayCapture({ nodes, edges, capture_coverage, source_previews, peer_source_previews });
   assert.equal(packed.edges.byteLength, edges.length * 3 * 4);
   const result = context.expandDisplayCapture(packed);
   assert.deepEqual(result.capture_coverage, capture_coverage);
+  assert.deepEqual(result.source_previews, source_previews);
+  assert.deepEqual(result.peer_source_previews, peer_source_previews);
   assert.deepEqual(Array.from(result.nodes, n => n.id), nodes.map(n => n.id));
   assert.deepEqual({ ...result.nodes[0].attributes }, nodes[0].attributes);
   assert.equal(result.nodes[1].attributes.symbol_id, 'method');
