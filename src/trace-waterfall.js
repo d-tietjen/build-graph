@@ -399,14 +399,15 @@
     orderButton.textContent = 'Call order'; mergedButton.textContent = 'Merged stacks';
     backButton.textContent = 'Back one stack';
     resetZoomButton.textContent = 'Reset zoom';
-    macroButton.textContent = 'Back to macro graph';
+    macroButton.textContent = hooks.mapFocus ? 'Close trace' : 'Back to macro graph';
     modeControls.appendChild(flameButton); modeControls.appendChild(sequenceButton);
     modeControls.appendChild(orderButton); modeControls.appendChild(mergedButton);
     modeControls.appendChild(backButton); modeControls.appendChild(resetZoomButton);
-    modeControls.appendChild(macroButton);
+    if (!hooks.mapFocus) modeControls.appendChild(macroButton);
     modeControls.appendChild(zoomLabel);
     modeControls.style.marginRight = '14px';
-    selectRow.replaceChildren(modeControls, ' Inspect bounded variant ', select,
+    if (hooks.mapFocus) selectRow.replaceChildren(modeControls, select);
+    else selectRow.replaceChildren(modeControls, ' Inspect bounded variant ', select,
       ' · selector includes every returned bounded example.');
     hoverStatus.id = 'flame-hover-status'; head.appendChild(hoverStatus);
     plotCounts.id = 'flame-plot-counts'; head.appendChild(plotCounts);
@@ -439,8 +440,10 @@
       if (result && result.orderedEvidence) notes.replaceChildren();
       result = null; variants = []; sequences = []; ordered = []; selected = 0;
       flame = aggregate([]); zoomId = 0;
+      if (hooks.variant) hooks.variant(null);
       compare.replaceChildren(); select.replaceChildren(); detail.replaceChildren(); sourceInfo(null);
       status.textContent = 'Exploring bounded compiler paths…';
+      if (hooks.mapFocus) plotCounts.textContent = status.textContent;
       hooks.query({ root: entry.value, pins: pins.slice(), includeUnwind: panic.checked,
         maxPaths: 24, maxSteps: 160, maxVisits: 2, maxDepth: 12, maxStates: 30000 });
     }
@@ -506,9 +509,11 @@
       if (item.function && item.function !== '(unknown)' &&
           (!hooks.canPin || hooks.canPin(item.function))) {
         var focus = doc.createElement('button');
-        focus.textContent = item.aggregate || item.sequence ? 'Expand execution flow' : 'Show in full statechart';
+        focus.textContent = hooks.mapFocus ? 'Show on network map' :
+          item.aggregate || item.sequence ? 'Expand execution flow' : 'Show in full statechart';
         focus.onclick = function () {
-          if (item.aggregate || item.sequence) hooks.execution(item.function);
+          if (hooks.mapFocus) hooks.mapFocus(item.function);
+          else if (item.aggregate || item.sequence) hooks.execution(item.function);
           else hooks.focus(item.function);
         }; info.appendChild(focus);
       }
@@ -613,7 +618,7 @@
       resetZoomButton.disabled = !path.length;
       hoverStatus.textContent = 'Hover a frame for compiled-event counts and uncertainty.';
       var w = Math.max(320, detail.parentElement.clientWidth || stage.clientWidth || 980,
-        flameLayout === 'order' ? tree.weight * 12 + 16 : 0);
+        flameLayout === 'order' && !hooks.mapFocus ? tree.weight * 12 + 16 : 0);
       lastFlameWidth = w;
       detail.style.width = flameLayout === 'order' ? w + 'px' : '100%';
       if (!tree.traceCount || !frame.weight) {
@@ -627,24 +632,25 @@
       function height(node) {
         return 1 + node.children.reduce(function (max, child) { return Math.max(max, height(child)); }, 0);
       }
-      var levels = height(frame), row = 18, h = 89 + levels * row;
+      var levels = height(frame), row = hooks.mapFocus ? 14 : 18;
+      var top = hooks.mapFocus ? 6 : 60, h = (hooks.mapFocus ? 16 : 89) + levels * row;
       detail.setAttribute('width', w); detail.setAttribute('height', h);
       detail.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
       detail.style.height = h + 'px';
-      detail.appendChild(el('text', { x: 8, y: 21, fill: '#322c24', 'font-size': 12 },
+      if (!hooks.mapFocus) detail.appendChild(el('text', { x: 8, y: 21, fill: '#322c24', 'font-size': 12 },
         flameLayout === 'order' ?
           'Call order · selected bounded variant ' + (selected + 1) + ' of ' + variants.length +
           ' · width follows compiled-event positions, not time.' :
           'Merged stacks · inclusive compiled-event steps across ' + tree.traceCount +
           ' bounded examples, not runtime samples or time.'));
-      detail.appendChild(el('text', { x: 8, y: 40, fill: '#5a4d40', 'font-size': 11 },
+      if (!hooks.mapFocus) detail.appendChild(el('text', { x: 8, y: 40, fill: '#5a4d40', 'font-size': 11 },
         flameLayout === 'order' ?
           'Every recorded invocation stays separate at its event position; open and unknown boundaries are uncertain.' :
           'Alphabetical stack grouping is not execution order. Open and unknown boundaries remain uncertain.'));
       var defs = el('defs'); detail.appendChild(defs);
       function draw(node, x, width, depth) {
         if (width <= 0) return;
-        var y = 60 + (levels - depth - 1) * row;
+        var y = top + (levels - depth - 1) * row;
         var fullName = node.function || 'All bounded examples';
         var detailText = fullName + ' · inclusive ' + node.weight + ' compiled-event steps (' +
           percent(node.weight, tree.weight) + ' of ' +
@@ -659,7 +665,7 @@
           (node.continuationId ? ' · continuation ' + node.continuationId : '') +
           (node.boundaryCount ? ' · ' + node.boundaryCount + ' uncertain/open boundaries' : '') +
           (node.unknownCount ? ' · ' + node.unknownCount + ' unknown markers' : '');
-        var rect = el('rect', { x: x, y: y, width: width, height: 17, rx: 0,
+        var rect = el('rect', { x: x, y: y, width: width, height: row - 1, rx: 0,
           fill: node.id ? flameColor(node.function) : '#f0d59b',
           stroke: '#fff8ec', 'stroke-width': 1 });
         rect.onmouseenter = function () { hoverStatus.textContent = detailText; };
@@ -711,7 +717,8 @@
         });
       }
       draw(frame, 8, w - 16, 0);
-      detail.appendChild(el('text', { x: 8, y: h - 11, fill: '#73583b', 'font-size': 11 },
+      if (hooks.mapFocus && !preserveInfo) detail.parentElement.scrollTop = detail.parentElement.scrollHeight;
+      if (!hooks.mapFocus) detail.appendChild(el('text', { x: 8, y: h - 11, fill: '#73583b', 'font-size': 11 },
         (result && result.truncated ? 'Search cap reached; more variants may exist. ' : '') +
         (flameLayout === 'order' ?
           'Only this selected bounded variant is plotted; continuation beyond its recorded bound is unknown.' :
@@ -811,7 +818,7 @@
       stage.classList.toggle('flamegraph-mode', mode === 'flamegraph');
       stage.classList.toggle('call-order-mode', mode === 'flamegraph' && flameLayout === 'order');
       hoverStatus.style.display = mode === 'flamegraph' ? '' : 'none';
-      plotCounts.style.display = mode === 'flamegraph' ? '' : 'none';
+      plotCounts.style.display = mode === 'flamegraph' || hooks.mapFocus ? '' : 'none';
       sequenceButton.disabled = mode === 'sequence'; flameButton.disabled = mode === 'flamegraph';
       orderButton.style.display = mergedButton.style.display = mode === 'flamegraph' ? '' : 'none';
       orderButton.disabled = flameLayout === 'order'; mergedButton.disabled = flameLayout === 'merged';
@@ -851,6 +858,16 @@
         (result && result.truncated ? ' · SEARCH CAP: more variants may exist' : '') +
         (shown.some(function (variant) { return !variant.reachedExit; }) ?
           ' · continuation beyond recorded bound omitted' : '');
+      if (hooks.mapFocus) {
+        description.textContent = mode === 'flamegraph' ?
+          'Frame width counts compiled events. Select a variant to trace it on the map.' :
+          'Calls and returns from one compiled variant. Select a frame to inspect its source.';
+        plotCounts.title = plotCounts.textContent;
+        plotCounts.textContent = variants.length
+          ? 'Variant ' + (selected + 1) + ' of ' + variants.length + ' · ' +
+            variants[selected].steps + ' steps' + (variants[selected].reachedExit ? ' · recorded exit' : ' · boundary or bound')
+          : status.textContent;
+      }
       if (!variants.length) {
         compare.textContent = 'No bounded example contains every selected pin from this entry. The full statechart still retains all recorded branches.';
         if (mode === 'flamegraph') renderFlame();
@@ -870,6 +887,7 @@
       });
       select.value = String(selected);
       if (mode === 'flamegraph') renderFlame(); else renderSequence(sequences[selected]);
+      if (hooks.variant) hooks.variant(result.traces[selected]);
     }
     function setMode(next) {
       if (next !== 'sequence' && next !== 'flamegraph') return;
@@ -895,6 +913,7 @@
       if (!result || !result.orderedEvidence) return;
       result = null; variants = []; sequences = []; ordered = []; selected = 0;
       flame = aggregate([]); zoomId = 0;
+      if (hooks.variant) hooks.variant(null);
       compare.replaceChildren(); select.replaceChildren(); detail.replaceChildren(); notes.replaceChildren(); sourceInfo(null);
       status.textContent = 'Ordered witness cleared; choose an entry or run another query.';
     }
@@ -928,7 +947,7 @@
     resetZoomButton.onclick = function () { zoomId = 0; renderFlame(); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(function () {
       var width = Math.max(320, detail.parentElement.clientWidth || stage.clientWidth || 980,
-        flameLayout === 'order' ? currentFlame().weight * 12 + 16 : 0);
+        flameLayout === 'order' && !hooks.mapFocus ? currentFlame().weight * 12 + 16 : 0);
       if (active && mode === 'flamegraph' && width !== lastFlameWidth) renderFlame(true);
     }).observe(detail.parentElement);
     entry.onchange = ask; panic.onchange = ask;

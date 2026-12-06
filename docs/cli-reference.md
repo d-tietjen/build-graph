@@ -207,6 +207,10 @@ reference views.
 
 **Network map** opens the graph. Click a node to open its details in the right sidebar. The
 **Requests** group contains the function picker and path queries.
+Selecting a captured function also exposes its actions above the map. Call
+paths, entry effects, ordered paths, and request paths open beneath the canvas
+alongside their highlights. Selecting a flamegraph or UML variant traces its
+recorded call order on the same map.
 **Analysis** groups code and dependency checks.
 Under **Evidence**, open **Comments and documentation**, **Performance
 measurements**, **Compare builds**, or **Dependency advisories** directly from

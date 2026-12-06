@@ -354,6 +354,32 @@ test('Git diff preserves both revision paths, line numbers and both versions on 
   assert.equal(context.gitChangeColor('removed', 0), null);
 });
 
+test('the trace shown on the network map keeps ordered calls and unavailable targets', () => {
+  const start = html.indexOf('function tracePathSteps(');
+  const end = html.indexOf('function showMapTrace(', start);
+  const context = {};
+  vm.runInNewContext(html.slice(start, end), context);
+  const projection = {
+    aliases: new Map([['root', 'node-root'], ['helper', 'node-helper']]),
+    boundaryCallsites: new Map([['missing-site', 'boundary-node']]),
+    byId: new Map([
+      ['node-helper', { label: 'helper' }],
+      ['boundary-node', { label: 'External function' }]
+    ])
+  };
+  const steps = context.tracePathSteps({ events: [
+    { type: 'enter', function: 'root' },
+    { type: 'call', function: 'root', callee: 'helper', source_file: 'src/lib.rs', source_location: 10 },
+    { type: 'branch', function: 'helper' },
+    { type: 'tail_call', function: 'helper', callee: 'missing', callsiteId: 'missing-site' }
+  ] }, null, projection);
+  assert.deepEqual(Array.from(steps, step => [step.from, step.id, step.label, step.line]), [
+    [undefined, 'node-root', 'root', undefined],
+    ['node-root', 'node-helper', 'helper', 10],
+    ['node-helper', 'boundary-node', 'External function', undefined]
+  ]);
+});
+
 for (const external of [false, true]) test(`Architecture bootstrap uses ${external ? 'the worker URL' : 'inline data'}`, () => {
   const begin = html.lastIndexOf('function openArchitecture(parsed) {');
   const end = html.indexOf('</script>', begin);
