@@ -207,6 +207,8 @@ reference views.
 
 **Network map** opens the graph. Click a node to open its details in the right sidebar. The
 **Requests** group contains the function picker and path queries.
+Follow a related node in **Node details** to highlight it on the map. The history
+arrows revisit previous and next selections for the current capture in this tab.
 Selecting a captured function exposes **Trace**, **Request path**, and **More actions**
 below the map. Selecting a variant traces its recorded call order on the map.
 Click a flamegraph frame or a UML message to highlight its node and open its

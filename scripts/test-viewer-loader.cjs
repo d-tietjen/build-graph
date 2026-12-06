@@ -103,7 +103,8 @@ test('evidence pages open directly beside the map and grouped paths retain their
   ]);
   const right = html.slice(html.indexOf('<aside id="inspector"'), html.indexOf('</aside>'));
   const nodes = new Map(['inspector', 'inspector-content', 'inspector-title', 'inspector-views',
-    'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel', 'inspector-collapse'].map(id => [id, get(id)]));
+    'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel', 'node-history',
+    'inspector-collapse'].map(id => [id, get(id)]));
   const graph = get('graph-panel', false);
   assert.ok(html.indexOf('id="graph-panel"') < html.indexOf('<div id="stage"'));
   nodes.set(graph.id, graph);
@@ -149,12 +150,14 @@ test('evidence pages open directly beside the map and grouped paths retain their
   assert.equal(nodes.get('inspector-show-tool').hidden, false);
   open.showDetails(true, true);
   assert.equal(nodes.get('node-details-panel').hidden, false, 'trace selection can reveal node details from Paths');
+  assert.equal(nodes.get('node-history').hidden, false);
   const collapse = nodes.get('inspector-collapse');
   collapse.setAttribute('aria-expanded', 'false');
   collapse.click = () => collapse.setAttribute('aria-expanded', 'true');
   nodes.get('inspector-show-tool').listeners.click();
   assert.equal(collapse.getAttribute('aria-expanded'), 'true', 'the tool icon reopens a collapsed inspector');
   assert.equal(nodes.get('inspector-tools').hidden, false);
+  assert.equal(nodes.get('node-history').hidden, true);
   const paths = nodes.get('paths-tools').menu;
   paths.value = 'ordered-path-panel';
   paths.listeners.change();
@@ -187,6 +190,44 @@ test('evidence pages open directly beside the map and grouped paths retain their
   open('git-comparison-panel');
   assert.deepEqual(shown(), ['git-comparison-panel']);
   assert.equal(nodes.get('inspector-show-tool').getAttribute('aria-label'), 'Git changes evidence');
+});
+
+test('node history replays available selections and persists the cursor per capture tab', () => {
+  const start = html.indexOf('function mountNodeHistory(');
+  const end = html.indexOf('function mapMenu(', start);
+  const location = { pathname: '/capture/graph.html', search: '' };
+  const stored = new Map();
+  const window = { sessionStorage: { getItem: key => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value) } };
+  const context = { location, window };
+  vm.runInNewContext(html.slice(start, end), context);
+  const controls = Object.fromEntries(['back', 'forward'].map(direction => ['node-history-' + direction, {
+    addEventListener(_event, click) { this.click = click; }
+  }]));
+  const doc = { getElementById: id => controls[id] };
+  const back = controls['node-history-back'], forward = controls['node-history-forward'];
+  const nodes = new Map(['entry', 'parse', 'write', 'log'].map(label => [label, { label }]));
+  const visited = [];
+  const mount = () => context.mountNodeHistory(doc, id => nodes.get(id), id => visited.push(id));
+  const history = mount();
+  for (const id of ['entry', 'parse', 'parse', 'write']) history.record(id);
+  assert.equal(forward.disabled, true);
+  back.click();
+  assert.equal(history.current(), 'parse');
+  assert.equal(back.title, 'Previous node: entry', 'repeated selections create a single stop');
+  assert.equal(forward.disabled, false);
+  const reopened = mount();
+  assert.equal(reopened.current(), 'parse');
+  forward.click();
+  assert.equal(reopened.current(), 'write');
+  nodes.delete('parse');
+  back.click();
+  assert.equal(reopened.current(), 'entry', 'stale node IDs are skipped');
+  reopened.record('log');
+  assert.equal(forward.disabled, true, 'following a different node ends the forward branch');
+  assert.deepEqual(visited, ['parse', 'write', 'entry']);
+  location.pathname = '/another-capture/graph.html';
+  assert.equal(mount().current(), undefined);
 });
 
 test('automatic findings respect the saved setting and discard results after switching off', async () => {

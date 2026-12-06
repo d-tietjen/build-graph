@@ -147,7 +147,7 @@ async function verifyCPUColors() {
   const timers = [], fitted = [], minimapEvents = [], toolbarButtons = [], toolbarTooltips = new Map();
   function element(tag) {return {tagName:tag,textContent:'',value:'',style:{},attributes:{},children:[],listeners:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,v){this.listeners[k]=v;},appendChild(v){this.children.push(v);return v;},replaceChildren(){this.children.length=0;}};}
   const measurementPanel=element('div');
-  const canvasEvents = new Map(), details = [], drawnLines = [], drawnNodes = [];
+  const canvasEvents = new Map(), details = [], drawnLines = [], drawnNodes = [], drawnLabels = [];
   let forceStarts = 0, stageResized;
   const field = { nodes: [{ id: 'field', kind: 'function', x: 1, y: 2 },
     { id: 'outside', kind: 'function', x: 20, y: 30 }],
@@ -158,6 +158,7 @@ async function verifyCPUColors() {
   const ctx = new Proxy({}, { get(target, key) {
     if (key === 'lineTo') return (...args) => { drawnLines.push(args); };
     if (key === 'arc') return (...args) => { drawnNodes.push({ color: target.fillStyle, args }); };
+    if (key === 'fillText') return (label, x, y) => { drawnLabels.push({ label, x, y }); };
     return target[key] || (() => {});
   } });
   const canvas = { style: {}, addEventListener(name, fn) { canvasEvents.set(name, fn); },
@@ -168,6 +169,8 @@ async function verifyCPUColors() {
     constructor(x = 0, y = 0, k = 1) { this.x = x; this.y = y; this.k = k; }
     translate(x, y) { return new Transform(this.x + x, this.y + y, this.k); }
     scale(k) { return new Transform(this.x, this.y, this.k * k); }
+    applyX(x) { return this.x + x * this.k; }
+    applyY(y) { return this.y + y * this.k; }
   }
   function zoom() { return zoom; }
   zoom.scaleExtent = zoom.on = () => zoom;
@@ -176,6 +179,7 @@ async function verifyCPUColors() {
     G: field, ARCH_FIELD_G: field, ARCH_FUNCTION_G: functions,
     ARCH_ORGANIZATION: 'field', ARCH_FUNCTION_LAYOUT: 'network', ARCH_ACTIVE: true,
     ARCH_FOCUS_ID: null, ARCH_LAYOUT_SELECT: null, ENTRY_EFFECT_ACTIVE: null,
+    DETAIL_ID: null, DETAIL_TRACE_ITEM: null, NODE_HISTORY: null,
     ARCH_FUNCTION_POSITIONS: { network: new Map([['field', { x: 1, y: 2 }], ['outside', { x: 20, y: 30 }]]),
       radial: new Map([['field', { x: 50, y: 60 }], ['outside', { x: 70, y: 80 }]]),
       tree: new Map([['field', { x: 100, y: 200 }], ['outside', { x: 300, y: 400 }]]) },
@@ -292,6 +296,14 @@ async function verifyCPUColors() {
   drawnLines.length = 0;
   context.api.setTreeVisibility(['field', 'outside']);
   assert.ok(drawnLines.length > 0, 'Show all restores CPU incident edge drawing');
+  field.byId.field.label = 'first'; field.byId.outside.label = 'second';
+  context.DETAIL_ID = 'field'; context.api.setTraceSelection('field');
+  context.DETAIL_ID = 'outside'; drawnLabels.length = 0;
+  context.api.focusInspectedNode(); context.api.refreshRouteEdges();
+  assert.ok(drawnLabels.some(label => label.label === 'second'), 'the map highlights the inspected node');
+  assert.ok(!drawnLabels.some(label => label.label === 'first'), 'the last trace step does not keep the inspector highlight');
+  assert.equal(context.minimapHooks.focusId(), 'outside');
+  context.DETAIL_ID = null; context.api.setTraceSelection(null);
   drawnLines.length = 0;
   context.ARCH_EDGE_FILTER = new Set(); context.api.setConnectionVisibility();
   assert.equal(drawnLines.length, 0, 'CPU connection mask suppresses drawing');

@@ -181,22 +181,25 @@
   .inspector-header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
     min-height: 45px; padding: 6px 10px 6px 15px; border-bottom: 1px solid #293545; }
   #inspector-title { min-width: 0; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  #inspector-views { display: flex; gap: 4px; flex: none; }
-  #inspector-views[hidden] { display: none; }
-  #inspector-views button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  #inspector-views, #node-history { display: flex; gap: 4px; flex: none; }
+  #inspector-views[hidden], #node-history[hidden], #inspector.is-collapsed #node-history { display: none; }
+  :is(#inspector-views, #node-history) button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
     color: #a6b8ca; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
   #inspector-views button[hidden] { display: none; }
-  #inspector-views button:hover { color: #e6edf3; background: #1b2532; }
+  :is(#inspector-views, #node-history) button:not(:disabled):hover { color: #e6edf3; background: #1b2532; }
   #inspector-views button[aria-pressed="true"] { color: #d9edff; background: #1b304a; border-color: #315376; }
-  #inspector-views button:focus-visible { outline: 2px solid #79c0ff; }
-  #inspector-views svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7;
+  :is(#inspector-views, #node-history) button:focus-visible { outline: 2px solid #79c0ff; }
+  :is(#inspector-views, #node-history) svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7;
     stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  #node-history { margin-left: auto; }
+  #node-history button:disabled { opacity: .35; cursor: default; }
   #inspector.is-collapsed .inspector-header { padding: 7px 0; justify-content: center; border-bottom: 0; }
   #inspector.is-collapsed #inspector-title { display: none; }
   #inspector.is-collapsed #inspector-views { flex-direction: column; }
   #inspector-tools, #node-details-panel { padding-top: 12px; }
   .inspector-tools-menu { padding-bottom: 11px; border-bottom: 1px solid #293545; margin-bottom: 12px; }
   #node-details-panel { position: relative; }
+  #node-map-status { margin: 0 26px 8px 0; color: #e8c685; font-size: 11px; }
   #request-panel .muted { overflow-wrap: anywhere; }
   #request-functions { display: grid; gap: 5px; margin: 8px 0; max-height: min(32vh, 280px); overflow: auto; }
   #request-functions button { width: 100%; overflow-wrap: anywhere; }
@@ -580,6 +583,10 @@
   <aside id="inspector" class="viewer-sidebar right-sidebar" aria-label="Inspector" hidden>
       <div class="inspector-header">
         <h2 id="inspector-title" class="dock-heading"></h2>
+        <div id="node-history" role="group" aria-label="Node selection history" hidden>
+          <button id="node-history-back" type="button" aria-label="Previous node" title="Previous node" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+          <button id="node-history-forward" type="button" aria-label="Next node" title="Next node" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+        </div>
         <div id="inspector-views" role="group" aria-label="Inspector view" hidden>
           <button id="inspector-show-tool" type="button" aria-label="Tool results" title="Tool results" aria-controls="inspector-tools" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg></button>
           <button id="inspector-show-node" type="button" aria-label="Node details" title="Node details" aria-controls="node-details-panel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg></button>
@@ -697,6 +704,7 @@
       </div>
       <section id="node-details-panel" aria-label="Node details" hidden>
         <button id="node-details-close" type="button" aria-label="Close node details" title="Close node details">×</button>
+        <p id="node-map-status" role="status" hidden>Hidden by network filters</p>
         <div id="detail"></div>
       </section>
     </div>
@@ -988,6 +996,7 @@ function setTreeVisibility(node, enabled) {
   applyTreeVisibility();
 }
 var DETAIL_ID = null;
+var DETAIL_TRACE_ITEM = null, NODE_HISTORY = null, INITIAL_FOCUS_PENDING = true;
 var ARCH_FIELD_G = null, ARCH_FUNCTION_G = null, ARCH_PROJECTION = null;
 var ARCH_FUNCTION_LAYOUT = "network";
 var ARCH_FUNCTION_POSITIONS = { network: new Map(), radial: new Map(), tree: new Map() };
@@ -1093,7 +1102,7 @@ function setFunctionAnalysis(result, pins) {
   refreshFunctionFocus();
   if (ARCH_FOCUS_ID && UIAPI && UIAPI.fitSelection &&
       functionFocusIds().length) UIAPI.fitSelection();
-  if (ARCH_FOCUS_ID) showFunctionDetail(ARCH_FOCUS_ID, true);
+  if (ARCH_FOCUS_ID && ARCH_FOCUS_ID === DETAIL_ID) showFunctionDetail(DETAIL_ID, true);
 }
 
 function setFunctionProjection(overview, model) {
@@ -2372,15 +2381,16 @@ function nodeIdentity(node, pathDetail, traceItem) {
         esc(eventFile.split("/").pop() + ":" + eventLine) + "</small>" : "";
     context = "<div class='node-trace-context'>" + esc(label) + eventLocation + "</div>";
   }
-  return "<header class='node-identity'><h3 class='dh'>" + esc(node.label) +
+  return "<header class='node-identity'><h3 class='dh' tabindex='-1'>" + esc(node.label) +
     " <span class='node-kind'>" + esc(node.kind.replace(/_/g, " ")) + "</span></h3>" +
     (pathDetail ? "<div class='dsrc'>" + pathDetail + "</div>" : "") +
     "<div class='dk'>" + esc(packageDescription(node)) + revision + "</div>" + context + "</header>";
 }
-function bindNodeLinks(detail, traceItem) {
+function bindNodeLinks(detail) {
   detail.querySelectorAll(".ne").forEach(function (button) {
     button.addEventListener("click", function () {
-      showDetail(button.getAttribute("data-id"), !!traceItem);
+      showDetail(button.getAttribute("data-id"), true);
+      detail.querySelector(".node-identity h3")?.focus({ preventScroll: true });
     });
   });
 }
@@ -2433,11 +2443,11 @@ function renderNodeSource(node, anchor) {
   }
   render();
 }
-function showFunctionDetail(id, noFit, preserveContext, traceItem) {
+function showFunctionDetail(id, noFit, preserveContext, traceItem, keepMapContext) {
   var n = G && G.byId[id];
   if (!n || !ARCH_PROJECTION) return;
   DETAIL_ID = id;
-  if (!traceItem) {
+  if (!traceItem && !keepMapContext) {
     ARCH_FOCUS_ID = id;
     if (!preserveContext && typeof MEASUREMENT_PICK === "function") MEASUREMENT_PICK(id);
     refreshFunctionFocus(preserveContext);
@@ -2445,7 +2455,7 @@ function showFunctionDetail(id, noFit, preserveContext, traceItem) {
   var path = n.flowPaths && n.flowPaths[0] || n.path;
   var d = document.getElementById("detail");
   var onMap = typeof MAP_DOCK !== "undefined" && !!MAP_DOCK;
-  var selected = traceItem ? [] : functionFocusIds();
+  var selected = traceItem || keepMapContext ? [] : functionFocusIds();
   var boundaryCount = selected.filter(function (other) { var item = G.byId[other];
     return item && (item.kind === "boundary" || item.packageRole === "ffi_declaration"); }).length;
   var bodyCount = selected.length - boundaryCount;
@@ -2459,7 +2469,7 @@ function showFunctionDetail(id, noFit, preserveContext, traceItem) {
   }).length;
   var boundarySummary = boundaryCount ? "; " + boundaryCount + " named callee" +
     (boundaryCount === 1 ? "" : "s") + " with unavailable bodies shown as callsite context" : "";
-  var summary = traceItem ? "" : !STATE_UI || !STATE_UI.pins.length ?
+  var summary = traceItem || keepMapContext ? "" : !STATE_UI || !STATE_UI.pins.length ?
     bodyCount + " related functions through captured calls and direct nonexecution references" + boundarySummary :
     !recordedPinAnalysis() ? "Analyzing all shared AND pins in the full captured CFG…" :
     ARCH_PIN_ANALYSIS.status === "impossible" ? "No captured route contains every shared AND pin" :
@@ -2542,7 +2552,7 @@ function showFunctionDetail(id, noFit, preserveContext, traceItem) {
   d.innerHTML = html + "<div id='function-pins'></div>";
   if (onMap) {
     renderNodeSource(n, d.querySelector(".node-identity"));
-    bindNodeLinks(d, traceItem);
+    bindNodeLinks(d);
   }
   if (typeof renderCommentsForDetail === "function") renderCommentsForDetail(id, d);
   var actions = onMap ? document.getElementById("map-node-actions") : d.querySelector("#function-actions");
@@ -2571,7 +2581,7 @@ function showFunctionDetail(id, noFit, preserveContext, traceItem) {
   }
   if (n.kind !== "boundary" && n.language !== "native" && STATE_UI && STATE_UI.hasProcedure(path)) {
     action(STATE_UI.pins.indexOf(path) >= 0 ? "Remove AND pin" : "Add AND pin", function () {
-      STATE_UI.pin(path, function () { if (DETAIL_ID === id) showFunctionDetail(id, noFit, preserveContext, traceItem); });
+      STATE_UI.pin(path, function () { if (DETAIL_ID === id) renderNodeDetail(id, preserveContext, traceItem); });
     });
     action(onMap ? "Trace" : "Flamegraph", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "flamegraph"); }, true);
     if (!onMap) action("UML sequence", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "sequence"); });
@@ -2583,16 +2593,20 @@ function showFunctionDetail(id, noFit, preserveContext, traceItem) {
     var heading = document.createElement("div"); heading.className = "dk";
     heading.textContent = "Shared AND pins · " + STATE_UI.pins.length; pinsBox.appendChild(heading);
     STATE_UI.pins.forEach(function (pin) {
-      var button = mkbtn(pin + " ×", function () { STATE_UI.pin(pin); showFunctionDetail(id, noFit, preserveContext, traceItem); });
+      var button = mkbtn(pin + " ×", function () { STATE_UI.pin(pin); renderNodeDetail(id, preserveContext, traceItem); });
       pinsBox.appendChild(button);
     });
   }
-  setDetailPanelVisible(true, !!traceItem);
+  setDetailPanelVisible(true, !!traceItem || preserveContext);
   if (!noFit && UIAPI && UIAPI.fitSelection) UIAPI.fitSelection();
 }
-function showDetail(id, preserveContext, traceItem) {
-  if (ARCH_PROJECTION && ARCH_PROJECTION.byId.has(id)) { showFunctionDetail(id, preserveContext, preserveContext, traceItem); return; }
+function renderNodeDetail(id, preserveContext, traceItem) {
   var n = G.byId[id]; if (!n) return;
+  var keepMapContext = preserveContext && (gitMapActive() || FIELD_SCOPE || ENTRY_EFFECT_ACTIVE || mapToolIsOpen(FIELD_PANEL));
+  if (ARCH_PROJECTION && ARCH_PROJECTION.byId.has(id)) {
+    showFunctionDetail(id, preserveContext, preserveContext, traceItem, keepMapContext);
+    return;
+  }
   if (typeof clearMapNodeActions === "function") clearMapNodeActions();
   DETAIL_ID = id;
   var d = document.getElementById("detail"), nb = G.adj[id] || [], groups = {};
@@ -2629,8 +2643,9 @@ function showDetail(id, preserveContext, traceItem) {
   if (flowButton) flowButton.addEventListener("click", function () {
     if (capturedFlow) FLOW_UI.exploreFullPath(n.path, true); else FLOW_UI.exploreRequestFromSymbol(id, true);
   });
-  bindNodeLinks(d, traceItem);
+  bindNodeLinks(d);
   function setDepth(value) {
+    ARCH_FOCUS_ID = null;
     var depth = Number(value) || 0;
     var ids = neighborhoodIds(id, depth);
     var out = d.querySelector("#depthout");
@@ -2639,19 +2654,35 @@ function showDetail(id, preserveContext, traceItem) {
   }
   var ctl = d.querySelector("#depthctl");
   if (ctl) ctl.addEventListener("input", function () { setDepth(ctl.value); });
-  if(!preserveContext)setDepth(ctl ? ctl.value : 1);
-  setDetailPanelVisible(true, !!traceItem);
+  if (!keepMapContext) setDepth(ctl ? ctl.value : 1);
+  setDetailPanelVisible(true, !!traceItem || preserveContext);
+}
+function showDetail(id, preserveContext, traceItem, replay) {
+  var n = G && Object.hasOwn(G.byId, id) && G.byId[id];
+  if (!n) return;
+  INITIAL_FOCUS_PENDING = false;
+  if (preserveContext === undefined && mapToolIsOpen(FIELD_PANEL)) preserveContext = true;
+  if (NODE_HISTORY && !replay) NODE_HISTORY.record(id);
+  DETAIL_TRACE_ITEM = traceItem || null;
+  if (n.gitFile != null && gitMapActive() && n.gitFile !== GIT_CHANGE_SELECTION) showGitImpact(n.gitFile, false);
+  renderNodeDetail(id, preserveContext, DETAIL_TRACE_ITEM);
+  if (UIAPI && UIAPI.focusInspectedNode) UIAPI.focusInspectedNode();
 }
 function hideDetail() {
-  DETAIL_ID = null;
+  DETAIL_ID = DETAIL_TRACE_ITEM = null;
   if (typeof clearMapNodeActions === "function") clearMapNodeActions();
   setDetailPanelVisible(false);
+  if (UIAPI && UIAPI.focusInspectedNode) UIAPI.focusInspectedNode();
 }
 function closeDetail() { ARCH_FOCUS_ID = null; hideDetail(); refreshFunctionFocus(); }
 window.__showDetail = showDetail; // programmatic / test handle (like window.__graph)
 function openInitialFocus() {
-  var id = new URLSearchParams(location.search).get("focus");
-  if (id && G.byId[id]) setTimeout(function () { showDetail(id); }, 400);
+  if (!INITIAL_FOCUS_PENDING) return;
+  var saved = NODE_HISTORY && NODE_HISTORY.current();
+  var id = saved || new URLSearchParams(location.search).get("focus");
+  if (id && Object.hasOwn(G.byId, id)) setTimeout(function () {
+    if (INITIAL_FOCUS_PENDING) showDetail(id, !!saved, null, !!saved);
+  }, 400);
 }
 function setEngine(name) { document.getElementById("engine").textContent = "renderer: " + name; }
 function showCaptureCoverage(data) {
@@ -3464,6 +3495,7 @@ function showFieldPanel(panel, userSelection) {
 function mountSidebarNavigation(doc, onChange, beforeChange) {
   var inspector = doc.getElementById("inspector"), content = doc.getElementById("inspector-content");
   var title = doc.getElementById("inspector-title"), views = doc.getElementById("inspector-views");
+  var history = doc.getElementById("node-history");
   var tools = doc.getElementById("inspector-tools"), details = doc.getElementById("node-details-panel");
   var toolButton = doc.getElementById("inspector-show-tool"), nodeButton = doc.getElementById("inspector-show-node");
   var collapse = doc.getElementById("inspector-collapse");
@@ -3483,6 +3515,7 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
     views.hidden = !hasTool && !hasDetails;
     tools.hidden = !hasTool || showDetails;
     details.hidden = !showDetails;
+    history.hidden = !showDetails;
     toolButton.setAttribute("aria-pressed", String(!showDetails));
     nodeButton.setAttribute("aria-pressed", String(showDetails));
   }
@@ -3558,6 +3591,54 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
     showView(visible && (reveal || viewingNode || panelId !== "request-panel"));
   };
   return open;
+}
+function mountNodeHistory(doc, lookup, onSelect) {
+  var back = doc.getElementById("node-history-back"), forward = doc.getElementById("node-history-forward");
+  var key = "build-graph.node-history:" + location.pathname + location.search;
+  var entries = [], cursor = -1, limit = 100;
+  try {
+    var saved = JSON.parse(window.sessionStorage.getItem(key));
+    if (saved && Array.isArray(saved.entries) && saved.entries.length <= limit &&
+        saved.entries.every(function (id) { return typeof id === "string" && id.length; }) &&
+        Number.isInteger(saved.cursor) && saved.cursor >= 0 && saved.cursor < saved.entries.length) {
+      entries = saved.entries; cursor = saved.cursor;
+    }
+  } catch (_) { /* History remains available in memory. */ }
+  function save() {
+    try { window.sessionStorage.setItem(key, JSON.stringify({ entries: entries, cursor: cursor })); }
+    catch (_) { /* History remains available in memory. */ }
+  }
+  function candidate(direction) {
+    for (var i = cursor + direction; i >= 0 && i < entries.length; i += direction) {
+      var node = lookup(entries[i]);
+      if (node) return { index: i, node: node };
+    }
+    return null;
+  }
+  function refresh() {
+    [[back, -1, "Previous node"], [forward, 1, "Next node"]].forEach(function (control) {
+      var next = candidate(control[1]);
+      control[0].disabled = !next;
+      control[0].title = next ? control[2] + ": " + (next.node.displayPath || next.node.label) : control[2];
+    });
+  }
+  function move(direction) {
+    var next = candidate(direction);
+    if (!next) return;
+    cursor = next.index;
+    save(); refresh(); onSelect(entries[cursor]);
+  }
+  back.addEventListener("click", function () { move(-1); });
+  forward.addEventListener("click", function () { move(1); });
+  return { current: function () { return entries[cursor]; }, refresh: refresh, record: function (id) {
+    if (entries[cursor] !== id) {
+      entries.splice(cursor + 1);
+      entries.push(id);
+      if (entries.length > limit) entries.shift();
+      cursor = entries.length - 1; save();
+    }
+    refresh();
+  } };
 }
 function mapMenu(doc, label) {
   var menu = doc.createElement("details"), summary = doc.createElement("summary"), items = doc.createElement("div");
@@ -3830,7 +3911,11 @@ function setupMeasurementsUI(query, cancel) {
     return { op: "importMeasurements", input: { schemaVersion: 1, provenance: {}, sources: [source], mappings: [] } };
   }
   dataset.setAttribute("aria-label","Measured dataset");
-  function refresh(){if(typeof UIAPI!=="undefined"&&UIAPI&&UIAPI.refreshRouteEdges)UIAPI.refreshRouteEdges();if(typeof DETAIL_ID!=="undefined"&&DETAIL_ID&&typeof showFunctionDetail==="function")showFunctionDetail(DETAIL_ID,true);}
+  function refresh() {
+    if (typeof UIAPI !== "undefined" && UIAPI && UIAPI.refreshRouteEdges) UIAPI.refreshRouteEdges();
+    if (typeof DETAIL_ID !== "undefined" && DETAIL_ID && typeof renderNodeDetail === "function")
+      renderNodeDetail(DETAIL_ID, true, DETAIL_TRACE_ITEM);
+  }
   function clearHeat(){MEASUREMENT_HEAT=null;setFieldEvidence("measurements-panel",null);refresh();}
   function revoke(){urls.forEach(function(url){if(typeof URL!=="undefined"&&URL.revokeObjectURL)URL.revokeObjectURL(url);});urls=[];downloads.replaceChildren();}
   function reset(preserveCandidate){generation++;cancel();result=null;if(!preserveCandidate)candidateSnapshot=null;selected=null;clearHeat();revoke();dataset.replaceChildren();datasetField.hidden=true;flame.replaceChildren();rows.replaceChildren();evidence.replaceChildren();legend.textContent="";status.textContent="";}
@@ -3840,7 +3925,7 @@ function setupMeasurementsUI(query, cancel) {
     var pair = target ? [id + "\t" + target] : [];
     if (typeof selectEvidenceOnMap === "function" &&
         selectEvidenceOnMap("measurements-panel", [id, target], target ? "Selected sampled connection" : "Selected measurement", pair)) return;
-    if (typeof showFunctionDetail === "function") showFunctionDetail(id);
+    if (typeof showDetail === "function") showDetail(id);
   }
   MEASUREMENT_PICK=function(id){selected=id;renderFlame();};
   function color(value,total){var t=Math.max(0,Math.min(1,total?value/total:0));return "rgb(255,"+Math.round(190-120*t)+","+Math.round(100-60*t)+")";}
@@ -3947,7 +4032,7 @@ function navigateCommentResult(hit){
   var id=hit.graphNodeId||hit.fileNodeId;COMMENT_SELECTION={nodeId:id,occurrenceId:hit.record.occurrenceId||null,file:hit.record.file||null};
   if (typeof selectEvidenceOnMap === "function" &&
       selectEvidenceOnMap("comments-panel", commentMapTargets(hit), "Selected comment source", [])) return true;
-  if(id&&typeof G!=="undefined"&&G&&G.byId&&G.byId[id]){var n=G.byId[id];if(n.kind==="function"||n.kind==="method")showFunctionDetail(id,true,true);else showDetail(id,true);return true;}
+  if (id && typeof G !== "undefined" && G && G.byId && G.byId[id]) { showDetail(id, true); return true; }
   // File records are selectable source evidence even when file nodes are folded
   // out of the current architecture projection. No filters/layout are changed.
   var parent=document.getElementById("detail");parent.replaceChildren();var heading=document.createElement("strong");heading.textContent=hit.record.file||"Unattached source occurrence";parent.appendChild(heading);appendCommentRows(parent,[hit]);
@@ -5502,7 +5587,7 @@ function setupFlowUI(raw, onReady, captureWorkerSource) {
     if (view === "flow" && typeof mapToolIsOpen === "function" && mapToolIsOpen("ordered-path-panel")) {
       showMapTrace(orderedWitnessTrace(value).traces[0]);
       var id = ARCH_PROJECTION && ARCH_PROJECTION.aliases.get(step.procedure);
-      if (id) showFunctionDetail(id, true, true);
+      if (id) showDetail(id, true);
       return;
     }
     if (view === "flow") {
@@ -6799,6 +6884,7 @@ function bootCanvas(initialLayoutRequest) {
     var rendererActive = true;
     var minimap = null;
     var traceInfo = document.getElementById("waterfall-info"), traceFiltered = false;
+    var inspectionStatus = document.getElementById("node-map-status");
     var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0;
     function resize() {
       var width = stage.clientWidth, height = stage.clientHeight;
@@ -6856,7 +6942,7 @@ function bootCanvas(initialLayoutRequest) {
       var width = W, height = H;
       if (!resize()) return false;
       var centered = d3.zoomIdentity.translate(transform.x + (W - width) / 2, transform.y + (H - height) / 2);
-      d3.select(cv).call(zoom.transform, keepTraceNodeInView(centered.scale(transform.k)));
+      d3.select(cv).call(zoom.transform, keepInspectedNodeInView(centered.scale(transform.k)));
       return true;
     }
     window.addEventListener("resize", resizeStage);
@@ -7005,25 +7091,29 @@ function bootCanvas(initialLayoutRequest) {
       } else if (supplyVisibility) paintSupply();
       else { if (sel && !hideOthers) paint(false, 0.06); paint(true, requestPath.length ? 0.22 : 1); }
       if (requestPath.length) drawRequestPath();
-      var selectedTraceNodeVisible = traceSelection && traceNodeVisible(traceSelection);
-      if (selectedTraceNodeVisible) drawTraceSelection(G.byId[traceSelection]);
-      var filtered = !!(traceSelection && !selectedTraceNodeVisible);
+      var inspected = DETAIL_ID && mapNodeVisible(DETAIL_ID);
+      if (inspected) drawInspectedNode(G.byId[DETAIL_ID]);
+      if (inspectionStatus) {
+        var inspectionHidden = !DETAIL_ID || !!inspected;
+        if (inspectionStatus.hidden !== inspectionHidden) inspectionStatus.hidden = inspectionHidden;
+      }
+      var filtered = !!(traceSelection && !mapNodeVisible(traceSelection));
       if (traceInfo && traceFiltered !== filtered) {
         traceFiltered = filtered; traceInfo.dataset.filtered = String(filtered);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    function traceNodeVisible(id) {
+    function mapNodeVisible(id) {
       return !!(G.byId[id] && (!treeVisibleIds || treeVisibleIds.has(id)) &&
         (!supplyVisibility || supplyVisibility.visible.has(id)) && (!hideOthers || active(G.byId[id])));
     }
-    function keepTraceNodeInView(view) {
-      if (!traceSelection || !traceNodeVisible(traceSelection)) return view;
-      var node = G.byId[traceSelection], x = view.applyX(node.x), y = view.applyY(node.y);
+    function keepInspectedNodeInView(view) {
+      if (!DETAIL_ID || !mapNodeVisible(DETAIL_ID)) return view;
+      var node = G.byId[DETAIL_ID], x = view.applyX(node.x), y = view.applyY(node.y);
       if (x >= 24 && x <= W - 24 && y >= 34 && y <= H - 24) return view;
       return d3.zoomIdentity.translate(W / 2 - node.x * view.k, H / 2 - node.y * view.k).scale(view.k);
     }
-    function drawTraceSelection(node) {
+    function drawInspectedNode(node) {
       var scale = transform.k, radius = Math.max(15 / scale, sizeOf(node.kind) + 3 / scale);
       ctx.beginPath(); ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI);
       ctx.strokeStyle = "#0e1116"; ctx.lineWidth = 5 / scale; ctx.stroke();
@@ -7076,10 +7166,10 @@ function bootCanvas(initialLayoutRequest) {
       ctx.beginPath();
       requestPath.forEach(function (step, index) {
         var from = G.byId[step.from], node = G.byId[step.id];
-        if (!node || !traceNodeVisible(step.id)) return;
+        if (!node || !mapNodeVisible(step.id)) return;
         if (!visits.has(node.id)) visits.set(node.id, { node: node, first: index + 1, count: 0 });
         visits.get(node.id).count++;
-        if (!from || !traceNodeVisible(step.from)) return;
+        if (!from || !mapNodeVisible(step.from)) return;
         if (from === node) {
           var r = 10 / scale;
           ctx.moveTo(node.x + r, node.y - r);
@@ -7139,7 +7229,6 @@ function bootCanvas(initialLayoutRequest) {
     cv.addEventListener("click", function (ev) {
       var r = cv.getBoundingClientRect(), n = nodeAt(ev.clientX - r.left, ev.clientY - r.top);
       if (n && n.gitFile != null && gitMapActive()) {
-        if (GIT_CHANGE_SELECTION !== n.gitFile) showGitImpact(n.gitFile, false);
         showDetail(n.id, true);
         return;
       }
@@ -7174,7 +7263,7 @@ function bootCanvas(initialLayoutRequest) {
       setRequestPath: function (steps) {
         var hadPath = requestPath.length > 0;
         requestPath = steps;
-        var visible = Array.from(new Set(steps.filter(function (step) { return traceNodeVisible(step.id); })
+        var visible = Array.from(new Set(steps.filter(function (step) { return mapNodeVisible(step.id); })
           .map(function (step) { return G.byId[step.id]; })));
         if (visible.length > 1) applyFit(visible);
         else if (hadPath && !steps.length) fitVisible();
@@ -7190,7 +7279,10 @@ function bootCanvas(initialLayoutRequest) {
       fitVisible: function () { fitVisible(); },
       setTraceSelection: function (id) {
         traceSelection = id;
-        var next = keepTraceNodeInView(transform);
+        draw();
+      },
+      focusInspectedNode: function () {
+        var next = keepInspectedNodeInView(transform);
         if (next !== transform) d3.select(cv).call(zoom.transform, next);
         else { draw(); if (minimap) minimap.refreshViewport(); }
       },
@@ -7254,7 +7346,10 @@ function bootCanvas(initialLayoutRequest) {
         }
         refreshSupplyVisibility();
         if (api.refreshSidebar) api.refreshSidebar();
-        if (DETAIL_ID && G.byId[DETAIL_ID]) showDetail(DETAIL_ID); else if (DETAIL_ID) hideDetail();
+        if (NODE_HISTORY) NODE_HISTORY.refresh();
+        if (DETAIL_ID && G.byId[DETAIL_ID]) renderNodeDetail(DETAIL_ID, true, DETAIL_TRACE_ITEM);
+        else if (DETAIL_ID) hideDetail();
+        else openInitialFocus();
         draw();
         return diff;
       }
@@ -7272,7 +7367,7 @@ function bootCanvas(initialLayoutRequest) {
       viewport: function () { return { x0: (0 - transform.x) / transform.k,
         y0: (0 - transform.y) / transform.k, x1: (W - transform.x) / transform.k,
         y1: (H - transform.y) / transform.k }; },
-      focusId: function () { return traceSelection && traceNodeVisible(traceSelection) ? traceSelection : ARCH_FOCUS_ID || DETAIL_ID; },
+      focusId: function () { return DETAIL_ID || ARCH_FOCUS_ID; },
       navigate: function (point) {
         var k = transform.k;
         d3.select(cv).call(zoom.transform,
@@ -7353,6 +7448,8 @@ MAP_DOCK = mountMapDock(document, function (id) {
   if (UIAPI && UIAPI.resize) UIAPI.resize();
 });
 SIDEBAR_NAV = mountSidebarNavigation(document, showFieldPanel, MAP_DOCK.close);
+NODE_HISTORY = mountNodeHistory(document, function (id) { return G && Object.hasOwn(G.byId, id) ? G.byId[id] : null; },
+  function (id) { showDetail(id, true, null, true); });
 document.getElementById("evidence-fit").addEventListener("click", function () { if (UIAPI) UIAPI.fitEvidence(); });
 document.getElementById("evidence-overview").addEventListener("click", showEvidenceOverview);
 CALL_UI = setupCallUI();
