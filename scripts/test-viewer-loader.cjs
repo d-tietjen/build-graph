@@ -103,7 +103,7 @@ test('evidence pages open directly beside the map and grouped paths retain their
   ]);
   const right = html.slice(html.indexOf('<aside id="inspector"'), html.indexOf('</aside>'));
   const nodes = new Map(['inspector', 'inspector-content', 'inspector-title', 'inspector-views',
-    'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel'].map(id => [id, get(id)]));
+    'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel', 'inspector-collapse'].map(id => [id, get(id)]));
   const graph = get('graph-panel', false);
   assert.ok(html.indexOf('id="graph-panel"') < html.indexOf('<div id="stage"'));
   nodes.set(graph.id, graph);
@@ -145,6 +145,16 @@ test('evidence pages open directly beside the map and grouped paths retain their
   assert.equal(graph.hidden, false);
   assert.equal(nodes.get('inspector').hidden, false);
   assert.equal(tabs[1].attributes['aria-selected'], 'true');
+  assert.equal(nodes.get('inspector-show-node').hidden, true);
+  assert.equal(nodes.get('inspector-show-tool').hidden, false);
+  open.showDetails(true, true);
+  assert.equal(nodes.get('node-details-panel').hidden, false, 'trace selection can reveal node details from Paths');
+  const collapse = nodes.get('inspector-collapse');
+  collapse.setAttribute('aria-expanded', 'false');
+  collapse.click = () => collapse.setAttribute('aria-expanded', 'true');
+  nodes.get('inspector-show-tool').listeners.click();
+  assert.equal(collapse.getAttribute('aria-expanded'), 'true', 'the tool icon reopens a collapsed inspector');
+  assert.equal(nodes.get('inspector-tools').hidden, false);
   const paths = nodes.get('paths-tools').menu;
   paths.value = 'ordered-path-panel';
   paths.listeners.change();
@@ -176,6 +186,7 @@ test('evidence pages open directly beside the map and grouped paths retain their
   git.hidden = false;
   open('git-comparison-panel');
   assert.deepEqual(shown(), ['git-comparison-panel']);
+  assert.equal(nodes.get('inspector-show-tool').getAttribute('aria-label'), 'Git changes evidence');
 });
 
 test('automatic findings respect the saved setting and discard results after switching off', async () => {

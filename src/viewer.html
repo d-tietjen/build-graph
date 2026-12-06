@@ -178,17 +178,25 @@
     border-left: 1px solid #30363d; background: #10161e; }
   .right-sidebar .sidebar-content { padding: 0 16px 16px; }
   .right-sidebar .sidebar-footer { justify-content: flex-start; }
-  .inspector-header { position: sticky; top: 0; z-index: 1; padding: 14px 0 0; background: #10161e; }
-  #inspector-views { margin-top: 10px; padding: 3px; gap: 4px; display: flex; border: 1px solid #293545;
-    border-radius: 8px; background: #0e141d; }
+  .inspector-header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    min-height: 45px; padding: 6px 10px 6px 15px; border-bottom: 1px solid #293545; }
+  #inspector-title { min-width: 0; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #inspector-views { display: flex; gap: 4px; flex: none; }
   #inspector-views[hidden] { display: none; }
-  #inspector-views button { flex: 1; padding: 5px 8px; font: inherit; color: #b4c1d0; background: transparent;
-    border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+  #inspector-views button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+    color: #a6b8ca; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+  #inspector-views button[hidden] { display: none; }
+  #inspector-views button:hover { color: #e6edf3; background: #1b2532; }
   #inspector-views button[aria-pressed="true"] { color: #d9edff; background: #1b304a; border-color: #315376; }
   #inspector-views button:focus-visible { outline: 2px solid #79c0ff; }
+  #inspector-views svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7;
+    stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  #inspector.is-collapsed .inspector-header { padding: 7px 0; justify-content: center; border-bottom: 0; }
+  #inspector.is-collapsed #inspector-title { display: none; }
+  #inspector.is-collapsed #inspector-views { flex-direction: column; }
   #inspector-tools, #node-details-panel { padding-top: 12px; }
   .inspector-tools-menu { padding-bottom: 11px; border-bottom: 1px solid #293545; margin-bottom: 12px; }
-  #node-details-panel .dock-heading { margin-bottom: 8px; }
+  #node-details-panel { position: relative; }
   #request-panel .muted { overflow-wrap: anywhere; }
   #request-functions { display: grid; gap: 5px; margin: 8px 0; max-height: min(32vh, 280px); overflow: auto; }
   #request-functions button { width: 100%; overflow-wrap: anywhere; }
@@ -207,6 +215,7 @@
     #map-workspace { grid-area: 2 / 2; }
     .right-sidebar { grid-area: 3 / 2; max-height: 35vh; border-left: 0; --collapse-arrow: -90deg; }
     :is(#left-sidebar, .right-sidebar).is-collapsed { width: auto; }
+    #inspector.is-collapsed #inspector-views { flex-direction: row; }
     #request-functions { max-height: 100px; }
   }
   #map-workspace { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -236,11 +245,11 @@
   .node-source-header button { flex: none; }
   .node-source-status { padding: 6px 8px; }
   .node-source-code { max-height: 250px; overflow: auto; background: #0e141d; font: 12px/1.55 ui-monospace, monospace; tab-size: 4; }
-  .node-source-line { display: grid; grid-template-columns: max-content 1fr; min-width: max-content; white-space: pre; }
+  .node-source-line { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
   .node-source-line[aria-current="location"] { background: #302b19; box-shadow: inset 3px 0 #f2cc60; color: #fff1bc; }
   .node-source-number { min-width: 5ch; text-align: right; padding: 0 8px; color: #9cabbc; user-select: none; }
   .node-source-line[aria-current="location"] .node-source-number { color: #f2cc60; }
-  .node-source-line code { font: inherit; padding-right: 8px; }
+  .node-source-line code { font: inherit; padding-right: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
   #map-dock { display: flex; flex-direction: column; flex: 0 1 39%; min-height: 0; background: #101821;
     border-top: 1px solid #3b5067; }
   #map-dock.is-collapsed { flex: 0 0 auto; }
@@ -261,12 +270,25 @@
   #map-dock-content #waterfall-select-row { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; }
   #map-dock-content #waterfall-select-row select { min-width: 0; max-width: 100%; padding: 4px 5px; color: #e6edf3; background: #161b22; border: 1px solid #344354; border-radius: 4px; }
   .trace-modes { display: inline-flex; gap: 2px; }
+  .trace-sequence-nav { display: inline-flex; gap: 2px; }
+  .trace-sequence-nav[hidden] { display: none; }
+  #waterfall-select-row .trace-sequence-nav button { min-width: 25px; }
+  #waterfall-select-row .trace-sequence-nav button:disabled { opacity: .5; cursor: default; }
+  @media (max-width: 1100px) {
+    #waterfall-select-row .trace-sequence-label { display: none; }
+  }
   #map-dock-content #waterfall-select-row button[aria-pressed="true"] { border-color: #5799d8; background: #1a3148; color: #edf7ff; }
   #map-dock-content #waterfall-stage #waterfall-detail-scroll { background: #101923; }
+  #waterfall-participants { display: block; position: sticky; top: 0; z-index: 1; background: #101923;
+    box-shadow: 0 1px #2a3645; }
+  #waterfall-participants[hidden] { display: none; }
   #map-dock-content #waterfall-info { flex: none; min-height: 0; padding: 4px 10px; display: flex; align-items: center; gap: 8px; }
   #map-dock-content #waterfall-info:empty { display: none; }
   #map-dock-content #waterfall-info span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #map-dock-content #waterfall-info button { margin: 0 0 0 auto; flex: none; }
+  #map-dock-content #waterfall-info .trace-filtered { display: none; color: #e8c685; }
+  #map-dock-content #waterfall-info[data-filtered="true"] .trace-filtered { display: inline; }
+  #map-dock-content #waterfall-info button { margin: 0; flex: none; }
+  #map-dock-content #waterfall-info button:first-of-type { margin-left: auto; }
   #map-dock-content #waterfall-detail [role="button"] { cursor: pointer; }
   #map-dock-content .trace-step:is(:hover, :focus-visible, [aria-pressed="true"]) .trace-step-mark,
   #map-dock-content rect.trace-step:is(:focus-visible, [aria-pressed="true"]) { stroke: #f2cc60; stroke-width: 2.5; }
@@ -294,26 +316,42 @@
     color: #c9d1d9; font-size: 11px; }
   .architecture-minimap canvas { position: absolute; left: 0; top: 24px; width: 220px; height: 130px; }
   .architecture-minimap .architecture-minimap-overlay { cursor: crosshair; touch-action: none; }
-  @media (max-width: 640px) {
-    .architecture-minimap { width: 130px; height: 96px; }
+  @media (max-width: 1100px) {
+    .architecture-minimap { width: 136px; height: 100px; }
     .architecture-minimap-head { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .architecture-minimap canvas { width: 128px; height: 71px; }
+    .architecture-minimap canvas { width: 134px; height: 74px; }
+  }
+  @media (max-width: 640px) {
     #hint { display: none; }
   }
   #stage.flow-active > .architecture-minimap, #stage.call-active > .architecture-minimap,
   #stage.state-active > .architecture-minimap, #stage.waterfall-active > .architecture-minimap { display: none !important; }
   .swatch-legend { display: inline-block; width: 18px; height: 2px; background: #e3b341; vertical-align: middle; margin-right: 5px; }
   #detail { font-size: 12px; overflow-wrap: anywhere; }
-  #detail .dh { font-weight: 600; color: #58a6ff; font-size: 13px; }
-  #detail .dk { color: #8b949e; } #detail .dsrc { color: #8b949e; font-size: 11px; margin: 1px 0 6px; word-break: break-all; }
+  #detail .node-identity { padding-right: 25px; }
+  #detail .dh { margin: 0 0 3px; color: #edf5ff; font: 650 17px/1.3 system-ui, sans-serif; }
+  #detail .dk { color: #a3b0be; }
+  #detail .dsrc { color: #a8c8e8; font: 11px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+  .node-kind { display: inline-block; margin-left: 6px; padding: 1px 5px; vertical-align: 2px;
+    color: #bcd0e4; background: #1a2938; border-radius: 4px; font: 11px system-ui, sans-serif; }
+  .node-revision { color: #a8c8e8; }
+  .node-capture, .node-links, #detail > details { margin: 10px 0; }
+  .node-capture > summary, .node-links > summary, #detail > details > summary { cursor: pointer; color: #dce8f3; padding: 4px 0; }
+  .node-capture-body { display: grid; gap: 5px; padding: 6px 0; color: #a3b0be; }
+  .node-trace-context { margin-top: 8px; padding: 5px 7px; color: #f4d68b; background: #2a261b; border-radius: 4px; }
+  .node-trace-context small { display: block; color: #d0bd8e; }
   #detail .depth { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; color: #8b949e; font-size: 11px; margin: 7px 0 2px; }
   #detail .depth input { width: 100%; accent-color: #58a6ff; }
   #detail .depth output { min-width: 64px; text-align: right; color: #c9d1d9; }
-  #detail .grp { margin-top: 7px; } #detail .grp .gt { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
-  #detail .ne { padding: 2px 4px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
+  #detail .grp { margin-top: 6px; padding: 3px 6px; border: 1px solid #283746; border-radius: 5px; }
+  #detail .grp .gt { padding: 3px 0; font-size: 12px; cursor: pointer; }
+  #detail .ne { width: 100%; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: #dce8f3;
+    cursor: pointer; display: flex; gap: 6px; align-items: baseline; font: inherit; text-align: left; }
   #detail .ne:hover { background: #161b22; } #detail .ne .nn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #detail .ne .nx { color: #8b949e; font-size: 10px; } #detail .more { color: #8b949e; font-size: 11px; padding: 2px 4px; }
-  #node-details-close { float: right; margin-left: 8px; cursor: pointer; color: #b4c0cf;
+  #detail .ne .nx { color: #a3b0be; font-size: 10px; max-width: 37%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #detail .more { color: #a3b0be; font-size: 11px; padding: 2px 4px; }
+  #detail .more > summary { cursor: pointer; }
+  #node-details-close { position: absolute; top: 9px; right: 0; cursor: pointer; color: #b4c0cf;
     padding: 0 6px; background: transparent; border: 1px solid transparent; border-radius: 5px; font-size: 16px; }
   #node-details-close:hover { color: #e6edf3; background: #1b2532; }
   #modebar { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
@@ -540,14 +578,14 @@
   <div id="map-node-actions" role="group" aria-label="Selected function actions" hidden></div>
   </div>
   <aside id="inspector" class="viewer-sidebar right-sidebar" aria-label="Inspector" hidden>
-    <div id="inspector-content" class="sidebar-content">
       <div class="inspector-header">
-        <h2 id="inspector-title" class="dock-heading" hidden></h2>
+        <h2 id="inspector-title" class="dock-heading"></h2>
         <div id="inspector-views" role="group" aria-label="Inspector view" hidden>
-          <button id="inspector-show-tool" type="button" aria-controls="inspector-tools" aria-pressed="true">Tool</button>
-          <button id="inspector-show-node" type="button" aria-controls="node-details-panel" aria-pressed="false">Node details</button>
+          <button id="inspector-show-tool" type="button" aria-label="Tool results" title="Tool results" aria-controls="inspector-tools" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></svg></button>
+          <button id="inspector-show-node" type="button" aria-label="Node details" title="Node details" aria-controls="node-details-panel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg></button>
         </div>
       </div>
+    <div id="inspector-content" class="sidebar-content">
       <div id="inspector-tools" hidden>
     <div id="field-scope" class="muted" hidden>
       <span id="field-scope-label" aria-live="polite"></span>
@@ -657,14 +695,13 @@
       <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
     </section>
       </div>
-      <section id="node-details-panel" aria-labelledby="node-details-title" hidden>
+      <section id="node-details-panel" aria-label="Node details" hidden>
         <button id="node-details-close" type="button" aria-label="Close node details" title="Close node details">×</button>
-        <h2 id="node-details-title" class="dock-heading">Node details</h2>
         <div id="detail"></div>
       </section>
     </div>
     <div class="sidebar-footer">
-      <button class="sidebar-toggle" type="button" data-sidebar-toggle="inspector" aria-controls="inspector-content" aria-expanded="true" aria-label="Collapse inspector" title="Collapse inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button id="inspector-collapse" class="sidebar-toggle" type="button" data-sidebar-toggle="inspector" aria-controls="inspector-content" aria-expanded="true" aria-label="Collapse inspector" title="Collapse inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
     </div>
   </aside>
 </div>
@@ -2116,7 +2153,8 @@ function mountUI(api) {
     selSource = null; selKind = null; sourceSelectionIds = null;
     ARCH_SOURCE_REVEAL_IDS = null;
     document.getElementById("search").value = "";
-    ARCH_FOCUS_ID = null; hideDetail();
+    ARCH_FOCUS_ID = null;
+    if (typeof mapToolIsOpen !== "function" || !mapToolIsOpen("waterfall-stage")) hideDetail();
     api.clear(); if (api.setIsolation) api.setIsolation(false);
     mark();
   }
@@ -2264,14 +2302,21 @@ function mountUI(api) {
 
 // ---- node detail panel: the visual `refs` (callers / callees / uses) ----
 function renderGroup(title, color, ids) {
-  var max = 18, html = "<div class='grp'><div class='gt' style='color:" + color + "'>" + esc(title) + " · " + ids.length + "</div>";
-  ids.slice(0, max).forEach(function (oid) {
-    var o = G.byId[oid]; if (!o) return;
-    html += "<div class='ne' data-id='" + esc(oid) + "'><span class='nn'>" + esc(o.label)
-      + "</span><span class='nx'>" + esc(o.kind) + " · " + esc(packageDescription(o)) + "</span></div>";
-  });
-  if (ids.length > max) html += "<div class='more'>+ " + (ids.length - max) + " more</div>";
-  return html + "</div>";
+  var nodes = Array.from(new Set(ids)).map(function (id) { return G.byId[id]; }).filter(Boolean);
+  if (!nodes.length) return "";
+  var html = "<details class='grp'><summary class='gt' style='color:" + color + "'>" +
+    esc(title) + " · " + nodes.length + "</summary>";
+  function rows(list) {
+    return list.map(function (node) {
+      return "<button type='button' class='ne' data-id='" + esc(node.id) + "' title='" +
+        esc(node.displayPath || node.path || node.label) + "'><span class='nn'>" + esc(node.label) +
+        "</span><span class='nx'>" + esc(node.crate || node.kind) + "</span></button>";
+    }).join("");
+  }
+  html += rows(nodes.slice(0, 12));
+  if (nodes.length > 12) html += "<details class='more'><summary>Show " + (nodes.length - 12) +
+    " more</summary>" + rows(nodes.slice(12)) + "</details>";
+  return html + "</details>";
 }
 function neighborhoodIds(id, depth) {
   var seen = {}; seen[id] = 0;
@@ -2290,9 +2335,54 @@ function neighborhoodIds(id, depth) {
   }
   return Object.keys(seen);
 }
-function setDetailPanelVisible(visible) {
-  SIDEBAR_NAV.showDetails(visible);
+function setDetailPanelVisible(visible, reveal) {
+  SIDEBAR_NAV.showDetails(visible, reveal);
   if (UIAPI && UIAPI.resize) UIAPI.resize();
+}
+var NODE_DETAIL_EDGES = new WeakMap();
+function adjacentFunctionEdges(id) {
+  var index = NODE_DETAIL_EDGES.get(ARCH_PROJECTION);
+  if (!index) {
+    index = new Map();
+    (ARCH_PROJECTION.edges || []).forEach(function (edge) {
+      [edge.source, edge.target].forEach(function (endpoint, side) {
+        if (side && endpoint === edge.source) return;
+        if (!index.has(endpoint)) index.set(endpoint, []);
+        index.get(endpoint).push(edge);
+      });
+    });
+    NODE_DETAIL_EDGES.set(ARCH_PROJECTION, index);
+  }
+  return index.get(id) || [];
+}
+function nodeIdentity(node, pathDetail, traceItem) {
+  var context = "";
+  var comparison = G.gitComparison, revision = "";
+  if (comparison && node.gitStatus) {
+    var side = node.gitStatus === "added" ? "head" : "base";
+    revision = " <span class='node-revision'>· " + esc(comparison[side].reference) + "</span>";
+  }
+  if (traceItem) {
+    var label = (traceItem.step == null ? "Trace participant" : "Trace step " + (traceItem.step + 1)) +
+      (traceItem.label ? " · " + traceItem.label : "");
+    var eventLine = Number(traceItem.source_location);
+    var eventFile = traceItem.source_file;
+    var eventLocation = eventFile && eventLine > 0 && (eventFile !== node.source_file || eventLine !== node.source_location)
+      ? "<small title='" + esc(eventFile + ":" + eventLine) + "'>Recorded at " +
+        esc(eventFile.split("/").pop() + ":" + eventLine) + "</small>" : "";
+    context = "<div class='node-trace-context'>" + esc(label) + eventLocation + "</div>";
+  }
+  return "<header class='node-identity'><h3 class='dh'>" + esc(node.label) +
+    " <span class='node-kind'>" + esc(node.kind.replace(/_/g, " ")) + "</span></h3>" +
+    (pathDetail ? "<div class='dsrc'>" + pathDetail + "</div>" : "") +
+    "<div class='dk'>" + esc(packageDescription(node)) + revision + "</div>" + context + "</header>";
+}
+function bindNodeLinks(detail, traceItem) {
+  detail.querySelectorAll(".ne").forEach(function (button) {
+    button.addEventListener("click", function () {
+      showDetail(button.getAttribute("data-id"), !!traceItem);
+    });
+  });
 }
 function renderNodeSource(node, anchor) {
   if (!node.source_file || !anchor || typeof ARCH_FIELD_G === "undefined" || !ARCH_FIELD_G) return;
@@ -2304,7 +2394,10 @@ function renderNodeSource(node, anchor) {
   panel.className = "node-source"; panel.setAttribute("aria-label", "Source code");
   header.className = "node-source-header";
   var location = document.createElement("span"); location.className = "node-source-path";
-  location.textContent = file + (line > 0 ? ":" + line : "");
+  var suffix = line > 0 ? ":" + line : "";
+  var segments = file.split("/");
+  location.textContent = (file[0] === "/" && segments.length > 4 ? "…/" + segments.slice(-3).join("/") : file) + suffix;
+  location.title = file + suffix;
   header.appendChild(location); panel.appendChild(header); anchor.after(panel);
   if (typeof captured !== "string" || !captured.length) {
     var status = document.createElement("div"); status.className = "node-source-status dk";
@@ -2319,7 +2412,7 @@ function renderNodeSource(node, anchor) {
   code.className = "node-source-code"; code.tabIndex = 0;
   code.setAttribute("role", "region"); code.setAttribute("aria-label", location.textContent);
   var start = line > 0 && line <= lines.length ? Math.max(0, line - 5) : 0;
-  var end = Math.min(lines.length, Math.max(start + 13, line > 0 && line <= lines.length ? line + 8 : 0));
+  var end = Math.min(lines.length, start + 13);
   var expand = mkbtn("Full file", function () { full = !full; render(); });
   if (start || end < lines.length) header.appendChild(expand);
   panel.appendChild(code);
@@ -2340,31 +2433,33 @@ function renderNodeSource(node, anchor) {
   }
   render();
 }
-function showFunctionDetail(id, noFit, preserveContext) {
+function showFunctionDetail(id, noFit, preserveContext, traceItem) {
   var n = G && G.byId[id];
   if (!n || !ARCH_PROJECTION) return;
-  ARCH_FOCUS_ID = id; DETAIL_ID = id;
-  if (!preserveContext && typeof MEASUREMENT_PICK === "function") MEASUREMENT_PICK(id);
-  refreshFunctionFocus(preserveContext);
+  DETAIL_ID = id;
+  if (!traceItem) {
+    ARCH_FOCUS_ID = id;
+    if (!preserveContext && typeof MEASUREMENT_PICK === "function") MEASUREMENT_PICK(id);
+    refreshFunctionFocus(preserveContext);
+  }
   var path = n.flowPaths && n.flowPaths[0] || n.path;
   var d = document.getElementById("detail");
   var onMap = typeof MAP_DOCK !== "undefined" && !!MAP_DOCK;
-  var selected = functionFocusIds();
+  var selected = traceItem ? [] : functionFocusIds();
   var boundaryCount = selected.filter(function (other) { var item = G.byId[other];
     return item && (item.kind === "boundary" || item.packageRole === "ffi_declaration"); }).length;
   var bodyCount = selected.length - boundaryCount;
-  var references = (ARCH_PROJECTION.references || []).filter(function (edge) {
-    return edge.source === id || edge.target === id;
-  });
+  var edges = adjacentFunctionEdges(id);
+  var references = edges.filter(function (edge) { return !edge.execution; });
   var traitReferences = references.filter(function (edge) { return edge.referenceKind === "trait_method_reference"; });
   var callbackReferences = references.filter(function (edge) { return edge.referenceKind === "callback_registration"; });
   var otherReferences = references.length - traitReferences.length - callbackReferences.length;
-  var capturedCallers = (ARCH_PROJECTION.edges || []).filter(function (edge) {
+  var capturedCallers = edges.filter(function (edge) {
     return edge.execution && edge.target === id;
   }).length;
   var boundarySummary = boundaryCount ? "; " + boundaryCount + " named callee" +
     (boundaryCount === 1 ? "" : "s") + " with unavailable bodies shown as callsite context" : "";
-  var summary = !STATE_UI || !STATE_UI.pins.length ?
+  var summary = traceItem ? "" : !STATE_UI || !STATE_UI.pins.length ?
     bodyCount + " related functions through captured calls and direct nonexecution references" + boundarySummary :
     !recordedPinAnalysis() ? "Analyzing all shared AND pins in the full captured CFG…" :
     ARCH_PIN_ANALYSIS.status === "impossible" ? "No captured route contains every shared AND pin" :
@@ -2402,8 +2497,7 @@ function showFunctionDetail(id, noFit, preserveContext) {
       (traitSiteDetails.length > 8 ? "<br>+" + (traitSiteDetails.length - 8) + " more passing sites" : ""));
   }
   var nativeSites = [];
-  (ARCH_PROJECTION.edges || []).forEach(function (edge) {
-    if (edge.source !== id && edge.target !== id) return;
+  edges.forEach(function (edge) {
     (edge.callsites || []).forEach(function (site) {
       var native = site.native_call || site.nativeCall;
       if (!native) return;
@@ -2414,19 +2508,42 @@ function showFunctionDetail(id, noFit, preserveContext) {
     });
   });
   if (nativeSites.length) referenceDetails.push(nativeSites.slice(0, 6).map(esc).join("<br>"));
-  var metadata = [packageDescription(n), declarationDescription(n), bodyDescription(n),
+  var metadata = [onMap ? "" : packageDescription(n), declarationDescription(n), bodyDescription(n),
     nativeEvidence(n), nativeAnalysisDescription(n),
     n.nativeSymbol ? "native symbol " + n.nativeSymbol : "",
     n.nativeArtifact || n.calleeArtifact ? "artifact " + (n.nativeArtifact || n.calleeArtifact) : "",
     n.nativeAbi || n.calleeAbi ? "ABI " + (n.nativeAbi || n.calleeAbi) : ""].filter(Boolean).map(esc).join("<br>");
-  d.innerHTML = "<div class='dh'>" + esc(n.label) +
-    " <span class='dk'>" + esc(n.kind) + "</span></div><div class='dk'>" + esc(n.crate || "") +
-    "</div><div class='dsrc'>" + pathDetail + "</div><div class='dk'>" +
-    metadata + "<br>" + summary + (referenceDetails.length ? "<br>" + referenceDetails.join("<br>") : "") +
-    (!onMap && n.source_file ? "<br>" + esc(n.source_file) + (n.source_location ? ":" + n.source_location : "") : "") +
-    (typeof measurementDetail === "function" ? measurementDetail(id) : "") +
-    "</div><div id='function-actions'></div><div id='function-pins'></div>";
-  if (onMap) renderNodeSource(n, d.querySelector(".dsrc"));
+  var html, measurement = typeof measurementDetail === "function" ? measurementDetail(id) : "";
+  if (onMap) {
+    var callers = [], callees = [], uncertain = [], linked = [];
+    edges.forEach(function (edge) {
+      var other = edge.source === id ? edge.target : edge.source;
+      if (!edge.execution) linked.push(other);
+      else if (edge.uncertain || edge.kind === "boundary") uncertain.push(other);
+      else {
+        if (edge.target === id) callers.push(edge.source);
+        if (edge.source === id) callees.push(edge.target);
+      }
+    });
+    var connections = renderGroup("Called by", "#94c6ff", callers) + renderGroup("Calls", "#94c6ff", callees) +
+      renderGroup("Possible calls or unavailable bodies", "#e8c685", uncertain) + renderGroup("References", "#a4d9d3", linked);
+    var capture = [metadata, summary, referenceDetails.join("<br>")].filter(Boolean).join("<br>");
+    html = nodeIdentity(n, pathDetail, traceItem) +
+      (connections || "<p class='dk'>No captured connections.</p>") +
+      (capture ? "<details class='node-capture'><summary>Capture details</summary><div class='node-capture-body'>" + capture + "</div></details>" : "") +
+      measurement;
+  } else {
+    html = "<div class='dh'>" + esc(n.label) + " <span class='dk'>" + esc(n.kind) + "</span></div>" +
+      "<div class='dk'>" + esc(n.crate || "") + "</div><div class='dsrc'>" + pathDetail + "</div><div class='dk'>" +
+      metadata + "<br>" + summary + (referenceDetails.length ? "<br>" + referenceDetails.join("<br>") : "") +
+      (n.source_file ? "<br>" + esc(n.source_file) + (n.source_location ? ":" + n.source_location : "") : "") +
+      measurement + "</div><div id='function-actions'></div>";
+  }
+  d.innerHTML = html + "<div id='function-pins'></div>";
+  if (onMap) {
+    renderNodeSource(n, d.querySelector(".node-identity"));
+    bindNodeLinks(d, traceItem);
+  }
   if (typeof renderCommentsForDetail === "function") renderCommentsForDetail(id, d);
   var actions = onMap ? document.getElementById("map-node-actions") : d.querySelector("#function-actions");
   var more;
@@ -2439,10 +2556,12 @@ function showFunctionDetail(id, noFit, preserveContext) {
   }
   function action(label, callback, primary) {
     var parent = onMap && !primary ? more.items : actions;
-    parent.appendChild(mkbtn(label, function () {
+    var button = mkbtn(label, function () {
       if (more && more.menu.open) { more.menu.open = false; more.summary.focus(); }
       callback();
-    }));
+    });
+    if (onMap && label === "Trace") button.id = "map-trace-open";
+    parent.appendChild(button);
   }
   action(onMap ? "Call path start" : "Use as call-path start", function () { if (FLOW_UI) FLOW_UI.setCallEndpoint("from", id, onMap); });
   action(onMap ? "Call path destination" : "Use as call-path destination", function () { if (FLOW_UI) FLOW_UI.setCallEndpoint("to", id, onMap); });
@@ -2452,7 +2571,7 @@ function showFunctionDetail(id, noFit, preserveContext) {
   }
   if (n.kind !== "boundary" && n.language !== "native" && STATE_UI && STATE_UI.hasProcedure(path)) {
     action(STATE_UI.pins.indexOf(path) >= 0 ? "Remove AND pin" : "Add AND pin", function () {
-      STATE_UI.pin(path, function () { if (DETAIL_ID === id) showFunctionDetail(id); });
+      STATE_UI.pin(path, function () { if (DETAIL_ID === id) showFunctionDetail(id, noFit, preserveContext, traceItem); });
     });
     action(onMap ? "Trace" : "Flamegraph", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "flamegraph"); }, true);
     if (!onMap) action("UML sequence", function () { if (FLOW_UI) FLOW_UI.openWaterfall(path, "sequence"); });
@@ -2464,25 +2583,23 @@ function showFunctionDetail(id, noFit, preserveContext) {
     var heading = document.createElement("div"); heading.className = "dk";
     heading.textContent = "Shared AND pins · " + STATE_UI.pins.length; pinsBox.appendChild(heading);
     STATE_UI.pins.forEach(function (pin) {
-      var button = mkbtn(pin + " ×", function () { STATE_UI.pin(pin); showFunctionDetail(id); });
+      var button = mkbtn(pin + " ×", function () { STATE_UI.pin(pin); showFunctionDetail(id, noFit, preserveContext, traceItem); });
       pinsBox.appendChild(button);
     });
   }
-  setDetailPanelVisible(true);
+  setDetailPanelVisible(true, !!traceItem);
   if (!noFit && UIAPI && UIAPI.fitSelection) UIAPI.fitSelection();
 }
-function showDetail(id, preserveContext) {
-  if (ARCH_PROJECTION && ARCH_PROJECTION.byId.has(id)) { showFunctionDetail(id,preserveContext,preserveContext); return; }
+function showDetail(id, preserveContext, traceItem) {
+  if (ARCH_PROJECTION && ARCH_PROJECTION.byId.has(id)) { showFunctionDetail(id, preserveContext, preserveContext, traceItem); return; }
   var n = G.byId[id]; if (!n) return;
   if (typeof clearMapNodeActions === "function") clearMapNodeActions();
   DETAIL_ID = id;
   var d = document.getElementById("detail"), nb = G.adj[id] || [], groups = {};
   nb.forEach(function (e) { var k = e.rel + "|" + e.dir; (groups[k] = groups[k] || []).push(e.other); });
-  var html = "<div class='dh'>" + esc(n.label) + " <span class='dk'>" + esc(n.kind) + "</span></div>";
-  html += "<div class='dk'>" + esc(packageDescription(n)) + "</div>";
+  var html = nodeIdentity(n, n.displayPath !== n.label ? esc(n.displayPath || "") : "", traceItem);
   var declaration = declarationDescription(n);
   if (declaration) html += "<div class='dk'>" + esc(declaration) + "</div>";
-  if (n.displayPath && n.displayPath !== n.label) html += "<div class='dsrc'>" + esc(n.displayPath) + "</div>";
   var capture = bodyDescription(n);
   if (capture) html += "<div class='dk'>" + esc(capture) + "</div>";
   var evidence = nativeEvidence(n);
@@ -2512,7 +2629,7 @@ function showDetail(id, preserveContext) {
   if (flowButton) flowButton.addEventListener("click", function () {
     if (capturedFlow) FLOW_UI.exploreFullPath(n.path, true); else FLOW_UI.exploreRequestFromSymbol(id, true);
   });
-  d.querySelectorAll(".ne").forEach(function (el) { el.addEventListener("click", function () { showDetail(el.getAttribute("data-id")); }); });
+  bindNodeLinks(d, traceItem);
   function setDepth(value) {
     var depth = Number(value) || 0;
     var ids = neighborhoodIds(id, depth);
@@ -2523,7 +2640,7 @@ function showDetail(id, preserveContext) {
   var ctl = d.querySelector("#depthctl");
   if (ctl) ctl.addEventListener("input", function () { setDepth(ctl.value); });
   if(!preserveContext)setDepth(ctl ? ctl.value : 1);
-  setDetailPanelVisible(true);
+  setDetailPanelVisible(true, !!traceItem);
 }
 function hideDetail() {
   DETAIL_ID = null;
@@ -3349,6 +3466,7 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
   var title = doc.getElementById("inspector-title"), views = doc.getElementById("inspector-views");
   var tools = doc.getElementById("inspector-tools"), details = doc.getElementById("node-details-panel");
   var toolButton = doc.getElementById("inspector-show-tool"), nodeButton = doc.getElementById("inspector-show-node");
+  var collapse = doc.getElementById("inspector-collapse");
   var tabs = Array.from(doc.getElementById("sidebar-nav").querySelectorAll("[role=tab]"));
   var groups = tabs.map(function (tab) { return doc.getElementById(tab.getAttribute("aria-controls")); });
   var menus = groups.map(function (group, index) { return index ? group.querySelector("[data-tool-menu]") : null; });
@@ -3357,10 +3475,12 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
     var hasTool = active !== 0;
     var showDetails = hasDetails && (!hasTool || viewingNode);
     inspector.hidden = !hasTool && !hasDetails;
-    title.hidden = !hasTool;
-    title.textContent = tabs[active].getAttribute("aria-label");
-    toolButton.textContent = menus[active] ? "Tool" : "Evidence";
-    views.hidden = !hasTool || !hasDetails;
+    var toolName = tabs[active].getAttribute("aria-label");
+    title.textContent = showDetails ? "Node details" : toolName;
+    toolButton.title = toolName + (menus[active] ? " tools" : " evidence");
+    toolButton.setAttribute("aria-label", toolButton.title);
+    toolButton.hidden = !hasTool; nodeButton.hidden = !hasDetails;
+    views.hidden = !hasTool && !hasDetails;
     tools.hidden = !hasTool || showDetails;
     details.hidden = !showDetails;
     toolButton.setAttribute("aria-pressed", String(!showDetails));
@@ -3397,8 +3517,17 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
     if (onChange) onChange(panelId, !!userSelection);
     if (focus) tabs[active].focus();
   }
-  toolButton.addEventListener("click", function () { showView(false); });
-  nodeButton.addEventListener("click", function () { showView(true); });
+  function pickView(node) {
+    if (collapse) {
+      var collapsed = collapse.getAttribute("aria-expanded") === "false";
+      var currentView = node ? !details.hidden : !tools.hidden;
+      if (collapsed || currentView) collapse.click();
+      if (!collapsed && currentView) return;
+    }
+    showView(node);
+  }
+  toolButton.addEventListener("click", function () { pickView(false); });
+  nodeButton.addEventListener("click", function () { pickView(true); });
   tabs.forEach(function (tab, index) {
     tab.title = tab.getAttribute("aria-label");
     tab.addEventListener("click", function () { select(index, false, true); });
@@ -3424,9 +3553,9 @@ function mountSidebarNavigation(doc, onChange, beforeChange) {
     });
     if (index !== -1) select(index, false, false, id);
   }
-  open.showDetails = function (visible) {
+  open.showDetails = function (visible, reveal) {
     hasDetails = visible;
-    showView(visible && panelId !== "request-panel");
+    showView(visible && (reveal || viewingNode || panelId !== "request-panel"));
   };
   return open;
 }
@@ -3469,7 +3598,12 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     if (prior.options) prior.options.remove();
     body.replaceChildren(); dock.hidden = true;
     onClose(prior.id, prior.page);
-    if (restoreFocus && prior.trigger && prior.trigger.isConnected) prior.trigger.focus();
+    if (restoreFocus) {
+      var trigger = prior.trigger;
+      if ((!trigger || !trigger.isConnected) && prior.id === "waterfall-stage")
+        trigger = doc.getElementById("map-trace-open") || doc.getElementById("inspector-show-node");
+      if (trigger && trigger.isConnected) trigger.focus();
+    }
   }
   function open(id, label) {
     if (current && current.id === id) {
@@ -3487,7 +3621,7 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
       current.restore.push(move(doc.getElementById("waterfall-side"), options.items));
     }
     current.restore.push(move(node, body));
-    title.textContent = label; dock.hidden = false;
+    title.textContent = label; title.title = label; dock.hidden = false;
     onOpen(id);
   }
   toggle.addEventListener("click", function () { setCollapsed(!body.hidden); onResize(); });
@@ -3500,7 +3634,10 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
   doc.addEventListener("keydown", function (event) {
     if (event.key === "Escape" && current) close(true);
   });
-  return { open: open, close: close, active: function (id) { return !!(current && current.id === id); } };
+  return { open: open, close: close, active: function (id) { return !!(current && current.id === id); },
+    setTitle: function (id, label) {
+      if (current && current.id === id) { title.textContent = label; title.title = label; }
+    } };
 }
 function mapToolIsOpen(id) { return !!(MAP_DOCK && MAP_DOCK.active(id)); }
 function openMapTool(id, title) {
@@ -3777,9 +3914,26 @@ function appendCommentRows(parent,rows){
 }
 function renderCommentsForDetail(id,parent){
   if(!FLOW_UI||!FLOW_UI.queryCommentDetails)return;
-  var mine=++COMMENTS_DETAIL_VERSION,box=document.createElement("details"),summary=document.createElement("summary"),content=document.createElement("div");summary.textContent="Comments and documentation (author intent)";box.appendChild(summary);box.appendChild(content);parent.appendChild(box);
-  var request={op:"commentDetails",nodeId:id};if(COMMENT_SELECTION&&COMMENT_SELECTION.nodeId===id&&COMMENT_SELECTION.occurrenceId)request.occurrenceId=COMMENT_SELECTION.occurrenceId;
-  FLOW_UI.queryCommentDetails(request).then(function(value){if(mine!==COMMENTS_DETAIL_VERSION||DETAIL_ID!==id)return;appendCommentRows(content,value.data.records);if(!value.data.total)content.textContent="No captured comments for this exact selection. Missing comments are unknown coverage.";}).catch(function(e){if(mine===COMMENTS_DETAIL_VERSION&&DETAIL_ID===id)content.textContent="Comment detail unavailable: "+e.message;});
+  var mine = ++COMMENTS_DETAIL_VERSION, box = document.createElement("details");
+  var summary = document.createElement("summary"), content = document.createElement("div"), loaded = false;
+  summary.textContent = "Comments and documentation"; box.append(summary, content); parent.appendChild(box);
+  box.addEventListener("toggle", function () {
+    if (!box.open || loaded || mine !== COMMENTS_DETAIL_VERSION) return;
+    loaded = true; content.textContent = "Loading captured comments…";
+    var request = { op: "commentDetails", nodeId: id };
+    if (COMMENT_SELECTION && COMMENT_SELECTION.nodeId === id && COMMENT_SELECTION.occurrenceId)
+      request.occurrenceId = COMMENT_SELECTION.occurrenceId;
+    FLOW_UI.queryCommentDetails(request).then(function (value) {
+      if (mine !== COMMENTS_DETAIL_VERSION || DETAIL_ID !== id) return;
+      content.replaceChildren(); appendCommentRows(content, value.data.records);
+      if (!value.data.total) content.textContent = "No comments captured for this node.";
+    }).catch(function (error) {
+      if (mine === COMMENTS_DETAIL_VERSION && DETAIL_ID === id) {
+        content.textContent = "Comment detail unavailable: " + error.message;
+        loaded = false;
+      }
+    });
+  });
   return box;
 }
 function commentMapTargets(hit) {
@@ -6644,6 +6798,7 @@ function bootCanvas(initialLayoutRequest) {
   function run() {
     var rendererActive = true;
     var minimap = null;
+    var traceInfo = document.getElementById("waterfall-info"), traceFiltered = false;
     var dpr = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 0;
     function resize() {
       var width = stage.clientWidth, height = stage.clientHeight;
@@ -6701,7 +6856,7 @@ function bootCanvas(initialLayoutRequest) {
       var width = W, height = H;
       if (!resize()) return false;
       var centered = d3.zoomIdentity.translate(transform.x + (W - width) / 2, transform.y + (H - height) / 2);
-      d3.select(cv).call(zoom.transform, centered.scale(transform.k));
+      d3.select(cv).call(zoom.transform, keepTraceNodeInView(centered.scale(transform.k)));
       return true;
     }
     window.addEventListener("resize", resizeStage);
@@ -6850,12 +7005,23 @@ function bootCanvas(initialLayoutRequest) {
       } else if (supplyVisibility) paintSupply();
       else { if (sel && !hideOthers) paint(false, 0.06); paint(true, requestPath.length ? 0.22 : 1); }
       if (requestPath.length) drawRequestPath();
-      if (traceSelection && traceNodeVisible(traceSelection)) drawTraceSelection(G.byId[traceSelection]);
+      var selectedTraceNodeVisible = traceSelection && traceNodeVisible(traceSelection);
+      if (selectedTraceNodeVisible) drawTraceSelection(G.byId[traceSelection]);
+      var filtered = !!(traceSelection && !selectedTraceNodeVisible);
+      if (traceInfo && traceFiltered !== filtered) {
+        traceFiltered = filtered; traceInfo.dataset.filtered = String(filtered);
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     function traceNodeVisible(id) {
       return !!(G.byId[id] && (!treeVisibleIds || treeVisibleIds.has(id)) &&
         (!supplyVisibility || supplyVisibility.visible.has(id)) && (!hideOthers || active(G.byId[id])));
+    }
+    function keepTraceNodeInView(view) {
+      if (!traceSelection || !traceNodeVisible(traceSelection)) return view;
+      var node = G.byId[traceSelection], x = view.applyX(node.x), y = view.applyY(node.y);
+      if (x >= 24 && x <= W - 24 && y >= 34 && y <= H - 24) return view;
+      return d3.zoomIdentity.translate(W / 2 - node.x * view.k, H / 2 - node.y * view.k).scale(view.k);
     }
     function drawTraceSelection(node) {
       var scale = transform.k, radius = Math.max(15 / scale, sizeOf(node.kind) + 3 / scale);
@@ -6910,10 +7076,10 @@ function bootCanvas(initialLayoutRequest) {
       ctx.beginPath();
       requestPath.forEach(function (step, index) {
         var from = G.byId[step.from], node = G.byId[step.id];
-        if (!node) return;
+        if (!node || !traceNodeVisible(step.id)) return;
         if (!visits.has(node.id)) visits.set(node.id, { node: node, first: index + 1, count: 0 });
         visits.get(node.id).count++;
-        if (!from) return;
+        if (!from || !traceNodeVisible(step.from)) return;
         if (from === node) {
           var r = 10 / scale;
           ctx.moveTo(node.x + r, node.y - r);
@@ -6972,7 +7138,11 @@ function bootCanvas(initialLayoutRequest) {
     cv.addEventListener("mouseleave", hideTip);
     cv.addEventListener("click", function (ev) {
       var r = cv.getBoundingClientRect(), n = nodeAt(ev.clientX - r.left, ev.clientY - r.top);
-      if (n && n.gitFile != null && gitMapActive()) { showGitImpact(n.gitFile, true); return; }
+      if (n && n.gitFile != null && gitMapActive()) {
+        if (GIT_CHANGE_SELECTION !== n.gitFile) showGitImpact(n.gitFile, false);
+        showDetail(n.id, true);
+        return;
+      }
       if (n && evidenceContext() && evidenceNodeColor(n, !!(G.gitComparison && gitMapActive()))) {
         showDetail(n.id, true);
         return;
@@ -7004,7 +7174,8 @@ function bootCanvas(initialLayoutRequest) {
       setRequestPath: function (steps) {
         var hadPath = requestPath.length > 0;
         requestPath = steps;
-        var visible = Array.from(new Set(steps.map(function (step) { return G.byId[step.id]; }).filter(Boolean)));
+        var visible = Array.from(new Set(steps.filter(function (step) { return traceNodeVisible(step.id); })
+          .map(function (step) { return G.byId[step.id]; })));
         if (visible.length > 1) applyFit(visible);
         else if (hadPath && !steps.length) fitVisible();
         else if (!resizeStage()) draw();
@@ -7019,18 +7190,9 @@ function bootCanvas(initialLayoutRequest) {
       fitVisible: function () { fitVisible(); },
       setTraceSelection: function (id) {
         traceSelection = id;
-        var visible = traceNodeVisible(id);
-        if (visible) {
-          var node = G.byId[id], x = transform.applyX(node.x), y = transform.applyY(node.y);
-          if (x < 24 || x > W - 24 || y < 34 || y > H - 24) {
-            var k = transform.k;
-            d3.select(cv).call(zoom.transform,
-              d3.zoomIdentity.translate(W / 2 - node.x * k, H / 2 - node.y * k).scale(k));
-          }
-        }
-        draw();
-        if (minimap) minimap.refreshViewport();
-        return visible;
+        var next = keepTraceNodeInView(transform);
+        if (next !== transform) d3.select(cv).call(zoom.transform, next);
+        else { draw(); if (minimap) minimap.refreshViewport(); }
       },
       fitEvidence: function () {
         if (!evidenceContext()) return;
@@ -7198,16 +7360,23 @@ WATERFALL_UI = TraceWaterfall.mount(document, {
   query: function (request) { if (FLOW_UI) FLOW_UI.queryWaterfall(request); },
   activate: function () { if (FLOW_UI) FLOW_UI.activateMapTrace(); },
   variant: function (trace) { if (mapToolIsOpen("waterfall-stage")) showMapTrace(trace); },
+  root: function (name) { MAP_DOCK.setTitle("waterfall-stage", "Request trace · " + name); },
   mapSelect: function (item) {
     if (!UIAPI || !UIAPI.setTraceSelection || !mapToolIsOpen("waterfall-stage")) return null;
     var id = item && ARCH_PROJECTION && (ARCH_PROJECTION.aliases.get(item.function) ||
       ARCH_PROJECTION.boundaryCallsites.get(item.callsiteId));
-    var visible = UIAPI.setTraceSelection(id || null);
-    return id && G.byId[id] ? { label: G.byId[id].label, visible: visible } : null;
+    if (id && G.byId[id]) showDetail(id, true, item);
+    UIAPI.setTraceSelection(id || null);
+    return id && G.byId[id] ? { label: G.byId[id].label } : null;
   },
   mapLabel: function (path) {
     var id = ARCH_PROJECTION && ARCH_PROJECTION.aliases.get(path);
     return id && G && G.byId[id] && G.byId[id].label;
+  },
+  mapPath: function (path) {
+    var id = ARCH_PROJECTION && ARCH_PROJECTION.aliases.get(path);
+    var node = id && G && G.byId[id];
+    return node && (node.displayPath || node.path);
   },
   pin: function (path) { if (STATE_UI) STATE_UI.pin(path); },
   focus: function (path) { if (STATE_UI && FLOW_UI) { STATE_UI.focus(path); FLOW_UI.activateState(); } },

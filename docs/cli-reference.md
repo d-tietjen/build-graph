@@ -209,8 +209,10 @@ reference views.
 **Requests** group contains the function picker and path queries.
 Selecting a captured function exposes **Trace**, **Request path**, and **More actions**
 below the map. Selecting a variant traces its recorded call order on the map.
-Click a flamegraph frame or a UML call or return to highlight its node. Collapse
-the request trace to make room on the map while keeping the selected variant.
+Click a flamegraph frame or a UML message to highlight its node and open its
+details. Use the arrows to step through UML messages. **Zoom into stack**
+enlarges the selected flamegraph stack.
+Collapse the request trace to make room on the map while keeping the selected variant.
 Pass `--include-source` when capturing or comparing to view workspace Rust files
 in **Node details**, with the selected line highlighted. This embeds source text
 in the exported capture. The capture includes up to 256 KiB per file and 4 MiB per revision.
@@ -223,6 +225,8 @@ surrounding network stays visible at 20% opacity.
 
 Use the chevron at the bottom of a sidebar to collapse or reopen it.
 On wide screens, the navigation chevron switches between labeled tabs and icons.
+The inspector icons stay available when the panel is collapsed. Use them to reopen
+the tool results or node details directly.
 
 | Tab | Start here |
 | --- | --- |
