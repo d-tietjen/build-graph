@@ -159,6 +159,38 @@ pub struct GitChangedFile {
     pub status: String,
     pub before: Option<String>,
     pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitNodeChange {
+    pub id: String,
+    pub file: Option<usize>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitPeerNode {
+    pub node: Node,
+    pub file: Option<usize>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitEdgeChange {
+    pub source: String,
+    pub target: String,
+    pub relation: String,
+    pub changed: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitGraphDelta {
+    pub current_nodes: Vec<GitNodeChange>,
+    pub peer_nodes: Vec<GitPeerNode>,
+    pub current_edges: Vec<GitEdgeChange>,
+    pub peer_edges: Vec<GitEdgeChange>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -169,6 +201,8 @@ pub struct GitComparison {
     pub side: GitSide,
     pub workspace_path: String,
     pub files: Vec<GitChangedFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta: Option<GitGraphDelta>,
 }
 
 #[derive(Default)]

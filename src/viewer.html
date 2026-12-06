@@ -128,8 +128,29 @@
     padding: 0 3px; background: #2f2617; color: #ffd789; font: inherit; font-size: 10px; cursor: pointer; }
   .tree-change[data-status="added"] { background: #193120; border-color: #335c40; color: #9ce9ad; }
   .tree-change[data-status="deleted"] { background: #361e24; border-color: #734652; color: #ffacac; }
-  #git-change-files button { display: block; width: 100%; margin-top: 5px; }
+  .git-key { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; margin: 8px 0 12px; }
+  .git-key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px;
+    border-radius: 50%; background: var(--git-color); }
+  #git-change-files { max-height: 33vh; overflow: auto; border: 1px solid #30363d; border-radius: 6px; padding: 4px; }
+  #git-change-files details > div { padding-left: 10px; }
+  #git-change-files summary { padding: 5px 2px; cursor: pointer; overflow-wrap: anywhere; }
+  #git-change-files button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 4px;
+    margin-bottom: 2px; background: transparent; border-color: transparent; }
   #git-change-files button[aria-pressed="true"] { background: #173659; border-color: #58a6ff; }
+  .git-file-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .git-file-count { flex: none; font: 10px ui-monospace, monospace; }
+  .git-add { color: #7ee787; }
+  .git-remove { color: #ff9298; }
+  #git-diff { margin-top: 12px; }
+  #git-diff-title { margin: 0 0 6px; font-size: 13px; overflow-wrap: anywhere; }
+  #git-diff-lines { overflow: auto; max-height: 43vh; border: 1px solid #30363d; border-radius: 6px;
+    font: 11px/1.65 ui-monospace, monospace; }
+  .git-diff-line { display: grid; grid-template-columns: 3.5em 3.5em minmax(max-content, 1fr); min-width: 100%; width: max-content; }
+  .git-diff-line span { padding: 0 4px; text-align: right; color: #8b949e; user-select: none; }
+  .git-diff-line code { padding: 0 5px; white-space: pre; font: inherit; }
+  .git-diff-line.added { background: #183122; color: #a3efae; }
+  .git-diff-line.removed { background: #392025; color: #ffafb3; }
+  .git-diff-line.hunk { display: block; padding-left: 8px; background: #152638; color: #a5caed; white-space: pre; }
   #graph-search { margin-top: 12px; }
   #graph-search #search, #state-side #state-search { margin: 0; }
   .tree-toggle { flex: 0 0 17px; padding: 0; border: 0; border-radius: 3px; background: transparent;
@@ -531,12 +552,20 @@
     </section>
     <section id="git-comparison-panel" class="analysis-panel" hidden>
       <p id="git-comparison-revisions" class="sidebar-lead"></p>
-      <div class="sidebar-actions"><a id="git-comparison-other"></a><button id="git-clear-impact" type="button" hidden>Clear map focus</button></div>
+      <div class="git-key" aria-label="Map legend">
+        <span style="--git-color:#56d364">Added / head</span>
+        <span style="--git-color:#ff7b72">Removed / base</span>
+        <span id="git-context-key" style="--git-color:#626c78">Unchanged</span>
+      </div>
+      <div class="sidebar-actions"><button id="git-clear-impact" type="button" hidden>Show all changes</button><a id="git-comparison-other"></a></div>
       <label class="sidebar-field"><span>Find a changed file</span><input id="git-change-search" type="search" autocomplete="off"></label>
       <div id="git-change-status" class="sidebar-status" role="status"></div>
       <div id="git-change-files"></div>
-      <div class="sidebar-actions"><button id="git-change-more" type="button" hidden>Show more files</button></div>
-      <p class="muted">Select a changed file to highlight its captured symbols and follow resolved calls back to their callers.</p>
+      <section id="git-diff" hidden aria-labelledby="git-diff-title">
+        <h3 id="git-diff-title"></h3>
+        <p id="git-diff-notice" class="muted" hidden></p>
+        <div id="git-diff-lines" tabindex="0" aria-label="Unified Git diff"></div>
+      </section>
     </section>
     <section id="advisory-panel" class="analysis-panel" hidden>
       <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
@@ -620,8 +649,9 @@ function kindOf(n) { return (n.attributes && n.attributes.kind) || "other"; }
 function crateOf(n) { return (n.attributes && n.attributes.crate) || ""; }
 function sizeOf(k) { return k === "module" || k === "package" || k === "native_library" ? 2 : (k === "struct" || k === "enum" || k === "trait" || k === "union") ? 1.7 : (k === "method" || k === "field" || k === "variant") ? 0.8 : 1.3; }
 function architectureNodeColor(n) {
-  if (typeof GIT_CHANGED_IDS !== "undefined" && FIELD_PANEL === "git-comparison-panel" &&
-      GIT_CHANGED_IDS.has(n.id)) return "#e3b341";
+  if (typeof gitMapActive !== "undefined" && gitMapActive()) {
+    return gitChangeColor(n.gitStatus, n.gitFile) || "#626c78";
+  }
   if (typeof ENTRY_EFFECT_ACTIVE !== "undefined" && ENTRY_EFFECT_ACTIVE && !ENTRY_EFFECT_ACTIVE.nodes.has(n.id)) return "#30363d";
   if (typeof MEASUREMENT_HEAT !== "undefined" && MEASUREMENT_HEAT &&
       (typeof SIDEBAR_NAV === "undefined" || !SIDEBAR_NAV || FIELD_PANEL === "measurements-panel") &&
@@ -679,6 +709,7 @@ function buildSourceTree(nodes, crateNames, crateColor, comparison) {
       " · " + supplyCaptureDescription(pkg));
   });
   nodes.forEach(function (n) {
+    if (n.gitPeer) return;
     var packageId = n.packageId || n.package_id, root;
     if (!packageId && n.captureScope !== "toolchain_metadata" && n.language !== "native" && SUPPLY_INDEX) {
       var ownership = SUPPLY_INDEX.ownership(n);
@@ -758,6 +789,7 @@ var ARCH_TREE_OVERRIDES = new Map(), ARCH_SOURCE_REVEAL_IDS = null, ARCH_VISIBLE
 var ARCH_NODE_FILTER = null, ARCH_EDGE_FILTER = null;
 var FIELD_SCOPE = null;
 function architectureLinkEnabled(link) {
+  if (link.gitPeer && !gitMapActive()) return false;
   var category = link.cat || relCat(link.rel);
   if (ARCH_EDGE_FILTER && !ARCH_EDGE_FILTER.has(category)) return false;
   return !FIELD_SCOPE || ((!FIELD_SCOPE.categories || FIELD_SCOPE.categories.has(category)) &&
@@ -788,6 +820,9 @@ function treeVisibleIds(roots, overrides, revealIds) {
 function applyTreeVisibility() {
   if (!G || !G.sourceTree) return;
   ARCH_VISIBLE_IDS = treeVisibleIds(G.sourceTree, ARCH_TREE_OVERRIDES, ARCH_SOURCE_REVEAL_IDS);
+  if (G.gitComparison && gitMapActive()) G.nodes.forEach(function (node) {
+    if (node.gitPeer) ARCH_VISIBLE_IDS.add(node.id);
+  });
   if (ARCH_NODE_FILTER) ARCH_VISIBLE_IDS = new Set(Array.from(ARCH_VISIBLE_IDS).filter(function (id) {
     var node = G.byId[id]; return node && ARCH_NODE_FILTER.has(node.kind);
   }));
@@ -1242,6 +1277,10 @@ function buildG(data) {
 }
 
 function indexRenderedGraph(nodes, links, comparison) {
+  if (comparison && comparison.delta) {
+    var overlay = gitOverlay(nodes, links, comparison);
+    nodes = overlay.nodes; links = overlay.links;
+  }
   var byId = {}, crates = {}, layoutGroups = {}, kinds = {}, idsByKind = {}, adj = {}, relCount = {};
   nodes.forEach(function (n) {
     byId[n.id] = n;
@@ -1319,7 +1358,6 @@ function installUnifiedGraph() {
     if (point) { node.x = point.x; node.y = point.y; }
   });
   if (UIAPI && UIAPI.updateGraph) UIAPI.updateGraph(next); else G = next;
-  if (next.gitComparison && GIT_CHANGE_SELECTION !== null) showGitImpact(GIT_CHANGE_SELECTION, false);
   document.getElementById("counts").textContent = G.nodes.length + " items · " + G.links.length +
     " connections · Field and callable structure";
   if (UIAPI && UIAPI.refreshSidebar) UIAPI.refreshSidebar();
@@ -1350,7 +1388,7 @@ function mergeGraph(prev, next) {
         "nativeCallOriginLibraryId", "nativeBoundaryKind",
         "packageRole", "nativeDeclarationPackageId", "nativeAbi", "nativeResolution", "layoutGroup",
         "flowPaths", "boundaryKind", "calleeId", "calleePaths", "calleePackageId", "calleeAbi",
-        "calleeArtifact", "bodyUnavailable"].forEach(function (field) { old[field] = fresh[field]; });
+        "calleeArtifact", "bodyUnavailable", "gitPeer", "gitStatus", "gitFile"].forEach(function (field) { old[field] = fresh[field]; });
       old.sx = fresh.sx; old.sy = fresh.sy; old.cax = fresh.cax; old.cay = fresh.cay;
       if (old.x == null && fresh.x != null) old.x = fresh.x;
       if (old.y == null && fresh.y != null) old.y = fresh.y;
@@ -1511,7 +1549,7 @@ function mountArchitectureMinimap(stage, hooks) {
     baseCtx.globalAlpha = 0.72;
     visiblePoints.forEach(function (point) {
       var mini = geometry.project(point);
-      baseCtx.fillStyle = KIND_COLORS[point.kind] || DEFAULT_COLOR;
+      baseCtx.fillStyle = hooks.color ? hooks.color(point.node) : KIND_COLORS[point.kind] || DEFAULT_COLOR;
       baseCtx.fillRect(mini.x - 0.8, mini.y - 0.8, 1.6, 1.6);
     });
     baseCtx.globalAlpha = 1;
@@ -1556,7 +1594,7 @@ function mountArchitectureMinimap(stage, hooks) {
       points = nodes.map(function (node) {
         var at = positions instanceof Map ? positions.get(node.id) : positions && positions[node.id];
         at = at || node;
-        return { id: node.id, kind: node.kind, x: at.x, y: at.y };
+        return { id: node.id, kind: node.kind, x: at.x, y: at.y, node: node };
       }).filter(function (point) { return isFinite(point.x) && isFinite(point.y); });
       visiblePoints = visibleIds ? points.filter(function (point) { return visibleIds.has(point.id); }) : points;
       geometry = ArchitectureOrganization.minimapGeometry(points, base.width, base.height, 8, !!hooks.flipY);
@@ -1852,14 +1890,14 @@ function reloadGraphData() {
     var gitContext = Boolean(G && G.gitComparison || parsed.git_comparison);
     if (gitContext) {
       GIT_CHANGE_SELECTION = null;
-      GIT_CHANGED_IDS = new Set();
-      setFieldEvidence("git-comparison-panel", null);
     }
     showCaptureCoverage(parsed);
     setSupplyCatalog(parsed);
     var replacement = buildG(parsed);
-    seedLayout(replacement);
     ARCH_FIELD_G = replacement;
+    if (replacement.gitComparison && replacement.gitComparison.delta)
+      replacement = indexRenderedGraph(replacement.nodes, replacement.links, replacement.gitComparison);
+    seedLayout(replacement);
     if (ARCH_FUNCTION_G) installUnifiedGraph();
     else if (UIAPI && UIAPI.updateGraph) UIAPI.updateGraph(replacement);
     else G = replacement;
@@ -2833,7 +2871,6 @@ var FIELD_PANELS = {
   "measurements-panel": new Set(["call", "native_call"]),
   "entry-effects-panel": FIELD_CALLS,
   "revision-comparison-panel": null,
-  "git-comparison-panel": new Set(["call", "native_call"]),
   "test-candidates-panel": FIELD_COMPILED,
   "resource-risks-panel": FIELD_CALLS,
   "failure-obligations-panel": FIELD_COMPILED,
@@ -2876,32 +2913,120 @@ function gitWorkspaceFiles(comparison) {
   });
   return files;
 }
-function gitImpact(graph, path) {
-  var changed = new Set(), nodes = new Set(), pairs = new Set();
-  if (!path) return { changed: changed, nodes: nodes, pairs: pairs };
-  graph.nodes.forEach(function (node) {
-    if (node.source_file === path) changed.add(node.id);
-  });
-  if (!changed.size) return { changed: changed, nodes: nodes, pairs: pairs };
-  var callers = new Map();
-  graph.links.forEach(function (link) {
-    if (link.execution !== true || link.uncertain || link.cat !== "call" && link.cat !== "native_call") return;
-    var target = linkTargetId(link);
-    if (!callers.has(target)) callers.set(target, []);
-    callers.get(target).push(linkSourceId(link));
-  });
-  nodes = new Set(changed);
-  var queue = Array.from(changed);
-  for (var i = 0; i < queue.length; i++) {
-    var target = queue[i];
-    (callers.get(target) || []).forEach(function (source) {
-      pairs.add(source + "\t" + target);
-      if (!nodes.has(source)) { nodes.add(source); queue.push(source); }
-    });
-  }
-  return { changed: changed, nodes: nodes, pairs: pairs };
+var GIT_CHANGE_SELECTION = null;
+function gitMapActive() {
+  return FIELD_PANEL === "git-comparison-panel" && G && G.gitComparison && G.gitComparison.delta;
 }
-var GIT_CHANGE_SELECTION = null, GIT_CHANGED_IDS = new Set();
+function gitChangeColor(status, file) {
+  if (GIT_CHANGE_SELECTION !== null && file !== GIT_CHANGE_SELECTION) return null;
+  return status === "added" ? "#56d364" : status === "removed" ? "#ff7b72" : null;
+}
+function gitEdgeColor(link) {
+  return gitChangeColor(link.gitStatus, link.source.gitFile) ||
+    gitChangeColor(link.gitStatus, link.target.gitFile);
+}
+function gitOverlay(nodes, links, comparison) {
+  var delta = comparison.delta;
+  var current = comparison.side === "head" ? "added" : "removed";
+  var peer = current === "added" ? "removed" : "added";
+  var changes = new Map(delta.currentNodes.map(function (entry) { return [entry.id, entry]; }));
+  var byId = new Map(), peerIds = new Map();
+  var allNodes = nodes.map(function (node) {
+    var change = changes.get(node.id);
+    var tagged = change ? Object.assign({}, node, { gitStatus: current, gitFile: change.file }) : node;
+    byId.set(node.id, tagged);
+    return tagged;
+  });
+  delta.peerNodes.forEach(function (entry) {
+    var raw = entry.node, a = raw.attributes || {}, anchor = byId.get(raw.id);
+    var id = "@git-peer:" + raw.id;
+    var kind = a.kind === "crate" ? "package" : a.kind === "flow_function" ? "function" : a.kind || "other";
+    var node = { id: id, label: raw.label, kind: kind, crate: a.crate || "", path: a.path,
+      displayPath: a.path, source_file: raw.source_file, source_location: raw.source_location,
+      layoutGroup: anchor ? anchor.layoutGroup : a.crate || "", workspaceMember: a.workspace_member === "true",
+      language: a.language, bodyStatus: a.body_status, captureScope: a.capture_scope, packageRole: a.package_role,
+      gitPeer: true, gitStatus: peer, gitFile: entry.file };
+    peerIds.set(raw.id, id);
+    byId.set(id, node);
+    allNodes.push(node);
+  });
+  function key(source, target, relation) { return source + "\t" + target + "\t" + relation; }
+  var changedEdges = new Set(delta.currentEdges.map(function (link) { return key(link.source, link.target, link.relation); }));
+  var allLinks = links.map(function (link) {
+    var source = linkSourceId(link), target = linkTargetId(link);
+    return changedEdges.has(key(source, target, link.rel)) ? Object.assign({}, link, { gitStatus: current }) : link;
+  });
+  delta.peerEdges.forEach(function (link) {
+    var source = peerIds.get(link.source) || link.source, target = peerIds.get(link.target) || link.target;
+    if (!byId.has(source) || !byId.has(target)) return;
+    allLinks.push({ source: source, target: target, sid: source, tid: target, rel: link.relation,
+      cat: relCat(link.relation), execution: false, gitPeer: true, gitStatus: link.changed ? peer : null });
+  });
+  return { nodes: allNodes, links: allLinks };
+}
+function gitDiffRows(patch) {
+  var before, after, rows = [];
+  (patch || "").split("\n").forEach(function (line) {
+    var header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (header) {
+      before = Number(header[1]); after = Number(header[2]);
+      rows.push({ kind: "hunk", text: line });
+    } else if (before !== undefined) {
+      if (line.startsWith("-")) rows.push({ kind: "removed", before: before++, text: line });
+      else if (line.startsWith("+")) rows.push({ kind: "added", after: after++, text: line });
+      else if (line.startsWith(" ")) rows.push({ kind: "context", before: before++, after: after++, text: line });
+      else if (line.startsWith("\\")) rows.push({ kind: "hunk", text: line });
+    }
+  });
+  return rows;
+}
+function gitChangedTree(files, query) {
+  var root = new Map();
+  files.forEach(function (file, index) {
+    var path = file.after || file.before;
+    if (!(file.status + " " + (file.before || "") + " " + (file.after || "")).toLowerCase().includes(query)) return;
+    var parts = path.split("/"), name = parts.pop(), folder = root;
+    parts.forEach(function (part) {
+      var key = part + "/";
+      if (!folder.has(key)) folder.set(key, { label: part, children: new Map() });
+      folder = folder.get(key).children;
+    });
+    folder.set(name, { label: name, file: file, index: index });
+  });
+  return root;
+}
+function renderGitPatch(file) {
+  var section = document.getElementById("git-diff");
+  section.hidden = !file;
+  if (!file) return;
+  var title = document.getElementById("git-diff-title");
+  title.textContent = file.before && file.after && file.before !== file.after ?
+    file.before + " → " + file.after : file.after || file.before;
+  var notice = document.getElementById("git-diff-notice"), box = document.getElementById("git-diff-lines");
+  var rows = gitDiffRows(file.patch);
+  notice.hidden = rows.length > 0;
+  box.hidden = !rows.length;
+  if (!notice.hidden) {
+    notice.textContent = !file.patch ? "Text patch unavailable in this capture." :
+      file.patch.includes("Binary files ") ? "Binary file changed." :
+      "This change has no text hunks.";
+  }
+  var batch = document.createDocumentFragment();
+  rows.forEach(function (entry) {
+    var row = document.createElement("div"); row.className = "git-diff-line " + entry.kind;
+    if (entry.kind === "hunk") row.textContent = entry.text;
+    else {
+      [entry.before, entry.after].forEach(function (line) {
+        var gutter = document.createElement("span"); gutter.textContent = line == null ? "" : String(line);
+        row.appendChild(gutter);
+      });
+      var code = document.createElement("code"); code.textContent = entry.text; row.appendChild(code);
+    }
+    batch.appendChild(row);
+  });
+  box.replaceChildren(batch);
+  box.scrollTop = 0;
+}
 function showGitImpact(index, open) {
   var comparison = G && G.gitComparison;
   if (!comparison) return;
@@ -2911,27 +3036,25 @@ function showGitImpact(index, open) {
   var other = document.getElementById("git-comparison-other");
   other.href = (comparison.side === "base" ? "../graph.html" : "base/graph.html") +
     location.search + (file ? "#git-change=" + index : "");
+  document.getElementById("git-clear-impact").hidden = !file;
+  document.getElementById("git-context-key").textContent = file ? "Other nodes" : "Unchanged";
+  var added = 0, removed = 0;
+  G.nodes.forEach(function (node) {
+    if (!gitChangeColor(node.gitStatus, node.gitFile)) return;
+    if (node.gitStatus === "added") added++;
+    if (node.gitStatus === "removed") removed++;
+  });
   var status = document.getElementById("git-change-status");
-  var clear = document.getElementById("git-clear-impact");
-  clear.hidden = !file;
-  status.textContent = comparison.files.length.toLocaleString() + " changed files";
-  var path = file && (comparison.side === "base" ? file.before : file.after);
-  var impact = gitImpact(G, gitWorkspacePath(comparison, path));
-  if (file) {
-    if (!path) status.textContent = (file.after || file.before) + " is absent from this revision.";
-    else if (!impact.changed.size) status.textContent = path + " has no source items in this capture.";
-    else {
-      var upstream = impact.nodes.size - impact.changed.size;
-      status.textContent = path + " · " + impact.changed.size.toLocaleString() + " captured items · " +
-        upstream.toLocaleString() + (upstream === 1 ? " upstream caller" : " upstream callers");
-    }
-  }
-  GIT_CHANGED_IDS = impact.changed;
-  setFieldEvidence("git-comparison-panel", impact.nodes.size ? impact.nodes : null, path, impact.pairs);
+  status.textContent = (file ? "" : comparison.files.length.toLocaleString() + " changed files · ") +
+    (comparison.delta ? "+" + added.toLocaleString() + (added === 1 ? " head node" : " head nodes") +
+      " · −" + removed.toLocaleString() + (removed === 1 ? " base node" : " base nodes") :
+      "Regenerate this comparison to show node differences.");
+  renderGitPatch(file);
   document.querySelectorAll("#git-change-files button[data-change-index]").forEach(function (button) {
     button.setAttribute("aria-pressed", String(Number(button.dataset.changeIndex) === GIT_CHANGE_SELECTION));
   });
-  if (open && UIAPI) UIAPI.fitVisible();
+  applyTreeVisibility();
+  if (open && UIAPI && UIAPI.fitGitChanges) UIAPI.fitGitChanges();
 }
 function renderGitComparison(comparison, open) {
   var option = document.getElementById("git-comparison-tool");
@@ -2940,44 +3063,65 @@ function renderGitComparison(comparison, open) {
     if (FIELD_PANEL === "git-comparison-panel") SIDEBAR_NAV("revision-comparison-panel");
     return;
   }
-  var base = comparison.side === "base";
   var revisions = document.getElementById("git-comparison-revisions");
-  function format(revision) { return revision.reference + " (" + revision.commit.slice(0, 12) + ")"; }
-  revisions.textContent = "Base " + format(comparison.base) + " → Head " + format(comparison.head);
+  function format(revision) { return revision.reference + " (" + revision.commit.slice(0, 8) + ")"; }
+  revisions.textContent = format(comparison.base) + " → " + format(comparison.head);
   revisions.title = comparison.base.commit + " → " + comparison.head.commit;
-  var other = document.getElementById("git-comparison-other");
-  other.textContent = base ? "Open head map" : "Open base map";
-  var search = document.getElementById("git-change-search");
-  var list = document.getElementById("git-change-files");
-  var more = document.getElementById("git-change-more");
-  var limit = 50;
-  function renderRows() {
-    var query = search.value.trim().toLowerCase(), found = 0;
-    list.replaceChildren();
-    comparison.files.forEach(function (file, index) {
-      var label = file.before && file.after && file.before !== file.after ?
-        file.before + " → " + file.after : file.after || file.before;
-      if (query && !(file.status + " " + label).toLowerCase().includes(query)) return;
-      if (++found > limit) return;
-      var button = document.createElement("button");
-      button.type = "button"; button.dataset.changeIndex = index;
-      button.textContent = file.status[0].toUpperCase() + file.status.slice(1) + " · " + label;
-      button.setAttribute("aria-pressed", String(GIT_CHANGE_SELECTION === index));
-      button.onclick = function () { showGitImpact(index, true); };
-      list.appendChild(button);
-    });
-    if (!found && query) list.textContent = "No changed files match.";
-    more.hidden = found <= limit;
-  }
-  search.value = "";
-  search.oninput = function () { limit = 50; renderRows(); };
-  more.onclick = function () { limit += 50; renderRows(); };
-  document.getElementById("git-clear-impact").onclick = function () { showGitImpact(null, true); };
-  renderRows();
+  document.getElementById("git-comparison-other").textContent =
+    comparison.side === "base" ? "Open head map" : "Open base map";
+  var search = document.getElementById("git-change-search"), list = document.getElementById("git-change-files");
   var match = /^#git-change=(\d+)$/.exec(location.hash);
   if (open) SIDEBAR_NAV("git-comparison-panel");
   showGitImpact(match ? Number(match[1]) : null, false);
+  function renderRows() {
+    var query = search.value.trim().toLowerCase(), tree = gitChangedTree(comparison.files, query);
+    list.replaceChildren();
+    function append(parent, folder, depth) {
+      Array.from(folder.values()).sort(function (a, b) {
+        return Number(!!b.children) - Number(!!a.children) || a.label.localeCompare(b.label);
+      }).forEach(function (entry) {
+        if (entry.children) {
+          var branch = document.createElement("details"), title = document.createElement("summary");
+          var items = document.createElement("div");
+          title.textContent = entry.label; branch.open = !!query || depth < 2;
+          branch.append(title, items); parent.appendChild(branch);
+          append(items, entry.children, depth + 1);
+          return;
+        }
+        var file = entry.file, button = document.createElement("button");
+        button.type = "button"; button.dataset.changeIndex = entry.index;
+        button.title = (file.after || file.before) + " (" + file.status + ")";
+        button.setAttribute("aria-pressed", String(GIT_CHANGE_SELECTION === entry.index));
+        var badge = document.createElement("span"); badge.className = "tree-change";
+        badge.dataset.status = file.status; badge.textContent = file.status[0].toUpperCase();
+        var label = document.createElement("span"); label.className = "git-file-name"; label.textContent = entry.label;
+        button.append(badge, label);
+        if (file.patch) {
+          var rows = gitDiffRows(file.patch);
+          [["added", "+", "git-add"], ["removed", "−", "git-remove"]].forEach(function (label) {
+            var total = rows.filter(function (row) { return row.kind === label[0]; }).length;
+            if (!total) return;
+            var count = document.createElement("span"); count.className = "git-file-count " + label[2];
+            count.textContent = label[1] + total; button.appendChild(count);
+          });
+        }
+        button.onclick = function () { showGitImpact(entry.index, true); };
+        parent.appendChild(button);
+        if (GIT_CHANGE_SELECTION === entry.index) {
+          var ancestor = button.closest("details");
+          while (ancestor) { ancestor.open = true; ancestor = ancestor.parentElement.closest("details"); }
+        }
+      });
+    }
+    append(list, tree, 0);
+    if (!tree.size) list.textContent = query ? "No matching files." : "No changed files.";
+  }
+  search.value = "";
+  search.oninput = renderRows;
+  document.getElementById("git-clear-impact").onclick = function () { showGitImpact(null, true); };
+  renderRows();
 }
+
 function fieldWitnessIds(value) {
   var witnesses = value.witnesses && value.witnesses.items || [];
   if (value.witness) witnesses = witnesses.concat(value.witness);
@@ -6040,7 +6184,8 @@ function bootCanvas(initialLayoutRequest) {
   var ctx = cv.getContext("2d");
   function makeCanvasLinks() {
     return G.links.map(function (l) {
-      return { source: G.byId[linkSourceId(l)], target: G.byId[linkTargetId(l)], cat: l.cat, cross: l.cross };
+      return { source: G.byId[linkSourceId(l)], target: G.byId[linkTargetId(l)], cat: l.cat, cross: l.cross,
+        gitStatus: l.gitStatus, gitPeer: l.gitPeer };
     }).filter(function (l) { return l.source && l.target; });
   }
   var nodes = G.nodes, links = makeCanvasLinks();
@@ -6175,11 +6320,13 @@ function bootCanvas(initialLayoutRequest) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.translate(transform.x, transform.y); ctx.scale(transform.k, transform.k);
       var sel = !!focus;
+      var showingGit = !!(G.gitComparison && gitMapActive());
       // fade + thin edges when zoomed out (zf→0); ramp to full prominence as you zoom in (zf→1)
       var zf = fitK ? Math.max(0, Math.min(1, (transform.k / fitK - 1) / 5)) : 1;
       ["struct", "contains", "dependency", "native_link", "use", "call", "native_call", "candidate", "reference", "trait_reference", "architecture_call", "aggregate_call", "boundary", "impl"].forEach(function (cat) {
         var semantic = cat !== "struct" && cat !== "contains";
-        ctx.strokeStyle = EDGE_COLORS[cat]; ctx.lineWidth = (semantic ? 0.6 + 0.9 * zf : 0.35 + 0.4 * zf) / transform.k;
+        ctx.strokeStyle = showingGit ? "#666f7b" : EDGE_COLORS[cat];
+        ctx.lineWidth = (semantic ? 0.6 + 0.9 * zf : 0.35 + 0.4 * zf) / transform.k;
         var aFull = semantic ? 0.85 : 0.45, aOut = semantic ? 0.18 : 0.07;
         ctx.globalAlpha = ENTRY_EFFECT_ACTIVE ? 0.08 : requestPath.length ? 0.18 : sel ? (hideOthers ? 0.7 : 0.3) : (aOut + (aFull - aOut) * zf);
         ctx.beginPath(); var visibleLinks = [];
@@ -6226,6 +6373,22 @@ function bootCanvas(initialLayoutRequest) {
         }
       });
       ctx.globalAlpha = 1;
+      if (showingGit) links.forEach(function (link) {
+        var color = gitEdgeColor(link);
+        if (!color || !architectureLinkEnabled(link)) return;
+        if (treeVisibleIds && (!treeVisibleIds.has(link.source.id) || !treeVisibleIds.has(link.target.id))) return;
+        if (sel && hideOthers && (!active(link.source) || !active(link.target))) return;
+        ctx.strokeStyle = color; ctx.lineWidth = 1.5 / transform.k; ctx.beginPath();
+        if (link.source === link.target) {
+          var radius = 7 / transform.k;
+          ctx.moveTo(link.source.x, link.source.y - radius);
+          ctx.arc(link.source.x, link.source.y - 2 * radius, radius, Math.PI * 0.5, Math.PI * 2);
+        } else {
+          ctx.moveTo(link.source.x, link.source.y); ctx.lineTo(link.target.x, link.target.y);
+          if (architectureLinkDirected(link)) drawFindingArrow(link.source, link.target);
+        }
+        ctx.stroke();
+      });
       if (typeof MEASUREMENT_HEAT !== "undefined" && MEASUREMENT_HEAT && !ENTRY_EFFECT_ACTIVE) {
         links.forEach(function(l){var measuredColor=measurementEdgeColor(l);if(!measuredColor||!architectureLinkEnabled(l))return;
           if(treeVisibleIds&&(!treeVisibleIds.has(l.source.id)||!treeVisibleIds.has(l.target.id)))return;
@@ -6271,8 +6434,35 @@ function bootCanvas(initialLayoutRequest) {
         });
       } else if (supplyVisibility) paintSupply();
       else { if (sel && !hideOthers) paint(false, 0.06); paint(true, requestPath.length ? 0.22 : 1); }
+      if (showingGit) drawGitNodes();
       if (requestPath.length) drawRequestPath();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function drawGitNodes() {
+      var changed = nodes.filter(function (node) {
+        return gitChangeColor(node.gitStatus, node.gitFile) &&
+          (!treeVisibleIds || treeVisibleIds.has(node.id)) &&
+          (!hideOthers || active(node));
+      });
+      var scale = transform.k, label = changed.length <= 10;
+      ctx.font = "600 " + 12 / scale + "px system-ui"; ctx.textBaseline = "middle";
+      ctx.strokeStyle = "#0e1116";
+      changed.forEach(function (node) {
+        ctx.fillStyle = gitChangeColor(node.gitStatus, node.gitFile);
+        ctx.lineWidth = 1.5 / scale;
+        ctx.beginPath(); ctx.arc(node.x, node.y, Math.max(sizeOf(node.kind), 5 / scale), 0, 2 * Math.PI);
+        ctx.fill(); ctx.stroke();
+        if (label) {
+          var added = node.gitStatus === "added";
+          var text = (added ? "+ " : "− ") + node.label;
+          var offset = Math.max(sizeOf(node.kind), 5 / scale) + 4 / scale;
+          var x = node.x + (added ? offset : -offset);
+          ctx.textAlign = added ? "left" : "right";
+          ctx.lineWidth = 3 / scale;
+          ctx.strokeText(text, x, node.y, 190 / scale);
+          ctx.fillText(text, x, node.y, 190 / scale);
+        }
+      });
     }
     function drawFindingArrow(from, to) {
       var dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy);
@@ -6348,6 +6538,7 @@ function bootCanvas(initialLayoutRequest) {
     cv.addEventListener("mouseleave", hideTip);
     cv.addEventListener("click", function (ev) {
       var r = cv.getBoundingClientRect(), n = nodeAt(ev.clientX - r.left, ev.clientY - r.top);
+      if (n && n.gitFile != null && gitMapActive()) { showGitImpact(n.gitFile, true); return; }
       if (n) { api.onExternalClear && api.onExternalClear(); showDetail(n.id); }
     });
 
@@ -6388,6 +6579,12 @@ function bootCanvas(initialLayoutRequest) {
       setConnectionVisibility: draw,
       refreshRouteEdges: function () { refreshNodeColors(); draw(); },
       fitVisible: function () { fitVisible(); },
+      fitGitChanges: function () {
+        var changed = nodes.filter(function (node) {
+          return gitChangeColor(node.gitStatus, node.gitFile) && (!treeVisibleIds || treeVisibleIds.has(node.id));
+        });
+        if (changed.length) applyFit(changed);
+      },
       fitSelection: function () { fitVisible(); },
       setIsolation: function (active) {
         hideOthers = active; hob.textContent = active ? "show others" : "hide others";
@@ -6446,6 +6643,9 @@ function bootCanvas(initialLayoutRequest) {
     };
     var bar = controlBar(stage);
     minimap = mountArchitectureMinimap(stage, {
+      color: function (node) {
+        return G.gitComparison && gitMapActive() ? architectureNodeColor(node) : KIND_COLORS[node.kind] || DEFAULT_COLOR;
+      },
       positions: function () { return new Map(nodes.map(function (n) { return [n.id, { x: n.x, y: n.y }]; })); },
       viewport: function () { return { x0: (0 - transform.x) / transform.k,
         y0: (0 - transform.y) / transform.k, x1: (W - transform.x) / transform.k,
@@ -6547,6 +6747,7 @@ function openArchitecture(parsed) {
   showCaptureCoverage(parsed);
   setSupplyCatalog(parsed);
   G = buildG(parsed); ARCH_FIELD_G = G;
+  if (G.gitComparison && G.gitComparison.delta) G = indexRenderedGraph(G.nodes, G.links, G.gitComparison);
   seedLayout(G);
   FLOW_UI.activateArchitecture();
   if (G.gitComparison) renderGitComparison(G.gitComparison, true);

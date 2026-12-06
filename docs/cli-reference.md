@@ -63,16 +63,19 @@ using an exported graph.
 temporary detached worktrees with isolated Cargo targets. `--head` defaults to
 `HEAD`. Both captures use the same extraction flags and Cargo arguments after
 `--`. Use `--target-dir` before `--` to choose a parent directory for the
-isolated Cargo targets. Choose a new output directory for each comparison. The default is
-`target/build-graph-compare` at the repository root.
+isolated Cargo targets. Choose a new output directory for each comparison.
+The default is `target/build-graph-compare` at the repository root.
 
-The head map opens under **Evidence → Git changes**. Use the link to open the
-base map and inspect the same file there. The comparison covers the committed
-trees at both tips. The folder tree marks changed files present in each capture,
-and the right panel also lists changes without captured source items. Use
-`--driver` to trace captured callers back from a file's symbols. The focus
-starts with all captured symbols in that file, including symbols outside the
-changed lines.
+The head map opens under **Evidence → Git changes**. The right sidebar shows
+the changed files in a collapsible tree and opens a unified Git patch when you
+select one. Use the link to inspect the same file from the base map.
+
+The map draws additions and changed head definitions in green, removals and
+changed base definitions in red, and the surrounding graph in gray. Selecting
+a file emphasizes its captured changes. Select a changed node to open its file
+patch. Definition
+highlights use captured source spans and changed lines, and connection changes
+come from the two captures. Use `--driver` for function and call coverage.
 
 ## Layers
 
@@ -220,7 +223,7 @@ On wide screens, the navigation chevron switches between labeled tabs and icons.
 | **Performance measurements** | Load a measurement snapshot or import request, then choose a benchmark or profile. |
 | **Entry points and effects** | Select an entry to follow reachable effects, or select an effect to trace possible entries. |
 | **Compare builds** | Export the current build with its query selectors, then compare two snapshots. |
-| **Git changes** | Open a branch comparison to trace callers of symbols in changed files on either revision. |
+| **Git changes** | Browse the changed-file tree, read a unified patch, and inspect both sides of the change on the network map. |
 | **Test candidates** | Provide a function signature, expected behavior, and sample inputs to generate a reviewable Rust test. |
 | **Resources and concurrency** | Specify operations and any known bounds to inspect allocation, loop, or lock-order candidates. |
 | **Failure and cleanup** | Declare resource transitions and permitted exit states to check captured cleanup paths. |

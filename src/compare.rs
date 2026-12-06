@@ -1,5 +1,7 @@
 //! Build two pinned Git trees and attach the same comparison to both captures.
 
+mod diff;
+
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -55,12 +57,19 @@ pub fn run(args: CompareArgs) -> Result<()> {
     let manifest = manifest_path(&cwd, &root, args.common.manifest_path.as_deref())?;
     let base = resolve(&root, args.base)?;
     let head = resolve(&root, args.head)?;
-    let files = changed_files(&git(
+    let patch = git(
         &root,
         &[
             "diff",
-            "--name-status",
+            "--raw",
             "-z",
+            "--patch",
+            "--no-color",
+            "--submodule=short",
+            "--unified=3",
+            "--output-indicator-new=+",
+            "--output-indicator-old=-",
+            "--output-indicator-context= ",
             "--find-renames",
             "--no-ext-diff",
             "--no-textconv",
@@ -68,7 +77,8 @@ pub fn run(args: CompareArgs) -> Result<()> {
             &head.commit,
             "--",
         ],
-    )?)?;
+    )?;
+    let (files, edits) = diff::parse(&patch)?;
 
     let output_path = args.common.out.as_ref().map_or_else(
         || root.join("target/build-graph-compare"),
@@ -92,6 +102,7 @@ pub fn run(args: CompareArgs) -> Result<()> {
         side: GitSide::Base,
         workspace_path: String::new(),
         files,
+        delta: None,
     };
 
     let mut common = args.common;
@@ -140,6 +151,7 @@ pub fn run(args: CompareArgs) -> Result<()> {
         std::env::set_current_dir(&cwd)?;
         result.with_context(|| format!("capturing {label} {}", revision.reference))?;
     }
+    diff::write_maps(&output.path, &edits, common.compress)?;
     let page = output.publish();
     println!("{}", page.display());
     Ok(())
@@ -339,7 +351,8 @@ fn changed_files(bytes: &[u8]) -> Result<Vec<GitChangedFile>> {
     let mut files = Vec::new();
     while let Some(status) = fields.next() {
         let file = path(&mut fields)?;
-        let (status, before, after) = match status.as_bytes().first() {
+        let code = status.rsplit_once(' ').map_or(status, |(_, code)| code);
+        let (status, before, after) = match code.as_bytes().first() {
             Some(b'A') => ("added", None, Some(file)),
             Some(b'D') => ("deleted", Some(file), None),
             Some(b'R') => ("renamed", Some(file), Some(path(&mut fields)?)),
@@ -351,6 +364,7 @@ fn changed_files(bytes: &[u8]) -> Result<Vec<GitChangedFile>> {
             status: status.to_owned(),
             before,
             after,
+            patch: None,
         });
     }
     Ok(files)

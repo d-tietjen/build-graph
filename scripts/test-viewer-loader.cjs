@@ -240,7 +240,7 @@ test('tools keep the full filtered map until they have graph evidence', () => {
     boundary: { kind: 'boundary' },
     type: { kind: 'struct', source_file: 'app.rs' }
   } };
-  assert.equal(Object.keys(context.FIELD_PANELS).length, 14);
+  assert.equal(Object.keys(context.FIELD_PANELS).length, 13);
   const base = new Set(['app', 'dep', 'run', 'helper', 'type']);
   const scope = (panel, evidence) => context.fieldScope(graph, panel, evidence, base);
   assert.equal(scope('graph-panel'), null);
@@ -269,10 +269,10 @@ test('tools keep the full filtered map until they have graph evidence', () => {
   assert.equal(activations, 1, 'reselecting a tab returns to Field from a drilldown');
 });
 
-test('Git impact uses the path on the selected commit and follows resolved callers', () => {
+test('Git diff preserves both revision paths, line numbers and both versions on the map', () => {
   const start = html.indexOf('function gitWorkspacePath(');
-  const end = html.indexOf('var GIT_CHANGE_SELECTION', start);
-  const context = { linkSourceId: link => link.source, linkTargetId: link => link.target };
+  const end = html.indexOf('function renderGitPatch(', start);
+  const context = { linkSourceId: link => link.source, linkTargetId: link => link.target, relCat: () => 'call' };
   vm.runInNewContext(html.slice(start, end), context);
   const files = [
     { status: 'renamed', before: 'workspace/src/old.rs', after: 'workspace/src/new.rs' },
@@ -284,21 +284,31 @@ test('Git impact uses the path on the selected commit and follows resolved calle
   const paths = side => Array.from(context.gitWorkspaceFiles({ workspacePath, side, files }).keys());
   assert.deepEqual(paths('base'), ['src/old.rs', 'src/deleted.rs']);
   assert.deepEqual(paths('head'), ['src/new.rs', 'src/added.rs']);
-  const call = (source, target, options) => ({ cat: 'call', source, target, execution: true, ...options });
-  const graph = {
-    nodes: [{ id: 'changed', source_file: 'src/new.rs' }, { id: 'missing', source_file: null }],
-    links: [
-      call('caller', 'changed'), call('root', 'caller'), call('changed', 'caller'),
-      call('guess', 'changed', { uncertain: true }),
-      call('raw', 'changed', { execution: false }),
-      call('reference', 'changed', { cat: 'reference' })
-    ]
+  const tree = context.gitChangedTree(files, 'old.rs');
+  assert.equal(tree.get('workspace/').children.get('src/').children.get('new.rs').index, 0);
+  const rows = context.gitDiffRows("--- a/old.rs\n+++ b/new.rs\n@@ -2,2 +3,3 @@\n line\n-old\n+new\n+last\n");
+  assert.deepEqual(Array.from(rows, row => [row.kind, row.before, row.after]), [
+    ['hunk', undefined, undefined], ['context', 2, 3], ['removed', 3, undefined],
+    ['added', undefined, 4], ['added', undefined, 5]
+  ]);
+  const nodes = [{ id: 'caller' }, { id: 'changed', label: 'new' }];
+  const links = [{ source: 'caller', target: 'changed', rel: 'calls' }];
+  const delta = {
+    currentNodes: [{ id: 'changed', file: 0 }],
+    peerNodes: [{ node: { id: 'changed', label: 'old', attributes: { kind: 'function' } }, file: 0 }],
+    currentEdges: [{ source: 'caller', target: 'changed', relation: 'calls' }],
+    peerEdges: [{ source: 'caller', target: 'changed', relation: 'calls', changed: true }]
   };
-  const impact = context.gitImpact(graph, 'src/new.rs');
-  assert.deepEqual(Array.from(impact.changed), ['changed']);
-  assert.deepEqual(Array.from(impact.nodes), ['changed', 'caller', 'root']);
-  assert.deepEqual(Array.from(impact.pairs), ['caller\tchanged', 'root\tcaller', 'changed\tcaller']);
-  assert.equal(context.gitImpact(graph, null).nodes.size, 0);
+  const overlay = context.gitOverlay(nodes, links, { side: 'head', delta });
+  assert.deepEqual(Array.from(overlay.nodes, node => [node.id, node.gitStatus]), [
+    ['caller', undefined], ['changed', 'added'], ['@git-peer:changed', 'removed']
+  ]);
+  assert.deepEqual(Array.from(overlay.links, link => [link.target, link.gitStatus]), [
+    ['changed', 'added'], ['@git-peer:changed', 'removed']
+  ]);
+  assert.equal(context.gitChangeColor('removed', 0), '#ff7b72');
+  context.GIT_CHANGE_SELECTION = 1;
+  assert.equal(context.gitChangeColor('removed', 0), null);
 });
 
 for (const external of [false, true]) test(`Architecture bootstrap uses ${external ? 'the worker URL' : 'inline data'}`, () => {
