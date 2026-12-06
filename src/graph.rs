@@ -137,6 +137,38 @@ pub struct GraphJson {
     pub output_tokens: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture_coverage: Option<crate::export::CaptureCoverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_comparison: Option<GitComparison>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GitSide {
+    Base,
+    Head,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitRevision {
+    pub reference: String,
+    pub commit: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitChangedFile {
+    pub status: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitComparison {
+    pub base: GitRevision,
+    pub head: GitRevision,
+    pub side: GitSide,
+    pub workspace_path: String,
+    pub files: Vec<GitChangedFile>,
 }
 
 #[derive(Default)]
@@ -309,6 +341,7 @@ impl Graph {
             input_tokens: 0,
             output_tokens: 0,
             capture_coverage: None,
+            git_comparison: None,
         }
     }
 }

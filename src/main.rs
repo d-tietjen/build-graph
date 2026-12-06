@@ -8,6 +8,7 @@ mod capture_provenance;
 mod cargo_build;
 mod cargo_launch;
 mod comments;
+mod compare;
 mod compiler_observer;
 mod depinfo;
 #[cfg(feature = "rustc-driver")]
@@ -64,6 +65,8 @@ struct Cli {
 enum Cmd {
     /// Run `cargo build` (JSON stream), then refresh the graph from target/.
     Build(BuildArgs),
+    /// Compare two Git commits in linked source trees and call maps.
+    Compare(compare::CompareArgs),
     /// Run a local JSON analysis query or replay against a capture.
     Analyze(analyze::AnalyzeArgs),
     /// Watch the workspace and refresh the graph on every save (incrementally).
@@ -179,6 +182,8 @@ struct CommonArgs {
     /// `jq` or the graphify MCP server).
     #[arg(long = "no-compress", action = clap::ArgAction::SetFalse)]
     compress: bool,
+    #[arg(skip)]
+    branch_capture: Option<compare::BranchCapture>,
 }
 
 impl CommonArgs {
@@ -365,6 +370,7 @@ fn main() -> Result<()> {
     }
     match Cli::parse_from(args).cmd {
         Cmd::Build(a) => run_build(a),
+        Cmd::Compare(a) => compare::run(a),
         Cmd::Analyze(a) => analyze::run(a),
         Cmd::Watch(w) => run_watch(w),
         Cmd::Update(c) => {
@@ -1583,6 +1589,9 @@ fn run_extract_observed_with_scope(
     let (nodes, edges) = (graph.node_count(), graph.edge_count());
     let mut doc = graph.into_doc();
     doc.capture_coverage = Some(coverage.clone());
+    if let Some(branch) = &c.branch_capture {
+        doc.git_comparison = Some(branch.for_workspace(meta.workspace_root.as_std_path())?);
+    }
     let wrote = if c.compress {
         build_graph::output::GRAPH_JSON_GZ
     } else {
@@ -1635,7 +1644,14 @@ fn run_extract_observed_with_scope(
         let _artifact_dir = dir.keep();
         driver_layer_valid = false;
     }
-    let title = meta.workspace_root.file_name().unwrap_or("build-graph");
+    let title = if let Some(comparison) = &doc.git_comparison {
+        match comparison.side {
+            build_graph::graph::GitSide::Base => &comparison.base.reference,
+            build_graph::graph::GitSide::Head => &comparison.head.reference,
+        }
+    } else {
+        meta.workspace_root.file_name().unwrap_or("build-graph")
+    };
     build_graph::output::write_graph_with_title(out.as_std_path(), &doc, c.compress, title)
         .with_context(|| format!("writing graph to {out}"))?;
     build_graph::output::write_export(out.as_std_path(), &export)

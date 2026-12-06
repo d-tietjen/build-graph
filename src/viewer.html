@@ -124,6 +124,12 @@
   .tree-visibility-actions { display: flex; justify-content: space-between; gap: 6px; margin: 4px 0 7px; }
   .tree-visibility-actions button { background: #161b22; color: #c9d1d9; border: 1px solid #30363d;
     border-radius: 5px; padding: 3px 7px; cursor: pointer; font: inherit; }
+  .tree-change { flex: none; min-width: 20px; border: 1px solid #594a26; border-radius: 4px;
+    padding: 0 3px; background: #2f2617; color: #ffd789; font: inherit; font-size: 10px; cursor: pointer; }
+  .tree-change[data-status="added"] { background: #193120; border-color: #335c40; color: #9ce9ad; }
+  .tree-change[data-status="deleted"] { background: #361e24; border-color: #734652; color: #ffacac; }
+  #git-change-files button { display: block; width: 100%; margin-top: 5px; }
+  #git-change-files button[aria-pressed="true"] { background: #173659; border-color: #58a6ff; }
   #graph-search { margin-top: 12px; }
   #graph-search #search, #state-side #state-search { margin: 0; }
   .tree-toggle { flex: 0 0 17px; padding: 0; border: 0; border-radius: 3px; background: transparent;
@@ -511,6 +517,7 @@
         <option value="comments-panel">Comments and documentation</option>
         <option value="measurements-panel">Performance measurements</option>
         <option value="revision-comparison-panel">Compare builds</option>
+        <option id="git-comparison-tool" value="git-comparison-panel" hidden disabled>Git changes</option>
         <option value="advisory-panel">Dependency advisories</option>
       </select></label>
     <section id="comments-panel" class="analysis-panel" hidden>
@@ -521,6 +528,15 @@
     </section>
     <section id="revision-comparison-panel" class="analysis-panel" hidden>
       <p class="sidebar-lead">Compare the same queries across two builds. Start by exporting a snapshot of this build, or choose a saved snapshot to compare with this capture.</p><div id="revision-comparison-content"></div>
+    </section>
+    <section id="git-comparison-panel" class="analysis-panel" hidden>
+      <p id="git-comparison-revisions" class="sidebar-lead"></p>
+      <div class="sidebar-actions"><a id="git-comparison-other"></a><button id="git-clear-impact" type="button" hidden>Clear map focus</button></div>
+      <label class="sidebar-field"><span>Find a changed file</span><input id="git-change-search" type="search" autocomplete="off"></label>
+      <div id="git-change-status" class="sidebar-status" role="status"></div>
+      <div id="git-change-files"></div>
+      <div class="sidebar-actions"><button id="git-change-more" type="button" hidden>Show more files</button></div>
+      <p class="muted">Select a changed file to highlight its captured symbols and follow resolved calls back to their callers.</p>
     </section>
     <section id="advisory-panel" class="analysis-panel" hidden>
       <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
@@ -604,6 +620,8 @@ function kindOf(n) { return (n.attributes && n.attributes.kind) || "other"; }
 function crateOf(n) { return (n.attributes && n.attributes.crate) || ""; }
 function sizeOf(k) { return k === "module" || k === "package" || k === "native_library" ? 2 : (k === "struct" || k === "enum" || k === "trait" || k === "union") ? 1.7 : (k === "method" || k === "field" || k === "variant") ? 0.8 : 1.3; }
 function architectureNodeColor(n) {
+  if (typeof GIT_CHANGED_IDS !== "undefined" && FIELD_PANEL === "git-comparison-panel" &&
+      GIT_CHANGED_IDS.has(n.id)) return "#e3b341";
   if (typeof ENTRY_EFFECT_ACTIVE !== "undefined" && ENTRY_EFFECT_ACTIVE && !ENTRY_EFFECT_ACTIVE.nodes.has(n.id)) return "#30363d";
   if (typeof MEASUREMENT_HEAT !== "undefined" && MEASUREMENT_HEAT &&
       (typeof SIDEBAR_NAV === "undefined" || !SIDEBAR_NAV || FIELD_PANEL === "measurements-panel") &&
@@ -631,7 +649,8 @@ function makeTreeNode(key, label, kind, depth, color) {
 function isToolchainArtifact(path) {
   return typeof path === "string" && /(?:^|\/)lib\/rustlib\//.test(path);
 }
-function buildSourceTree(nodes, crateNames, crateColor) {
+function buildSourceTree(nodes, crateNames, crateColor, comparison) {
+  var gitFiles = comparison ? gitWorkspaceFiles(comparison) : null;
   var rootsByKey = new Map();
   var rust = makeTreeNode("bucket:rust", "Rust", "folder", 0, "#e3b341");
   var library = makeTreeNode("bucket:library", "Library", "folder", 0, "#58a6ff");
@@ -714,6 +733,7 @@ function buildSourceTree(nodes, crateNames, crateColor) {
       cur = child;
     }
     cur.ownIds.push(n.id);
+    if (gitFiles && cur.kind === "file" && gitFiles.has(n.source_file)) cur.gitChange = gitFiles.get(n.source_file);
   });
   function finish(node) {
     node.children = Object.keys(node.childrenMap).map(function (k) { return node.childrenMap[k]; });
@@ -722,6 +742,10 @@ function buildSourceTree(nodes, crateNames, crateColor) {
       return a.label.localeCompare(b.label);
     });
     node.children.forEach(finish);
+    if (gitFiles && node.children.some(function (child) { return child.gitChange || child.hasGitChanges; })) {
+      node.hasGitChanges = true;
+      node.open = true;
+    }
   }
   roots.forEach(finish);
   return roots;
@@ -1204,7 +1228,7 @@ function buildG(data) {
   });
   var crateNames = Object.keys(crates).sort(function (a, b) { return crates[b] - crates[a]; });
   var crateColor = {}; crateNames.forEach(function (c, i) { crateColor[c] = PALETTE[i % PALETTE.length]; });
-  var sourceTree = buildSourceTree(nodes, crateNames, crateColor);
+  var sourceTree = buildSourceTree(nodes, crateNames, crateColor, data.git_comparison);
   var nc = relCount.calls || 0, nnc = relCount.native_calls || 0, nu = relCount.uses || 0,
     nmc = relCount.member_calls || 0, nmu = relCount.member_uses || 0;
   document.getElementById("counts").textContent = nodes.length + " items · " + links.length + " edges"
@@ -1213,10 +1237,11 @@ function buildG(data) {
     + (nnc ? " · " + nnc + " proven native calls" : "");
   return { nodes: nodes, byId: byId, links: links, adj: adj, relCount: relCount,
     crates: crates, layoutGroups: layoutGroups, layoutGroupNames: Object.keys(layoutGroups).sort(),
-    kinds: kinds, idsByKind: idsByKind, crateNames: crateNames, crateColor: crateColor, sourceTree: sourceTree };
+    kinds: kinds, idsByKind: idsByKind, crateNames: crateNames, crateColor: crateColor,
+    sourceTree: sourceTree, gitComparison: data.git_comparison };
 }
 
-function indexRenderedGraph(nodes, links) {
+function indexRenderedGraph(nodes, links, comparison) {
   var byId = {}, crates = {}, layoutGroups = {}, kinds = {}, idsByKind = {}, adj = {}, relCount = {};
   nodes.forEach(function (n) {
     byId[n.id] = n;
@@ -1237,7 +1262,7 @@ function indexRenderedGraph(nodes, links) {
   return { nodes: nodes, byId: byId, links: links, adj: adj, relCount: relCount,
     crates: crates, layoutGroups: layoutGroups, layoutGroupNames: Object.keys(layoutGroups).sort(),
     kinds: kinds, idsByKind: idsByKind, crateNames: crateNames, crateColor: crateColor,
-    sourceTree: buildSourceTree(nodes, crateNames, crateColor) };
+    sourceTree: buildSourceTree(nodes, crateNames, crateColor, comparison), gitComparison: comparison };
 }
 function installUnifiedGraph() {
   if (!ARCH_FIELD_G || !ARCH_FUNCTION_G || !ArchitectureOrganization.unify) return;
@@ -1245,7 +1270,7 @@ function installUnifiedGraph() {
     return [node.id, { x: node.x, y: node.y }];
   }));
   var union = ArchitectureOrganization.unify(ARCH_FIELD_G, ARCH_FUNCTION_G);
-  var next = indexRenderedGraph(union.nodes, union.links);
+  var next = indexRenderedGraph(union.nodes, union.links, ARCH_FIELD_G.gitComparison);
   seedLayout(next);
   // Keep newly added seeds in the same coordinate space as the existing map.
   var origin = G && G.rustLayoutBackend ? 4096 : 0;
@@ -1294,6 +1319,7 @@ function installUnifiedGraph() {
     if (point) { node.x = point.x; node.y = point.y; }
   });
   if (UIAPI && UIAPI.updateGraph) UIAPI.updateGraph(next); else G = next;
+  if (next.gitComparison && GIT_CHANGE_SELECTION !== null) showGitImpact(GIT_CHANGE_SELECTION, false);
   document.getElementById("counts").textContent = G.nodes.length + " items · " + G.links.length +
     " connections · Field and callable structure";
   if (UIAPI && UIAPI.refreshSidebar) UIAPI.refreshSidebar();
@@ -1758,7 +1784,8 @@ function displayCapture(data) {
     edges[offset + 1] = endpoint(edge.target);
     edges[offset + 2] = relationIds.get(edge.relation);
   });
-  return { nodes: nodes, edges: edges, endpoints: endpoints, relations: relations, capture_coverage: data.capture_coverage };
+  return { nodes: nodes, edges: edges, endpoints: endpoints, relations: relations, capture_coverage: data.capture_coverage,
+    git_comparison: data.git_comparison };
 }
 function expandDisplayCapture(graph) {
   var words = graph.edges, edges = new Array(words.length / 3);
@@ -1769,7 +1796,7 @@ function expandDisplayCapture(graph) {
     var offset = i * 3;
     edges[i] = { source: endpoint(words[offset]), target: endpoint(words[offset + 1]), relation: graph.relations[words[offset + 2]] };
   }
-  return { nodes: graph.nodes, edges: edges, capture_coverage: graph.capture_coverage };
+  return { nodes: graph.nodes, edges: edges, capture_coverage: graph.capture_coverage, git_comparison: graph.git_comparison };
 }
 
 function inlineCapture() {
@@ -1822,6 +1849,12 @@ function reloadGraphData() {
   overlay.style.display = "flex";
   overlay.textContent = "refreshing graph…";
   function updateArchitecture(parsed, raw) {
+    var gitContext = Boolean(G && G.gitComparison || parsed.git_comparison);
+    if (gitContext) {
+      GIT_CHANGE_SELECTION = null;
+      GIT_CHANGED_IDS = new Set();
+      setFieldEvidence("git-comparison-panel", null);
+    }
     showCaptureCoverage(parsed);
     setSupplyCatalog(parsed);
     var replacement = buildG(parsed);
@@ -1830,6 +1863,7 @@ function reloadGraphData() {
     if (ARCH_FUNCTION_G) installUnifiedGraph();
     else if (UIAPI && UIAPI.updateGraph) UIAPI.updateGraph(replacement);
     else G = replacement;
+    if (gitContext) renderGitComparison(G.gitComparison, false);
     overlay.textContent = "graph updated";
     if (raw && FLOW_UI) FLOW_UI.refresh(raw);
     setTimeout(function () { overlay.style.display = "none"; }, 1400);
@@ -2026,6 +2060,20 @@ function mountUI(api) {
       var name = document.createElement("span");
       name.className = "n"; name.textContent = n.label;
       row.appendChild(name);
+
+      if (n.gitChange) {
+        var badge = document.createElement("button");
+        badge.type = "button"; badge.className = "tree-change";
+        badge.dataset.status = n.gitChange.status;
+        badge.textContent = n.gitChange.status[0].toUpperCase();
+        badge.title = "Show Git impact for " + n.label;
+        badge.setAttribute("aria-label", badge.title + " (" + n.gitChange.status + ")");
+        badge.addEventListener("click", function (event) {
+          event.stopPropagation();
+          showGitImpact(n.gitChange.index, true);
+        });
+        row.appendChild(badge);
+      }
 
       var count = document.createElement("span");
       count.className = "c"; count.textContent = n.count;
@@ -2785,6 +2833,7 @@ var FIELD_PANELS = {
   "measurements-panel": new Set(["call", "native_call"]),
   "entry-effects-panel": FIELD_CALLS,
   "revision-comparison-panel": null,
+  "git-comparison-panel": new Set(["call", "native_call"]),
   "test-candidates-panel": FIELD_COMPILED,
   "resource-risks-panel": FIELD_CALLS,
   "failure-obligations-panel": FIELD_COMPILED,
@@ -2814,6 +2863,120 @@ function setFieldEvidence(panel, ids, label, pairs) {
   else FIELD_EVIDENCE.set(panel, { nodes: new Set(Array.from(ids).filter(Boolean)), label: label,
     pairs: pairs == null ? null : new Set(pairs) });
   if (FIELD_PANEL === panel) applyTreeVisibility();
+}
+function gitWorkspacePath(comparison, path) {
+  var prefix = comparison.workspacePath ? comparison.workspacePath + "/" : "";
+  return path && path.startsWith(prefix) ? path.slice(prefix.length) : null;
+}
+function gitWorkspaceFiles(comparison) {
+  var files = new Map();
+  comparison.files.forEach(function (change, index) {
+    var path = gitWorkspacePath(comparison, comparison.side === "base" ? change.before : change.after);
+    if (path) files.set(path, { index: index, status: change.status });
+  });
+  return files;
+}
+function gitImpact(graph, path) {
+  var changed = new Set(), nodes = new Set(), pairs = new Set();
+  if (!path) return { changed: changed, nodes: nodes, pairs: pairs };
+  graph.nodes.forEach(function (node) {
+    if (node.source_file === path) changed.add(node.id);
+  });
+  if (!changed.size) return { changed: changed, nodes: nodes, pairs: pairs };
+  var callers = new Map();
+  graph.links.forEach(function (link) {
+    if (link.execution !== true || link.uncertain || link.cat !== "call" && link.cat !== "native_call") return;
+    var target = linkTargetId(link);
+    if (!callers.has(target)) callers.set(target, []);
+    callers.get(target).push(linkSourceId(link));
+  });
+  nodes = new Set(changed);
+  var queue = Array.from(changed);
+  for (var i = 0; i < queue.length; i++) {
+    var target = queue[i];
+    (callers.get(target) || []).forEach(function (source) {
+      pairs.add(source + "\t" + target);
+      if (!nodes.has(source)) { nodes.add(source); queue.push(source); }
+    });
+  }
+  return { changed: changed, nodes: nodes, pairs: pairs };
+}
+var GIT_CHANGE_SELECTION = null, GIT_CHANGED_IDS = new Set();
+function showGitImpact(index, open) {
+  var comparison = G && G.gitComparison;
+  if (!comparison) return;
+  var file = comparison.files[index];
+  if (open) { closeDetail(); SIDEBAR_NAV("git-comparison-panel"); }
+  GIT_CHANGE_SELECTION = file ? index : null;
+  var other = document.getElementById("git-comparison-other");
+  other.href = (comparison.side === "base" ? "../graph.html" : "base/graph.html") +
+    location.search + (file ? "#git-change=" + index : "");
+  var status = document.getElementById("git-change-status");
+  var clear = document.getElementById("git-clear-impact");
+  clear.hidden = !file;
+  status.textContent = comparison.files.length.toLocaleString() + " changed files";
+  var path = file && (comparison.side === "base" ? file.before : file.after);
+  var impact = gitImpact(G, gitWorkspacePath(comparison, path));
+  if (file) {
+    if (!path) status.textContent = (file.after || file.before) + " is absent from this revision.";
+    else if (!impact.changed.size) status.textContent = path + " has no source items in this capture.";
+    else {
+      var upstream = impact.nodes.size - impact.changed.size;
+      status.textContent = path + " · " + impact.changed.size.toLocaleString() + " captured items · " +
+        upstream.toLocaleString() + (upstream === 1 ? " upstream caller" : " upstream callers");
+    }
+  }
+  GIT_CHANGED_IDS = impact.changed;
+  setFieldEvidence("git-comparison-panel", impact.nodes.size ? impact.nodes : null, path, impact.pairs);
+  document.querySelectorAll("#git-change-files button[data-change-index]").forEach(function (button) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.changeIndex) === GIT_CHANGE_SELECTION));
+  });
+  if (open && UIAPI) UIAPI.fitVisible();
+}
+function renderGitComparison(comparison, open) {
+  var option = document.getElementById("git-comparison-tool");
+  option.disabled = option.hidden = !comparison;
+  if (!comparison) {
+    if (FIELD_PANEL === "git-comparison-panel") SIDEBAR_NAV("revision-comparison-panel");
+    return;
+  }
+  var base = comparison.side === "base";
+  var revisions = document.getElementById("git-comparison-revisions");
+  function format(revision) { return revision.reference + " (" + revision.commit.slice(0, 12) + ")"; }
+  revisions.textContent = "Base " + format(comparison.base) + " → Head " + format(comparison.head);
+  revisions.title = comparison.base.commit + " → " + comparison.head.commit;
+  var other = document.getElementById("git-comparison-other");
+  other.textContent = base ? "Open head map" : "Open base map";
+  var search = document.getElementById("git-change-search");
+  var list = document.getElementById("git-change-files");
+  var more = document.getElementById("git-change-more");
+  var limit = 50;
+  function renderRows() {
+    var query = search.value.trim().toLowerCase(), found = 0;
+    list.replaceChildren();
+    comparison.files.forEach(function (file, index) {
+      var label = file.before && file.after && file.before !== file.after ?
+        file.before + " → " + file.after : file.after || file.before;
+      if (query && !(file.status + " " + label).toLowerCase().includes(query)) return;
+      if (++found > limit) return;
+      var button = document.createElement("button");
+      button.type = "button"; button.dataset.changeIndex = index;
+      button.textContent = file.status[0].toUpperCase() + file.status.slice(1) + " · " + label;
+      button.setAttribute("aria-pressed", String(GIT_CHANGE_SELECTION === index));
+      button.onclick = function () { showGitImpact(index, true); };
+      list.appendChild(button);
+    });
+    if (!found && query) list.textContent = "No changed files match.";
+    more.hidden = found <= limit;
+  }
+  search.value = "";
+  search.oninput = function () { limit = 50; renderRows(); };
+  more.onclick = function () { limit += 50; renderRows(); };
+  document.getElementById("git-clear-impact").onclick = function () { showGitImpact(null, true); };
+  renderRows();
+  var match = /^#git-change=(\d+)$/.exec(location.hash);
+  if (open) SIDEBAR_NAV("git-comparison-panel");
+  showGitImpact(match ? Number(match[1]) : null, false);
 }
 function fieldWitnessIds(value) {
   var witnesses = value.witnesses && value.witnesses.items || [];
@@ -6386,6 +6549,7 @@ function openArchitecture(parsed) {
   G = buildG(parsed); ARCH_FIELD_G = G;
   seedLayout(G);
   FLOW_UI.activateArchitecture();
+  if (G.gitComparison) renderGitComparison(G.gitComparison, true);
 }
 function flowReady() {
   if (!ARCH_ACTIVE) setEngine("whole-application MIR statechart (canvas)");

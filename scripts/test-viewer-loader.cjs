@@ -107,7 +107,7 @@ test('grouped navigation keeps filters left and switches retained tools and node
     const id = tab.attributes['aria-controls'];
     const start = right.indexOf('<div id="' + id + '"');
     const markup = right.slice(start, right.indexOf('</select>', start));
-    const options = Array.from(markup.matchAll(/<option value="([^"]+)"/g), ([, value]) => ({ value }));
+    const options = Array.from(markup.matchAll(/<option\b[^>]*\bvalue="([^"]+)"/g), ([, value]) => ({ value }));
     assert.ok(options.length > 0);
     const menu = Object.assign(get(id + '-select'), { options, value: options[0].value });
     nodes.set(id, Object.assign(get(id), { querySelector: () => menu, menu }));
@@ -118,7 +118,7 @@ test('grouped navigation keeps filters left and switches retained tools and node
       nodes.set(value, panel);
     }
   }
-  assert.equal(panels.length, 14);
+  assert.equal(panels.length, 15);
   const doc = { getElementById: id => id === 'sidebar-nav' ? { querySelectorAll: () => tabs } : nodes.get(id) };
   const context = {};
   vm.runInNewContext(html.slice(start, end), context);
@@ -240,7 +240,7 @@ test('tools keep the full filtered map until they have graph evidence', () => {
     boundary: { kind: 'boundary' },
     type: { kind: 'struct', source_file: 'app.rs' }
   } };
-  assert.equal(Object.keys(context.FIELD_PANELS).length, 13);
+  assert.equal(Object.keys(context.FIELD_PANELS).length, 14);
   const base = new Set(['app', 'dep', 'run', 'helper', 'type']);
   const scope = (panel, evidence) => context.fieldScope(graph, panel, evidence, base);
   assert.equal(scope('graph-panel'), null);
@@ -267,6 +267,38 @@ test('tools keep the full filtered map until they have graph evidence', () => {
   context.G = graph;
   context.showFieldPanel('comments-panel');
   assert.equal(activations, 1, 'reselecting a tab returns to Field from a drilldown');
+});
+
+test('Git impact uses the path on the selected commit and follows resolved callers', () => {
+  const start = html.indexOf('function gitWorkspacePath(');
+  const end = html.indexOf('var GIT_CHANGE_SELECTION', start);
+  const context = { linkSourceId: link => link.source, linkTargetId: link => link.target };
+  vm.runInNewContext(html.slice(start, end), context);
+  const files = [
+    { status: 'renamed', before: 'workspace/src/old.rs', after: 'workspace/src/new.rs' },
+    { status: 'deleted', before: 'workspace/src/deleted.rs', after: null },
+    { status: 'added', before: null, after: 'workspace/src/added.rs' },
+    { status: 'modified', before: 'other/src/new.rs', after: 'other/src/new.rs' }
+  ];
+  const workspacePath = 'workspace';
+  const paths = side => Array.from(context.gitWorkspaceFiles({ workspacePath, side, files }).keys());
+  assert.deepEqual(paths('base'), ['src/old.rs', 'src/deleted.rs']);
+  assert.deepEqual(paths('head'), ['src/new.rs', 'src/added.rs']);
+  const call = (source, target, options) => ({ cat: 'call', source, target, execution: true, ...options });
+  const graph = {
+    nodes: [{ id: 'changed', source_file: 'src/new.rs' }, { id: 'missing', source_file: null }],
+    links: [
+      call('caller', 'changed'), call('root', 'caller'), call('changed', 'caller'),
+      call('guess', 'changed', { uncertain: true }),
+      call('raw', 'changed', { execution: false }),
+      call('reference', 'changed', { cat: 'reference' })
+    ]
+  };
+  const impact = context.gitImpact(graph, 'src/new.rs');
+  assert.deepEqual(Array.from(impact.changed), ['changed']);
+  assert.deepEqual(Array.from(impact.nodes), ['changed', 'caller', 'root']);
+  assert.deepEqual(Array.from(impact.pairs), ['caller\tchanged', 'root\tcaller', 'changed\tcaller']);
+  assert.equal(context.gitImpact(graph, null).nodes.size, 0);
 });
 
 for (const external of [false, true]) test(`Architecture bootstrap uses ${external ? 'the worker URL' : 'inline data'}`, () => {
