@@ -1,5 +1,6 @@
 /* Execute actual emitted value controls, Blob worker and fallback. Deferred until source review. */
 'use strict';
+const { setFile, loadRequest } = require('./viewer-upload.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const Analysis = require('../src/analysis-api.js');
@@ -83,7 +84,7 @@ async function harness(useWorker, raw = simple(), html = template) {
     };
   }
   const begin = html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;');
-  const end = html.indexOf('// ---- GPU renderer (Cosmos) ----', begin); assert(begin >= 0 && end > begin);
+  const end = html.indexOf('// ---- Canvas renderer', begin); assert(begin >= 0 && end > begin);
   vm.runInNewContext(html.slice(begin, end), context);
   const flowResults = [], focus = [];
   context.STATE_UI = { pins: ['retain-unordered-pin'], setData() { catalogCount++; }, hasProcedure() { return true; },
@@ -130,6 +131,23 @@ function assertApiValue(browser, api, name) {
 
 for (const worker of [false, true]) {
   const transport = worker ? 'worker' : 'fallback';
+  test(`${transport} guided value fields send captured endpoints with one-based argument positions`, async () => {
+    const scenario = F.endpointRoute('direct', false), h = await harness(worker, scenario.raw);
+    const field = label => descendants(h.panel).find(el => el.attributes['aria-label'] === label);
+    field('Starting function').value = 'root';
+    for (const [label, id] of [['Source callsite', 'root#bb0@call'], ['Destination callsite', 'root#bb1@call']]) {
+      const input = field(label);
+      input.value = id;
+      input.listeners.input();
+      const list = descendants(h.panel).find(el => el.id === input.attributes.list);
+      assert.equal(list.children.length, 1, 'exact callsite produces one search match');
+      input.value = list.children[0].value;
+    }
+    assert.equal(field('Destination position').value, '1');
+    await button(h.panel, 'Trace value flow').listeners.click();
+    assert.deepEqual(evidence(h.panel).request.model.sources[0].at, { call: 'root#bb0@call', port: 'result', fields: [] });
+    assert.deepEqual(evidence(h.panel).request.model.sinks[0].at, { call: 'root#bb1@call', port: 'argument', index: 0, fields: [] });
+  });
   test(`${transport} value requests have API, replay, source and immutable-model parity`, async () => {
     const h = await harness(worker), input = request(), pending = h.ui.runValueQuery(input);
     input.model.sources[0].id = 'mutated';
@@ -149,8 +167,8 @@ for (const worker of [false, true]) {
   test(`${transport} direct endpoint form routes disclose and highlight both exact callsites`, async () => {
     for (const kind of ['direct', 'field', 'reference', 'bypass']) for (const clean of [false, true]) {
       const { raw, request: q } = F.endpointRoute(kind, clean), h = await harness(worker, raw);
-      const input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request');
-      input.value = JSON.stringify(q); click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel));
+      const input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, q); await until(() => evidence(h.panel));
       const browser = evidence(h.panel), api = await Analysis.create(raw, { rawText: h.rawText }).query(q);
       assertApiValue(browser, api, kind);
       assert.equal(browser.finding.candidateInfluence, !clean, kind); assert.equal(browser.partialCoverage, false, kind);
@@ -210,8 +228,8 @@ for (const worker of [false, true]) {
   });
   test(`${transport} opaque reference transfers preserve possible inputs, clean controls and field parity`, async () => {
     for (const { name, raw, request: q, expected, partial, copied, readFact, unknownReason = 'unsupported-reference' } of F.referenceTransferCases()) {
-      const h = await harness(worker, raw), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request');
-      input.value = JSON.stringify(q); click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel));
+      const h = await harness(worker, raw), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, q); await until(() => evidence(h.panel));
       const value = evidence(h.panel), api = await Analysis.create(raw, { rawText: h.rawText }).query(q);
       assertApiValue(value, api, name); assert.equal(value.finding.candidateInfluence, expected, name);
       assert.equal(value.partialCoverage, partial, name); assert.equal(value.completion.complete, true, name);
@@ -238,15 +256,16 @@ for (const worker of [false, true]) {
     }
   });
   test(`${transport} actual value form, sanitizer edits, errors and replay buttons use shared engine`, async () => {
-    const h = await harness(worker), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request');
-    input.value = JSON.stringify(request()); click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel));
+    const h = await harness(worker), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Saved query file');
+    await loadRequest(input, request()); await until(() => evidence(h.panel));
     assert.equal(evidence(h.panel).status, 'influenced');
     const sanitized = request(); sanitized.model.summaries = [{ id: 'clean', version: 1, call: 'root#bb1@call', kind: 'sanitize', from: [], to: 'result', referenceEffects: 'none' }];
-    input.value = JSON.stringify(sanitized); input.listeners.input(); assert.equal(evidence(h.panel), undefined);
-    click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel)); assert.equal(evidence(h.panel).status, 'not-found');
+    const replacing = loadRequest(input, sanitized);
+    assert.equal(evidence(h.panel), undefined);
+    await replacing; assert.equal(evidence(h.panel).status, 'not-found');
     click(button(h.panel, 'Replay value query')); await until(() => evidence(h.panel) && evidence(h.panel).replayed);
-    input.value = '{}'; input.listeners.input(); click(button(h.panel, 'Run value query'));
-    await until(() => /Value query error/.test(textOf(h.panel))); assert.equal(evidence(h.panel), undefined);
+    await setFile(input, '{').listeners.change();
+    await until(() => /could not be read/.test(textOf(h.panel))); assert.equal(evidence(h.panel), undefined);
   });
   test(`${transport} cancel, capture replacement and stale success/error lifecycle fences value evidence`, async () => {
     const h = await harness(worker); await h.ui.runValueQuery(request());
@@ -264,8 +283,8 @@ for (const worker of [false, true]) {
   const transport = worker ? 'worker' : 'fallback';
   test(`${transport} confirmed review cases use actual value form, proof disclosure, replay and flow edges`, async () => {
     for (const { name, raw, request: q, expected, partial, possibleSink } of F.reviewCases()) {
-      const h = await harness(worker, raw), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request');
-      input.value = JSON.stringify(q); click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel));
+      const h = await harness(worker, raw), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, q); await until(() => evidence(h.panel));
       const value = evidence(h.panel), api = await Analysis.create(raw, { rawText: h.rawText }).query(q);
       assert.equal(value.finding.candidateInfluence, expected, name); assert.equal(value.partialCoverage, partial, name);
       assertWireEqual(value.witnesses, api.witnesses, name);
@@ -297,7 +316,7 @@ for (const worker of [false, true]) {
     await h.ui.runValueQuery(request()); click(button(h.panel, 'Open execution flow'));
     await h.ui.runOrderedQuery(ordered); const orderedPanel = h.elements.get('ordered-path-content'); click(button(orderedPanel, 'Open execution flow'));
     let current = h.flowResults.at(-1), disclosure = evidence(h.elements.get('state-evidence')), count = h.flowResults.length;
-    const valueInput = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request'); valueInput.listeners.input();
+    descendants(h.panel).find(e => e.className === 'tool-form').listeners.input();
     assert.equal(h.flowResults.length, count); assert.equal(h.flowResults.at(-1), current); assert.deepEqual(evidence(h.elements.get('state-evidence')), disclosure);
     await h.ui.runValueQuery(request()); click(button(h.panel, 'Open execution flow'));
     current = h.flowResults.at(-1); disclosure = evidence(h.elements.get('state-evidence')); count = h.flowResults.length;
@@ -341,8 +360,8 @@ if (process.env.VALUE_CAPTURE) test('fresh emitted capture modules prove depende
     const replay = await h.ui.queryValues({ op: 'replay', replay: value.replay }); assertWireEqual(replay.witnesses, api.witnesses);
     await h.ui.runValueQuery(capture.request(raw, 'swapped')); assert.equal(evidence(h.panel).finding.candidateInfluence, false);
     for (const name of ['field_positive', 'references', 'bypass']) {
-      const q = capture.request(raw, name), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request');
-      input.value = JSON.stringify(q); input.listeners.input(); click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel));
+      const q = capture.request(raw, name), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, q); await until(() => evidence(h.panel));
       const direct = await Analysis.create(raw, { rawText: h.rawText }).query(q), value = evidence(h.panel);
       assertApiValue(value, direct, name + ' emitted'); assert(value.finding.candidateInfluence, name);
       assertEndpointCalls(value, q, name);
@@ -355,8 +374,8 @@ if (process.env.VALUE_CAPTURE) test('fresh emitted capture modules prove depende
       assertWireEqual(evidence(h.panel).witnesses, direct.witnesses, name + ' emitted replay');
     }
     {
-      const q = capture.request(raw, 'strings'), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Declarative value-flow request');
-      input.value = JSON.stringify(q); input.listeners.input(); click(button(h.panel, 'Run value query')); await until(() => evidence(h.panel));
+      const q = capture.request(raw, 'strings'), input = descendants(h.panel).find(e => e.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, q); await until(() => evidence(h.panel));
       const direct = await Analysis.create(raw, { rawText: h.rawText }).query(q), value = evidence(h.panel);
       assertApiValue(value, direct, 'strings emitted'); assert.equal(value.finding.candidateInfluence, true);
       assert.equal(value.status, 'indeterminate'); assert.equal(value.partialCoverage, true); assert.equal(value.completion.complete, true);

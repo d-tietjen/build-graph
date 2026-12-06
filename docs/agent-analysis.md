@@ -9,6 +9,33 @@ node scripts/query-analysis.cjs --graph ./graph.json.gz --request '{"op":"schema
 
 For several queries against one loaded graph, use `--jsonl`. Send one JSON request per input line; receive one JSON response per line. Without `--request` or `--jsonl`, the CLI reads one JSON request from standard input. The CommonJS library exposes `require('./src/analysis-api.js').create(rawGraph, {sha256, source}).query(request)`, which returns a promise. CLI responses include a SHA-256 of the uncompressed graph bytes and its input path; library calls derive a SHA-256 from the supplied object unless one is provided.
 
+### Try an ordered path
+
+With the release CLI installed with `rustc-driver` and Node.js 22 or later on
+PATH, copy the public fixture to a scratch directory and capture it. Run these
+commands from the Build Graph repository so the fixture path resolves.
+
+```sh
+demo="$(mktemp -d)"
+cp -R tests/fixtures/ordered-execution/workspace "$demo/fixture"
+CARGO_TARGET_DIR="$demo/target" cargo build-graph build \
+  --manifest-path "$demo/fixture/Cargo.toml" --out "$demo/graph" \
+  --driver --strict-capture --no-compress
+cargo build-graph find ordered --graph "$demo/graph/graph.json"
+cargo build-graph analyze --graph "$demo/graph/graph.json" --request \
+  '{"op":"orderedPath","function":"ordered_fixture::ordered","waypoints":[{"kind":"procedure","id":"ordered_fixture::source"},{"kind":"procedure","id":"ordered_fixture::sink"}]}' \
+  > "$demo/ordered.json"
+jq '.witness.steps' "$demo/ordered.json"
+jq -c '{op:"replay",replay}' "$demo/ordered.json" |
+  cargo build-graph analyze --graph "$demo/graph/graph.json"
+```
+
+The waypoints describe the observed compiler structure. Each witness step
+identifies its source when the capture contains a matching location.
+Use `--jsonl` to run several requests in one process. The installed command
+also accepts `--comment-request-file` and `--comment-provider` for explicit
+comment search inputs.
+
 Every response has `schemaVersion: 1`, graph identity, and captured-graph semantics. Each paged list has `{total,offset,limit,items,nextOffset,truncated}`. The default page has 50 items and the maximum is 100. `page: {offset,limit}` applies to each list, or set per-list options, such as `page: {edges: {offset: 100, limit: 100}}`. Continue until `nextOffset` is `null`. Invalid requests produce a structured `error.code` and `error.message`; a single-request CLI error exits nonzero. `schema` returns the machine-readable request and response envelope.
 
 For the browser workflow, see the [viewer walkthrough](cli-reference.md#choose-an-analysis-tab).
@@ -221,7 +248,7 @@ The replay envelope adds `versions.orderedExecution: "structural-ordered-v1"`; c
 
 ### Ordered-path validation (after independent source review)
 
-These are frozen pending checks for EDEN-3847, not claimed passes. Run locally on the reviewed commit, retain exact SHA/commands/statuses and output artifact identities, and keep all source/capture data local. The generic fixture must only be compiled/captured, never executed.
+Run these checks locally with a freshly built CLI and driver. Record the source revision, commands, and artifact hashes. Compile the fixture for capture only.
 
 ```sh
 node --test scripts/test-ordered-execution.cjs scripts/test-viewer-ordered.cjs
@@ -271,7 +298,7 @@ For a captured body, `parameter_locals` must list exactly the declared `paramete
 
 ### Value-flow validation (frozen; execute after independent source review)
 
-These commands are pending EDEN-3848 checks, not claimed passes. Keep the reviewed source, compiler fragments, fixture and artifacts local. Never execute a fixture application. Record the exact reviewed commit, Node/Rust versions, complete commands/statuses and artifact SHA-256s. First build a **new driver from the reviewed changed source** in a new issue-owned target directory. The old pinned producer documented for ordered-path validation does not emit this capability and cannot validate it; leave its binary and target untouched.
+Build the driver from this checkout in a dedicated target directory. The driver must emit the value-flow capability. Record the source revision, toolchain versions, commands, and artifact hashes. Compile the fixture for capture only.
 
 Set `validation_root` to a new local evidence directory, `value_driver_target` to a new issue-owned directory, `tool_target` to the existing shared CLI build cache or an owned directory, `value_target` and `value_capture_out` to new owned directories outside this checkout. The fixture copy must not already exist. Resolve the actual nightly sysroot, then build in this order on macOS:
 
@@ -298,7 +325,7 @@ node scripts/test-viewer-renderer.cjs
 
 The fixture's local path dependency has no network packages. `capture-model.cjs` binds its explicit fixture declarations to unique imported IDs, then uses only those captured procedure/callsite IDs in real requests. Capture checks require actual typed facts and sources, value paths through the independent dependency, argument swap and unrelated-call negatives, field separation, precise reference read/write, supported function-pointer callbacks, configured sanitization/bypass, configured string transformation, finite loop/recursion processing and native/raw/tuple-ABI unknown coverage. Browser checks execute every current embedded module byte from emitted HTML and its actual Blob worker/fallback wiring; they compare API/value witnesses/capture identity/replay and operate real form, cancellation, stale-message, source-link and exact-flow buttons. Synthetic regressions cover malformed/missing/versioned facts, duplicate ownership, model mutation, replay mismatch and work/state/evidence/time/cancellation limits. A synthetic graph or source-text hook alone is insufficient proof of compiler capture or browser behavior.
 
-EDEN-3848 review corrections keep the preceding validation recipe **frozen and deferred until independent clean-source review**, including the focused producer unit command added for VF-15. The optional `rustc-mir-values-v1` capability now includes compiler-derived `shape` descriptors on local declarations, places and field projections: `scalar`, `fields` (ordered child shapes), `reference` (target shape), or explicit `unknown`. The producer bounds a descriptor to depth 12 and 4096 nodes, including unknown/depth leaves. Each child receives a positive capacity after reserving one node for every remaining sibling; a layout that cannot fit its immediate children becomes one unknown node before allocating children. The Rust property regression invokes these same emitter helpers and independently counts serialized nodes for small capacities, nested wide fields, the 4095/4094 sibling-tail reproducer and depth-limited references. Enum/union/index/opaque layouts remain unknown; no display type string supplies semantics. Known shapes validate projection bases, field bounds, aggregate arity and descriptor agreement. Missing layouts only permit unprojected scalar operations; projections and configured field endpoints with unavailable layouts disclose unknown. Unsupported/no-normal-continuation calls remain a conservative body boundary. Control-flow v1, unit v2, fact version 1, cache 16, flow directory v8 and check directory v10 are unchanged.
+The optional `rustc-mir-values-v1` capability now includes compiler-derived `shape` descriptors on local declarations, places and field projections: `scalar`, `fields` (ordered child shapes), `reference` (target shape), or explicit `unknown`. The producer bounds a descriptor to depth 12 and 4096 nodes, including unknown/depth leaves. Each child receives a positive capacity after reserving one node for every remaining sibling; a layout that cannot fit its immediate children becomes one unknown node before allocating children. The Rust property regression invokes these same emitter helpers and independently counts serialized nodes for small capacities, nested wide fields, the 4095/4094 sibling-tail reproducer and depth-limited references. Enum/union/index/opaque layouts remain unknown; no display type string supplies semantics. Known shapes validate projection bases, field bounds, aggregate arity and descriptor agreement. Missing layouts only permit unprojected scalar operations; projections and configured field endpoints with unavailable layouts disclose unknown. Unsupported/no-normal-continuation calls remain a conservative body boundary. Control-flow v1, unit v2, fact version 1, cache 16, flow directory v8 and check directory v10 are unchanged.
 
 Value packets preserve nested field suffixes and local aliases. Caller argument sinks consume the conservatively evaluated operand packet, including source-bearing unknown labels for unresolved valid operands; configured field selectors are separately checked and invalid selectors never invent a source binding. Precise field writes mask inherited whole-aggregate labels; may-joins intersect these masks only across present states. A pending/no-return export is bottom, while an actual clean or unit return is present. Thus wrapper readiness cannot remove strong masks, and a write on one actual branch cannot erase the other branch's influence. Normal returns and unwind cleanup stay separate. Scalar by-reference effects retain their supported contract. Reference-valued memory writes/returned aliases invalidate stale caller aliases, disclose `reference-memory-escape`/returned-reference uncertainty and retain possible source-bearing inputs/referents. Known and unknown alternatives join structured returns and reference memory from the same pre-call packets before one caller writeback; unknown alternatives remove unsupported strong masks and retain alias uncertainty. When a source token occurs in both alternatives, its possible incoming proof is retained; known-only internal sources and their invocation proofs still join. Callback environments validate unique argument/forwarded bindings, exact target identities and boolean types for supplied `unknown` flags. Raw `callback_unknown` must also be boolean, and valid true remains unknown even with a resolved callback parameter. Contradictory bindings join their candidates with an explicit gap rather than selecting a row.
 
@@ -321,7 +348,7 @@ Finite semantic summary keys contain argument positions, structured labels/masks
 | VF-14 | Exact callee target and invocation on by-reference evidence | Both transports call the renderer's actual `callEdgeActive` contract after real open-flow; renderer boundary test and fresh reference write |
 | VF-15 | Shared producer node accounting with sibling reservations before child construction | Focused nightly Rust serialized-node property filter above; small budgets, unknown/depth leaves and nested 4095/4094 sibling tails; mandatory new reviewed driver build and fresh capture |
 
-Run the frozen commands above without substituting the old pinned driver/capture. `node --test scripts/test-value-flow.cjs scripts/test-viewer-values.cjs` contains the shared review matrix plus real cancellation and mode-ownership checks. The capture-backed invocation with `VALUE_CAPTURE` and `VALUE_HTML` additionally checks every `capture.reviewedCases` declaration through the independent local dependency and both emitted transports. `scripts/test-execution-model-view.cjs` is already in the existing affected-boundary command. No application execution, release qualification, Adam transfer or external publication is part of this local recipe. Parser/whitespace checks alone do not establish any of these behavioral gates.
+Run the frozen commands above without substituting the old pinned driver/capture. `node --test scripts/test-value-flow.cjs scripts/test-viewer-values.cjs` contains the shared review matrix plus real cancellation and mode-ownership checks. The capture-backed invocation with `VALUE_CAPTURE` and `VALUE_HTML` additionally checks every `capture.reviewedCases` declaration through the independent local dependency and both emitted transports. `scripts/test-execution-model-view.cjs` is already in the existing affected-boundary command. No application execution, release qualification or external publication is part of this local recipe. Parser/whitespace checks alone do not establish any of these behavioral gates.
 
 ## Declared authorization and validation obligations
 
@@ -345,7 +372,7 @@ The browser's **Required guards** tab accepts this JSON, shows rule/path/source/
 
 ### Guard-obligation validation (frozen; execute after independent source review)
 
-These are **pending EDEN-3849 checks**, not passes. Execute locally on the independently reviewed exact commit; stop at the first nonzero status and retain command/output/SHA evidence. No source or capture upload, Adam transfer, publication or fixture-application execution is part of this recipe. Use a fresh issue-owned driver target; the EDEN-3848 driver and old pinned c288 driver lack this capability and must remain untouched. The CLI embeds changed JavaScript and must be rebuilt.
+Build the CLI and driver from this checkout. The driver must emit the guard facts capability. Record the source revision, commands, and artifact hashes. Compile the fixture for capture only.
 
 Set `validation_root` to a new local evidence run directory outside the checkout. Set `guard_driver_target="$validation_root/driver-target"`, `guard_target="$validation_root/fixture-target"`, `guard_capture_out="$validation_root/capture"`; none may contain a prior run. Set `tool_target` to your CLI build target directory. The copied fixture source must not already exist. Cargo may create fixture lockfiles only in this copy. Record the reviewed `git rev-parse HEAD` and all resulting SHA-256s.
 
@@ -372,7 +399,7 @@ node scripts/test-viewer-renderer.cjs
 
 The paired fixtures cover fail-open, early return, ignored and failed results, checks after effects, alternate branches, principal/tenant/object mismatch, transformed versus rechecked values, field identity, middleware/dependency calls, repeated invocations, exact pointer callbacks, pure declared dependency/native summaries, legacy/malformed capabilities and unknown loops/recursion/aliases. The fixture application is never invoked. `capture-model.cjs` binds only explicit fixture declarations to unique imported IDs. The capture gate requires actual typed boolean outcomes, the independent local dependency and pointer reification. Browser tests verify current emitted module bytes, actual Blob-worker construction and fallback, API/replay parity, real JSON forms, source links, exact flow IDs, capture replacement, cancellation, stale results/errors and operation-owned evidence. Synthetic-only tests or an ad-hoc patched HTML file cannot satisfy the fresh producer/browser gate. All behavior, build and capture commands remain deferred until independent clean source review.
 
-## Build-time dependency execution (EDEN-3850)
+## Build-time dependency execution
 
 `buildInventory` uses the existing Cargo package catalog and entry/effect engine. It returns paged `inventory`, `units`, and `relationships` lists with `versions.buildExecution:"cargo-build-execution-v1"`. The same operation works through the viewer's actual worker and fallback. `entrypoints`, `effects`, `effectPaths`, and `buildInventory` accept `phase:"build"|"application"|"dev-test"|"unknown"`; omission selects all phases. The **Entry points and effects** tab exposes the filter and a paged build evidence disclosure. Replay preserves the phase and rejects different analysis versions or captures.
 
@@ -530,7 +557,7 @@ node scripts/test-viewer-renderer.cjs
 node --test scripts/test-viewer-loader.cjs
 ```
 
-Recheck exact compiler-input identity before reusing the qualified private driver: all `crates/bg-driver` tracked files, root Cargo manifest/lock and Cargo/toolchain configuration must match tested SHA `bf30f3f52eec5b8f88ceb028569e1246cca80b2b`, including working bytes and modes. The archived driver SHA-256 is `1d23eac573e1a993d39a1189d164d6a5e2b6fbda1abb4089cdc6f060a1f2a701`. Keep attribution to that tested SHA and verify local toolchain/link-library availability. The stable CLI must be rebuilt because its embedded modules changed; HTML must be emitted by that current CLI. Capture tests read actual current embedded module bytes and the exact new inline graph through both real transports. Record each command, environment, status, candidate SHA and artifact hashes; an old driver receipt does not qualify the new fixture or UI.
+Build the pinned driver from this checkout and set `qualified_driver` to its binary. Rebuild the CLI so it embeds the current viewer modules, then use it to emit the HTML. The capture tests check the embedded module bytes and exact inline graph in both browser transports.
 
 ## 09 — Static resource and concurrency candidates
 
@@ -564,7 +591,7 @@ The internal observer seam reuses the failure interpreter; hooks are product cod
 
 ### Frozen local validation for 09
 
-All commands remain **UNRUN** until independent clean exact-head source review. Use one unused EDEN-3853-owned local run directory, isolated stable CLI target, fresh fixture copy, fixture target and capture output. No Adam, source upload, network, app execution or original-preview mutation. Do not commit generated fixture `Cargo.lock`; Cargo may create it only in the owned validation copy.
+Use a fresh local run directory with separate CLI and fixture targets and capture output. Compile a copy of the fixture and keep its generated lockfile in that copy.
 
 Unset all 21 variables before ordinary gates: `BUILD_SUPPLY_CAPTURE BUILD_SUPPLY_HTML BUILD_SUPPLY_PRIOR_CAPTURE GUARD_CAPTURE GUARD_HTML VALUE_CAPTURE VALUE_HTML ORDERED_CAPTURE ORDERED_HTML ENTRY_EFFECT_CAPTURE ENTRY_EFFECT_HTML ENTRY_EFFECT_ADAPTER_CAPTURE ENTRY_EFFECT_ADAPTER_HTML CALL_PATHS_CAPTURE CALL_PATHS_HTML ADVISORY_CAPTURE ADVISORY_HTML FAILURE_CAPTURE FAILURE_HTML RESOURCE_CAPTURE RESOURCE_HTML`.
 
@@ -580,9 +607,9 @@ node scripts/test-viewer-renderer.cjs
 node --test scripts/test-viewer-loader.cjs
 ```
 
-Gate two new scripts is a full `node --test` invocation; the fresh gate sets **only** the new `RESOURCE_CAPTURE`/`RESOURCE_HTML` pair. Their emitted-HTML gate verifies the actual current inline graph and all 16 module bytes in real worker and fallback transports. Reuse the archived driver only after exact bytes/modes for all nine private-producer inputs match tested source `bf30f3f52eec5b8f88ceb028569e1246cca80b2b`, with original attribution retained; binary SHA-256 must be `1d23eac573e1a993d39a1189d164d6a5e2b6fbda1abb4089cdc6f060a1f2a701`. Embedded changes require the fresh stable CLI/current HTML regardless of driver reuse. Retain commands, environments, statuses, source hashes and artifact hashes. Passing static parsing is not functional evidence.
+Gate two new scripts is a full `node --test` invocation; the fresh gate sets **only** the new `RESOURCE_CAPTURE`/`RESOURCE_HTML` pair. Their emitted-HTML gate verifies the actual current inline graph and all 16 module bytes in real worker and fallback transports. Build the pinned driver from this checkout and set `qualified_driver` to its binary. Embedded changes require the fresh stable CLI/current HTML regardless of driver reuse. Retain commands, environments, statuses, source hashes and artifact hashes. Passing static parsing is not functional evidence.
 
-## 10. Compare source revisions and builds (EDEN-3854)
+## 10. Compare source revisions and builds
 
 `exportRevision` exports a bounded side snapshot; `compareRevisions` recomputes both sides through the existing entry/effect, call-path, advisory, guard, failure and resource engines. A snapshot retains its exact queries/models/advisory snapshot, declaration, SHA-256 input/evidence/capture/version pins and source-linked results. A digest proves content integrity, not producer authenticity. Imported findings alone are never compiler proof.
 
@@ -618,9 +645,9 @@ Changes retain entries, sensitive effects, entry/caller routes, dependency expos
 
 Limits are finite: loaded capture references support up to 200,000 nodes/1,000,000 edges; compact side input is 4 MiB escaped UTF-8 wire bytes. Loaded/API/browser capture registration has an independent 512 MiB default byte limit, configurable via `maxCaptureBytes` (or the browser import byte-limit field) up to 1 GiB, plus a 16-million-value/40-level structure ceiling. This atomic registration phase includes bounded native parse, private structure admission, hashing and index construction; cancellation is checked before and after it, and it is separate from the cooperative query timeout/retained/output budgets. It permits large imported baselines without repeating graph copies or index construction on reference queries. Exported definitions/packages cap at 2,000 and dependency rows at 5,000; inventories page at 100, automatic entry routes at 32, explicit queries at 32 and changes at 1,000. Selection uses exact function/package scope through existing engines, so an already loaded graph larger than 2,000 nodes/5,000 edges can produce a small comparison. Default/hard shared ceilings are 2,000,000 work, 32 MiB conservative retained allocation and 8 MiB final escaped UTF-8 output (strings, keys and every repeated envelope/replay occurrence counted before final materialization), with 5,000 ms timeout (configurable downward). Dispatch admission/native JSON cloning and existing synchronous constructors are atomically bounded; cooperative checks surround constructor phases. Subsequent admission, hashing, copies, matching, joins and final wire materialization share cancellation/time/work/byte checks; inherited semantic engine traversal retains its public bounds and charged work. A limit/cancel/error returns incomplete evidence rather than an alleged clean comparison.
 
-All execution is **UNRUN** until independent exact-clean-head source review. The frozen nine-gate handoff requires: full new pair with all 21 historical and four revision capture variables unset; stable library/bin tests; fresh stable CLI; qualified original private-driver input/binary identity; a fresh whole paired fixture copy with independently initialized owned Git repositories and baseline/candidate offline compiler-only captures; full new pair with only its four fresh capture/HTML variables; affected semantic/browser compatibility; renderer; loader. Unit tests may initialize/stage/commit only their new owned temporary Git repositories. Do not run fixture applications, network operations or old issue09 HTML to qualify the new modules. Generated locks belong only in owned fixture copies. The external writer handoff records exact commands, environments and SHA-256/mode manifests; static parsing is not functional evidence.
+All execution is **UNRUN** until independent exact-clean-head source review. The frozen nine-gate handoff requires: full new pair with all 21 historical and four revision capture variables unset; stable library/bin tests; fresh stable CLI; a fresh pinned driver built from this checkout; a fresh whole paired fixture copy with independently initialized owned Git repositories and baseline/candidate offline compiler-only captures; full new pair with only its four fresh capture/HTML variables; affected semantic/browser compatibility; renderer; loader. Unit tests may initialize/stage/commit only their new owned temporary Git repositories. Do not run fixture applications, network operations or old issue09 HTML to qualify the new modules. Generated locks belong only in owned fixture copies. The external writer handoff records exact commands, environments and SHA-256/mode manifests; static parsing is not functional evidence.
 
-## 11. Generate regression and bounded fuzz candidates (EDEN-3855)
+## 11. Generate regression and bounded fuzz candidates
 
 `testCandidates` recomputes a selected side through `exportRevision` and its public semantic engines. `target` must be the exact query root procedure and have one captured side definition. For `callPaths`, `from`/`to` remain exact graph endpoint IDs, which may differ from procedure IDs; the recomputed root endpoint must link uniquely to `target` with an available captured body and matching exact owner, function/build-unit and source facts; `queryKey` selects one complete request/model, rather than trusting a supplied finding. The current capture is implicit, or `input.capture` selects an admitted baseline. `input.graph` supports a small portable bundle. Optional `witnessSha256` selects exactly one canonical witness from the fresh query; a missing, ambiguous, paged or truncated selection produces an unsupported manifest with no code. Omitting it makes a query-level proposal, with no selected witness. Query coverage, unknown calls, sources, conditions and rule/model provenance remain in the complete recomputed operation.
 
@@ -657,7 +684,7 @@ States are distinct: `generated-unrun`, `compiled`, `compile-failed`, `failing-r
 
 ### Frozen local validation for 11
 
-All functional gates remain **UNRUN** until independent review accepts the exact clean source head. One executor owns a fresh EDEN-3855 run directory and retains full command/environment/result/artifact identities. Ordinary gates unset all 25 historical inputs: `BUILD_SUPPLY_CAPTURE BUILD_SUPPLY_HTML BUILD_SUPPLY_PRIOR_CAPTURE GUARD_CAPTURE GUARD_HTML VALUE_CAPTURE VALUE_HTML ORDERED_CAPTURE ORDERED_HTML ENTRY_EFFECT_CAPTURE ENTRY_EFFECT_HTML ENTRY_EFFECT_ADAPTER_CAPTURE ENTRY_EFFECT_ADAPTER_HTML CALL_PATHS_CAPTURE CALL_PATHS_HTML ADVISORY_CAPTURE ADVISORY_HTML FAILURE_CAPTURE FAILURE_HTML RESOURCE_CAPTURE RESOURCE_HTML REVISION_BASELINE_CAPTURE REVISION_CANDIDATE_CAPTURE REVISION_BASELINE_HTML REVISION_CANDIDATE_HTML`. Also unset the four new `TEST_CANDIDATE_*` inputs except during their explicit fresh capture gate.
+Use a fresh local run directory. Build the pinned driver from this checkout and set `qualified_driver` to its binary. Unset the capture variables from earlier validation recipes for the initial runs. Set `TEST_CANDIDATE_*` only for the fresh capture checks.
 
 ```sh
 node --test scripts/test-test-candidates.cjs scripts/test-viewer-test-candidates.cjs scripts/test-run-test-candidate.cjs
@@ -677,9 +704,9 @@ node scripts/test-viewer-renderer.cjs
 node --test scripts/test-viewer-loader.cjs
 ```
 
-The fresh pair gate verifies all 19 embedded module bytes and actual inline capture in both real transports. The external frozen validation matrix also produces retained artifact JSON and explicit runner receipts from each fresh capture/source copy: compile-only, known oracle failure before, pass after and a valid finite fuzz pass. The three focused scripts also cover canonical/symlink source isolation with untouched inventory/bytes/modes and no compiler start, all reserved output prefixes, exact forged stdout with panic/early exit, incomplete/duplicate/out-of-order instrumentation, macro shadowing, inherited-pipe deadlines and distinct graph/procedure identity through core/API/replay/worker/fallback. Same-ID and valid nested-source controls remain. The fresh emitted pair must exercise the accepted distinct-ID linkage. Source mismatch, tampered code/manifest, reused output, timeout/output bounds, unsolved/opaque/unreachable and unsupported shapes remain required. The 14 affected compatibility scripts include the common evidence/ordered/values viewer lifecycle and independent flow boundary. Stable CLI/current HTML must be rebuilt because embedded bytes changed. Reuse the archived private driver only after all nine private inputs and binary/mode qualification match its original tested `bf30f3f52eec5b8f88ceb028569e1246cca80b2b` closure; binary SHA-256 is `1d23eac573e1a993d39a1189d164d6a5e2b6fbda1abb4089cdc6f060a1f2a701`. Preserve the original build/unit receipts and original attribution; do not rebuild that producer or relabel old evidence as current. No Adam, source upload, network, protected branch, sample, preview or fixture application run is part of these gates; only explicit generated harness tests execute. Passing static parsing is not functional evidence.
+The fresh pair gate verifies all 19 embedded module bytes and actual inline capture in both real transports. The external frozen validation matrix also produces retained artifact JSON and explicit runner receipts from each fresh capture/source copy: compile-only, known oracle failure before, pass after and a valid finite fuzz pass. The three focused scripts also cover canonical/symlink source isolation with untouched inventory/bytes/modes and no compiler start, all reserved output prefixes, exact forged stdout with panic/early exit, incomplete/duplicate/out-of-order instrumentation, macro shadowing, inherited-pipe deadlines and distinct graph/procedure identity through core/API/replay/worker/fallback. Same-ID and valid nested-source controls remain. The fresh emitted pair must exercise the accepted distinct-ID linkage. Source mismatch, tampered code/manifest, reused output, timeout/output bounds, unsolved/opaque/unreachable and unsupported shapes remain required. The 14 affected compatibility scripts include the common evidence/ordered/values viewer lifecycle and independent flow boundary. Stable CLI/current HTML must be rebuilt because embedded bytes changed. Build the pinned driver from this checkout and record its identity with the capture results. The commands execute generated harness tests only. Passing static parsing is not functional evidence.
 
-## Optional local performance measurements (EDEN-3856)
+## Optional local performance measurements
 
 `importMeasurements`, `loadMeasurements`, and `compareMeasurements` use the same
 `local-performance-v1` module in the JSON API, browser worker, and browser fallback.
@@ -859,10 +886,7 @@ validation; no test, build, capture or product import was run while authoring.
 ## Comments and documentation
 
 `comments` in `capabilities`/`schema` describes the portable optional corpus and
-shared Node/browser/worker/fallback engine. This implementation reconstructs the
-applicable public EDEN-3206 occurrence, cache and retrieval design because its
-historical uncommitted source was unavailable in bounded local discovery. It does
-not qualify that historical implementation or change the private fleet rollout.
+shared Node, browser worker, and browser fallback engine.
 
 Rich Rust capture retains `Item.docs` on **original rustdoc item occurrences**
 before normalized graph nodes merge. Crate roots, tuple field ordinals (including

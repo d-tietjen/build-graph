@@ -1,4 +1,4 @@
-//! Persist one pre-optimization MIR control-flow graph per local body.
+//! Persist local pre-optimization MIR and available toolchain MIR for its callees.
 //! A call's normal edge is its return continuation, never an edge to its callee.
 
 use rustc_hir::def::DefKind;
@@ -10,7 +10,7 @@ use rustc_middle::traits::ImplSource;
 use rustc_middle::ty::{self, TyCtxt, TypeVisitableExt};
 use rustc_session::config::CrateType;
 use rustc_span::{
-    def_id::{DefId, LocalDefId, LOCAL_CRATE},
+    def_id::{DefId, LOCAL_CRATE},
     RemapPathScopeComponents,
     source_map::Spanned,
     Span,
@@ -31,6 +31,17 @@ struct Unit {
     crate_types: Vec<String>,
     build_context: serde_json::Value,
     flows: Vec<FlowRecord>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    toolchain_flows: Vec<ToolchainFlow>,
+}
+
+#[derive(Serialize)]
+struct ToolchainFlow {
+    krate: String,
+    artifact: String,
+    source_file: Option<String>,
+    source_location: Option<u32>,
+    flow: Flow,
 }
 
 #[derive(Serialize)]
@@ -75,6 +86,8 @@ struct Block {
     source_file: Option<String>,
     source_location: Option<u32>,
     callee: Option<String>,
+    #[serde(skip)]
+    callee_def: Option<DefId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     callee_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -588,7 +601,7 @@ fn block_states<'tcx>(
 
 fn callee<'tcx>(
     tcx: TyCtxt<'tcx>,
-    owner: LocalDefId,
+    owner: DefId,
     body: &Body<'tcx>,
     func: &mir::Operand<'tcx>,
 ) -> Option<(String, String, DefId)> {
@@ -597,7 +610,7 @@ fn callee<'tcx>(
         // statically known body. The call block itself remains in the flow.
         return None;
     };
-    let env = ty::TypingEnv::post_analysis(tcx, owner.to_def_id());
+    let env = ty::TypingEnv::post_analysis(tcx, owner);
     let target = match ty::Instance::try_resolve(tcx, env, def_id, args) {
         Ok(Some(instance)) => instance.def_id(),
         _ => def_id,
@@ -652,6 +665,7 @@ fn fill_callee_metadata<'tcx>(
     target: DefId,
     block: &mut Block,
 ) {
+    block.callee_def = Some(target);
     block.callee_crate = Some(tcx.crate_name(target.krate).to_string());
     if !target.is_local() {
         let source = tcx.used_crate_source(target.krate);
@@ -708,6 +722,7 @@ fn callback_metadata<'tcx>(
         let parameter = provenance.single_parameter();
         let unknown = provenance.unresolved();
         block.callee = None;
+        block.callee_def = None;
         block.callee_id = None;
         block.callee_targets = provenance.targets.into_iter().collect();
         block.callback_parameter = parameter;
@@ -736,7 +751,7 @@ fn callback_metadata<'tcx>(
 
 fn trait_callback_references<'tcx>(
     tcx: TyCtxt<'tcx>,
-    owner: LocalDefId,
+    owner: DefId,
     body: &Body<'tcx>,
     func: &mir::Operand<'tcx>,
     args: &[Spanned<mir::Operand<'tcx>>],
@@ -744,7 +759,7 @@ fn trait_callback_references<'tcx>(
     let ty::FnDef(callee_id, callee_args) = *func.ty(&body.local_decls, tcx).kind() else {
         return Vec::new();
     };
-    let env = ty::TypingEnv::post_analysis(tcx, owner.to_def_id());
+    let env = ty::TypingEnv::post_analysis(tcx, owner);
     let mut references = Vec::new();
     let mut seen = BTreeSet::new();
     for (clause, _) in tcx
@@ -829,7 +844,7 @@ fn trait_callback_references<'tcx>(
 
 fn block<'tcx>(
     tcx: TyCtxt<'tcx>,
-    owner: LocalDefId,
+    owner: DefId,
     body: &Body<'tcx>,
     state: &State,
     id: mir::BasicBlock,
@@ -842,6 +857,7 @@ fn block<'tcx>(
         source_file: None,
         source_location: None,
         callee: None,
+        callee_def: None,
         callee_id: None,
         callee_artifact: None,
         callee_crate: None,
@@ -993,6 +1009,62 @@ fn block<'tcx>(
         snippet(tcx, term.source_info.span).unwrap_or(fallback)
     };
     block
+}
+
+fn body_blocks<'tcx>(tcx: TyCtxt<'tcx>, owner: DefId, body: &Body<'tcx>) -> Vec<Block> {
+    let states = block_states(tcx, body);
+    let unknown = State::new();
+    body.basic_blocks
+        .iter_enumerated()
+        .map(|(bb, data)| {
+            let state = states
+                .as_ref()
+                .and_then(|states| states.get(&bb))
+                .unwrap_or(&unknown);
+            block(tcx, owner, body, state, bb, data)
+        })
+        .collect()
+}
+
+fn toolchain_flows(tcx: TyCtxt<'_>, local: &[FlowRecord]) -> Vec<ToolchainFlow> {
+    let Ok(target_lib) = std::fs::canonicalize(&tcx.sess.target_tlib_path.dir) else {
+        return Vec::new();
+    };
+    let mut seen = HashSet::new();
+    local
+        .iter()
+        .flat_map(|record| &record.flow.blocks)
+        .filter_map(|call| {
+            let target = call.callee_def?;
+            let artifact = call.callee_artifact.as_deref()?;
+            // Restrict discovery to direct callees in the compiler's target sysroot.
+            // Only read optimized MIR rustc actually encoded in the loaded metadata.
+            if target.is_local()
+                || call.native_call.is_some()
+                || !std::path::Path::new(artifact).starts_with(&target_lib)
+                || !seen.insert(target)
+                || !tcx.is_mir_available(target)
+            {
+                return None;
+            }
+            let (source_file, source_location) = location(tcx, tcx.def_span(target));
+            Some(ToolchainFlow {
+                krate: tcx.crate_name(target.krate).to_string(),
+                artifact: artifact.to_string(),
+                source_file,
+                source_location,
+                flow: Flow {
+                    version: 1,
+                    function: flow_key(tcx, target),
+                    function_id: flow_id(tcx, target),
+                    entry: "bb0".into(),
+                    blocks: body_blocks(tcx, target, tcx.optimized_mir(target)),
+                    value_facts: None,
+                    guard_facts: None,
+                },
+            })
+        })
+        .collect()
 }
 
 // This optional capability is independent of the control-flow v1 schema. Types
@@ -1357,6 +1429,7 @@ pub(super) fn write_unit(tcx: TyCtxt<'_>, dir: &str, key: &str) {
                 source_file: source_file.clone(),
                 source_location,
                 callee: None,
+                callee_def: None,
                 callee_id: None,
                 callee_artifact: None,
                 callee_crate: None,
@@ -1373,18 +1446,7 @@ pub(super) fn write_unit(tcx: TyCtxt<'_>, dir: &str, key: &str) {
             let body = mir.borrow();
             captured_values = Some(value_facts(tcx, &body));
             captured_guards = Some(guard_facts(tcx, &body));
-            let states = block_states(tcx, &body);
-            let unknown = State::new();
-            body.basic_blocks
-                .iter_enumerated()
-                .map(|(bb, data)| {
-                    let state = states
-                        .as_ref()
-                        .and_then(|states| states.get(&bb))
-                        .unwrap_or(&unknown);
-                    block(tcx, owner, &body, state, bb, data)
-                })
-                .collect()
+            body_blocks(tcx, owner.to_def_id(), &body)
         };
         let source_digest = source_file.as_deref().and_then(|file| {
             digests
@@ -1468,6 +1530,7 @@ pub(super) fn write_unit(tcx: TyCtxt<'_>, dir: &str, key: &str) {
         }),
         crate_types: tcx.crate_types().iter().map(|ty| format!("{ty:?}")).collect(),
         build_context: build_context(tcx),
+        toolchain_flows: toolchain_flows(tcx, &flows),
         flows,
     };
     if std::fs::create_dir_all(dir).is_err() {

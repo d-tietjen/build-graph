@@ -1,4 +1,4 @@
-package dev.eden.buildgraph
+package io.github.dtietjen.buildgraph
 
 import com.intellij.ide.BrowserUtil
 import com.intellij.ide.util.PropertiesComponent

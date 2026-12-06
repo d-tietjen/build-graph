@@ -1,5 +1,6 @@
 /* Real viewer form, emitted Blob worker, fallback, source and ownership checks. */
 'use strict';
+const { setFile, loadRequest } = require('./viewer-upload.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const Analysis=require('../src/analysis-api.js'),F=require('../tests/fixtures/resource-risks/fixture-graphs.cjs');
 const {harness,descendants,until,normalized}=require('./test-viewer-effects.cjs');
@@ -28,7 +29,7 @@ for(const worker of [false,true]){
  const transport=worker?'worker':'fallback';
  test(transport+': all four resolver contracts cross the actual form, transport, complete JSON and replay',async()=>{
   for(const item of F.resolverCases()){const events=await launch(worker,item),{h}=events;try{
-   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Declarative resource-risk request');input.value=JSON.stringify(item.request);input.listeners.input();click(button(panel(h),'Run resource query'));await resourceDisclosure(h,item.request);
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await loadRequest(input, item.request);await resourceDisclosure(h,item.request);
    const expected=await Analysis.create(item.raw,{rawText:h.raw}).query(item.request),actual=disclosure(panel(h));F.assertResolver(actual,item);assert.deepEqual(actual,expected,item.name+' complete portable payload');
    if(item.contract.kind==='unsupported-invoke'&&item.contract.held){click(button(panel(h),'Open execution flow'));const selected=expected.witnesses.items[0];assert.deepEqual(disclosure(h.elements.get('state-evidence')).selectedWitness,normalized(selected));assert.deepEqual(normalized(events.results.at(-1).activeCallIds),ids(selected,'callsiteId'));assert.equal(events.focus.at(-1),'root');assert(descendants(panel(h)).some(e=>e.tagName==='a'&&e.href.startsWith('vscode://file/fixture/root.rs')));}
    click(button(panel(h),'Replay resource query'));await resourceDisclosure(h,item.request,true);F.assertResolver(disclosure(panel(h)),item);assert.deepEqual(disclosure(panel(h)),{...expected,replayed:true},item.name+' complete replay');
@@ -43,7 +44,7 @@ for(const worker of [false,true]){
  });
  test(transport+': paired forms preserve the complete portable API payload, assumptions and replay',async()=>{
   for(const item of F.cases()){const {h}=await launch(worker,item);try{
-   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Declarative resource-risk request');input.value=JSON.stringify(item.request);input.listeners.input();click(button(panel(h),'Run resource query'));await resourceDisclosure(h,item.request);
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await loadRequest(input, item.request);await resourceDisclosure(h,item.request);
    const expected=await Analysis.create(item.raw,{rawText:h.raw}).query(item.request);assert.deepEqual(disclosure(panel(h)),expected,item.name);assert.equal(expected.finding.candidateRisk,item.candidate);assert.equal(expected.partialCoverage,item.partial);
    assert(descendants(panel(h)).some(e=>e.textContent.includes('Static candidates are not measured hotspots')));
    click(button(panel(h),'Replay resource query'));await resourceDisclosure(h,item.request,true);assert.deepEqual(disclosure(panel(h)),{...expected,replayed:true},item.name+' complete replay');
@@ -71,7 +72,7 @@ for(const worker of [false,true]){
    const replay={op:'replay',replay:normalized(value.replay)},again=h.ui.queryResources(replay);replay.replay.request.model.sources.length=0;assert.deepEqual(normalized(await again),{...normalized(value),replayed:true});
    const invalid=normalized(original);invalid.model.operations[0].subject.index=-1;const api=await Analysis.create(item.raw).query(invalid);await assert.rejects(h.ui.runResourceQuery(invalid),{code:api.error.code,message:api.error.message});assert.equal(disclosure(panel(h)),undefined);
    const cyclic={op:'resourceRisks'};cyclic.model=cyclic;for(const q of [cyclic,{op:'resourceRisks',model:{n:1n}}]){let promise;assert.doesNotThrow(()=>{promise=h.ui.queryResources(q);});await assert.rejects(promise,{code:'INVALID_REQUEST',message:'request must be JSON serializable'});}
-   const input=descendants(panel(h)).find(e=>e.tagName==='textarea');input.value='{';click(button(panel(h),'Run resource query'));assert(descendants(panel(h)).some(e=>e.textContent.includes('Resource query error:')));assert.equal(disclosure(panel(h)),undefined);
+   const input=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Saved query file');await setFile(input, '{').listeners.change();assert(descendants(panel(h)).some(e=>e.textContent.includes('could not be read')));assert.equal(disclosure(panel(h)),undefined);
   }finally{h.dispose();}
  });
  test(transport+': actual in-flight cancellation, stale catalog/replies, reset and worker errors fence all results',async()=>{

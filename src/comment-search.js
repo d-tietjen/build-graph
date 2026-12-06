@@ -1,5 +1,4 @@
-/* One portable comment index. Reconstructed from the public EDEN-3206 design;
- * historical unverified source is not a dependency or runtime qualification. */
+/* Portable comment index shared by the local analysis tools and browser. */
 (function (root, factory) {
   var common = typeof module === 'object' && module.exports;
   var api = factory(common ? require('./analysis-evidence.js') : root.AnalysisEvidence,

@@ -2,11 +2,13 @@
 //! artifacts. Install it (`cargo install build-graph`) to invoke as
 //! `cargo build-graph <build|update|view>`.
 
+mod analyze;
 mod cache;
 mod capture_provenance;
 mod cargo_build;
 mod cargo_launch;
 mod comments;
+mod compare;
 mod compiler_observer;
 mod depinfo;
 #[cfg(feature = "rustc-driver")]
@@ -32,9 +34,9 @@ use std::ffi::OsString;
 
 use anyhow::{Context, Result, bail};
 use build_graph::export::{
-    ArtifactFreshness, CompilerArtifact, CompilerReport, CompilerStatus, EXPORT_SCHEMA_VERSION,
-    ExportManifest, ExtractionStatus, GraphArtifact, Layer, LayerReport, PackageReport,
-    content_fingerprint,
+    ArtifactFreshness, CaptureCoverage, CompilerArtifact, CompilerReport, CompilerStatus,
+    EXPORT_SCHEMA_VERSION, ExportManifest, ExtractionStatus, GraphArtifact, Layer, LayerReport,
+    PackageReport, content_fingerprint,
 };
 use build_graph::{Graph, GraphJson, norm};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -45,6 +47,7 @@ use clap::{Args, Parser, Subcommand};
 /// Override with `--nightly` if you built the driver against another.
 #[cfg(feature = "rustc-driver")]
 const DEFAULT_DRIVER_NIGHTLY: &str = "nightly-2026-02-27";
+const DRIVER_FLOWS_DIR: &str = "driver-flows-v12";
 
 #[derive(Parser)]
 #[command(
@@ -62,6 +65,10 @@ struct Cli {
 enum Cmd {
     /// Run `cargo build` (JSON stream), then refresh the graph from target/.
     Build(BuildArgs),
+    /// Compare two Git commits in linked source trees and call maps.
+    Compare(compare::CompareArgs),
+    /// Run a local JSON analysis query or replay against a capture.
+    Analyze(analyze::AnalyzeArgs),
     /// Watch the workspace and refresh the graph on every save (incrementally).
     Watch(WatchArgs),
     /// Re-extract the graph from the current target/ without building.
@@ -90,6 +97,9 @@ struct CommonArgs {
     /// Output directory (default: <target-dir>/build-graph).
     #[arg(long)]
     out: Option<String>,
+    /// Include captured workspace Rust source in the graph for the code viewer.
+    #[arg(long)]
+    include_source: bool,
     /// Also build the rich nightly rustdoc item layer (Layer 2).
     #[arg(long)]
     rich: bool,
@@ -175,6 +185,8 @@ struct CommonArgs {
     /// `jq` or the graphify MCP server).
     #[arg(long = "no-compress", action = clap::ArgAction::SetFalse)]
     compress: bool,
+    #[arg(skip)]
+    branch_capture: Option<compare::BranchCapture>,
 }
 
 impl CommonArgs {
@@ -196,6 +208,9 @@ impl CommonArgs {
 struct BuildArgs {
     #[command(flatten)]
     common: CommonArgs,
+    /// Fail before publishing if a requested extraction layer is unavailable.
+    #[arg(long)]
+    strict_capture: bool,
     /// Extra arguments forwarded to `cargo build` (after `--`).
     #[arg(last = true)]
     cargo_args: Vec<String>,
@@ -358,6 +373,8 @@ fn main() -> Result<()> {
     }
     match Cli::parse_from(args).cmd {
         Cmd::Build(a) => run_build(a),
+        Cmd::Compare(a) => compare::run(a),
+        Cmd::Analyze(a) => analyze::run(a),
         Cmd::Watch(w) => run_watch(w),
         Cmd::Update(c) => {
             if c.observe_compiler_inputs {
@@ -375,40 +392,30 @@ fn main() -> Result<()> {
 
 fn run_build(a: BuildArgs) -> Result<()> {
     #[cfg(all(target_os = "linux", feature = "rustc-driver"))]
-    if let Some(fd) = a.cargo_launch_observer_fd {
-        return build_and_extract_with_launch(
-            &a.common,
-            &a.cargo_args,
-            true,
-            Some((fd, a.cargo_launch_root.context("launch root missing")?)),
-        );
-    }
-    build_and_extract(&a.common, &a.cargo_args, true)
+    let launch = a.cargo_launch_observer_fd.zip(a.cargo_launch_root);
+    #[cfg(not(all(target_os = "linux", feature = "rustc-driver")))]
+    let launch = None;
+    let scope = if a.strict_capture {
+        ExtractScope::StrictCapture
+    } else {
+        ExtractScope::Incremental
+    };
+    build_and_extract_scoped(&a.common, &a.cargo_args, true, launch, scope)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ExtractScope {
     Incremental,
     AllCrates,
+    StrictCapture,
 }
 
-/// One refresh pass: optionally build, then extract the enabled graph layers.
-/// Normal commands reuse graph caches; watched saves refresh all crates.
 fn build_and_extract(common: &CommonArgs, cargo_args: &[String], do_build: bool) -> Result<()> {
-    build_and_extract_with_launch(common, cargo_args, do_build, None)
-}
-
-fn build_and_extract_with_launch(
-    common: &CommonArgs,
-    cargo_args: &[String],
-    do_build: bool,
-    launch: Option<(i32, String)>,
-) -> Result<()> {
     build_and_extract_scoped(
         common,
         cargo_args,
         do_build,
-        launch,
+        None,
         ExtractScope::Incremental,
     )
 }
@@ -421,14 +428,15 @@ fn build_and_extract_scoped(
     scope: ExtractScope,
 ) -> Result<()> {
     #[cfg(feature = "rustc-driver")]
-    let occurrence_common = (common.observe_definition_occurrences && common.nightly.is_none())
-        .then(|| {
-            let mut selected = common.clone();
-            selected.nightly = Some(DEFAULT_DRIVER_NIGHTLY.into());
-            selected
-        });
+    let driver_common = ((common.driver_requested() || common.observe_definition_occurrences)
+        && common.nightly.is_none())
+    .then(|| {
+        let mut selected = common.clone();
+        selected.nightly = Some(DEFAULT_DRIVER_NIGHTLY.into());
+        selected
+    });
     #[cfg(feature = "rustc-driver")]
-    let common = occurrence_common.as_ref().unwrap_or(common);
+    let common = driver_common.as_ref().unwrap_or(common);
     if common.observe_compiler_inputs && !do_build {
         bail!("compiler observation requires an actual build");
     }
@@ -840,7 +848,7 @@ fn driver_input_fingerprint(
         }
     }
     let mut sources = HashSet::new();
-    if let Ok(entries) = std::fs::read_dir(out.join("driver-flows-v11")) {
+    if let Ok(entries) = std::fs::read_dir(out.join(DRIVER_FLOWS_DIR)) {
         for entry in entries.flatten() {
             if entry.path().extension().and_then(|ext| ext.to_str()) != Some("json") {
                 continue;
@@ -892,7 +900,7 @@ fn should_extract_crate(
     prior_fingerprint: Option<&str>,
     current_fingerprint: &str,
 ) -> bool {
-    scope == ExtractScope::AllCrates
+    scope != ExtractScope::Incremental
         || !compatible_cache
         || prior_fingerprint != Some(current_fingerprint)
 }
@@ -980,6 +988,7 @@ fn run_extract_observed_with_scope(
     // needs the rich item nodes to connect to, so it implies `--rich`.
     let references = c.references || c.driver_requested();
     let rich = c.rich || references;
+    let strict = scope == ExtractScope::StrictCapture;
 
     // Reuse the prior graph when the cache is compatible (same layer settings).
     // The prior graph may be in either form (gzip or plain) — `find_graph`
@@ -1216,6 +1225,9 @@ fn run_extract_observed_with_scope(
             (pkg.name.clone(), report)
         })
         .collect();
+    let mut reference_succeeded = false;
+    #[cfg(feature = "rustc-driver")]
+    let mut strict_driver_dir = None;
     let mut reference_report = LayerReport::from_packages(Layer::References, Vec::new());
     reference_report.reason = Some(
         if references {
@@ -1262,7 +1274,7 @@ fn run_extract_observed_with_scope(
     let retain_capture_summary = c.driver_requested()
         && driver_layer_valid
         && out.join("driver-import-report-v1.json").is_file()
-        && std::fs::read_dir(out.join("driver-flows-v11"))
+        && std::fs::read_dir(out.join(DRIVER_FLOWS_DIR))
             .ok()
             .is_some_and(|entries| {
                 entries.flatten().any(|entry| {
@@ -1376,7 +1388,7 @@ fn run_extract_observed_with_scope(
         // Layer 3 (semantic) — body-level calls/uses. Two backends: the rustc
         // driver (incremental; only changed crates re-run) or rust-analyzer SCIP
         // (cold whole-workspace index). Only (re)run when something changed.
-        if references && (!dirty.is_empty() || driver_changed) {
+        if references && (strict || !dirty.is_empty() || driver_changed) {
             let t3 = std::time::Instant::now();
             let result;
             let backend;
@@ -1384,6 +1396,22 @@ fn run_extract_observed_with_scope(
             if c.driver_requested() {
                 let nightly = c.nightly.as_deref().unwrap_or(DEFAULT_DRIVER_NIGHTLY);
                 result = driver_refs::resolve_driver(c.driver_bin.as_deref()).and_then(|bin| {
+                    if strict {
+                        std::fs::create_dir_all(&out)?;
+                        strict_driver_dir = Some(
+                            tempfile::Builder::new()
+                                .prefix("strict-driver-")
+                                .tempdir_in(&out)?,
+                        );
+                    }
+                    let driver_out = strict_driver_dir
+                        .as_ref()
+                        .map(|dir| {
+                            Utf8Path::from_path(dir.path())
+                                .context("driver output path is not UTF-8")
+                        })
+                        .transpose()?
+                        .unwrap_or(&out);
                     if let Some(selected) = selected_cargo
                         .as_mut()
                         .filter(|selected| selected.has_explicit_tools())
@@ -1391,18 +1419,20 @@ fn run_extract_observed_with_scope(
                         return driver_refs::add_references_layer_selected(
                             &mut graph,
                             &meta.workspace_root,
-                            &out,
+                            driver_out,
                             &bin,
                             selected,
+                            strict,
                         );
                     }
                     driver_refs::add_references_layer(
                         &mut graph,
                         &meta,
                         &meta.workspace_root,
-                        &out,
+                        driver_out,
                         &bin,
                         nightly,
+                        strict,
                     )
                 });
                 backend = "rustc driver";
@@ -1417,6 +1447,7 @@ fn run_extract_observed_with_scope(
             }
             match result {
                 Ok(counts) => {
+                    reference_succeeded = true;
                     reference_report.status = ExtractionStatus::Partial;
                     reference_report.reason = Some(format!(
                         "{backend} completed; per-target reference coverage is not measured"
@@ -1434,7 +1465,11 @@ fn run_extract_observed_with_scope(
                     );
                     #[cfg(feature = "rustc-driver")]
                     if c.driver_requested() {
-                        let report = native::add_native_layer(&mut graph, &meta, &out)?;
+                        let native_out = strict_driver_dir
+                            .as_ref()
+                            .and_then(|dir| Utf8Path::from_path(dir.path()))
+                            .unwrap_or(&out);
+                        let report = native::add_native_layer(&mut graph, &meta, native_out)?;
                         eprintln!(
                             "[build-graph] native layer: {} libraries, {} function boundaries, {} defined functions, {} direct calls, {} FFI targets, {} unresolved",
                             report.libraries,
@@ -1511,17 +1546,58 @@ fn run_extract_observed_with_scope(
                     );
                 }
             }
-            if references {
-                reference_report.status = ExtractionStatus::Partial;
+            if references
+                && reference_succeeded
+                && (want.is_empty() || want.contains(pkg.name.as_str()))
+            {
+                reference_succeeded = false;
+                if reference_report.status != ExtractionStatus::Skipped {
+                    reference_report.status = ExtractionStatus::Partial;
+                }
                 reference_report.reason = Some(
                     "source set changed or could not be fully observed during extraction".into(),
                 );
             }
         }
     }
+    if strict {
+        require_capture(
+            rich,
+            references,
+            &item_reports,
+            reference_succeeded,
+            &reference_report,
+        )?;
+    }
+    let items = LayerReport::from_packages(Layer::Items, item_reports.into_values().collect());
+    let coverage = CaptureCoverage {
+        items: if rich {
+            items.status
+        } else {
+            ExtractionStatus::Skipped
+        },
+        references: reference_report.status,
+        references_requested: references,
+        references_produced: reference_succeeded,
+        reference_note: reference_report.reason.clone(),
+    };
+    if rich {
+        eprintln!(
+            "[build-graph] capture coverage: items: {:?}; references: {}",
+            coverage.items,
+            coverage.reference_note.as_deref().unwrap_or("unknown")
+        );
+    }
     definitions.sort();
     let (nodes, edges) = (graph.node_count(), graph.edge_count());
-    let doc = graph.into_doc();
+    let mut doc = graph.into_doc();
+    doc.capture_coverage = Some(coverage.clone());
+    if c.include_source {
+        doc.source_previews = export_sources::previews(&doc, &meta.workspace_root, &sources);
+    }
+    if let Some(branch) = &c.branch_capture {
+        doc.git_comparison = Some(branch.for_workspace(meta.workspace_root.as_std_path())?);
+    }
     let wrote = if c.compress {
         build_graph::output::GRAPH_JSON_GZ
     } else {
@@ -1562,12 +1638,26 @@ fn run_extract_observed_with_scope(
         sources,
         layers: vec![
             LayerReport::from_packages(Layer::Sources, source_reports),
-            LayerReport::from_packages(Layer::Items, item_reports.into_values().collect()),
+            items,
             reference_report,
         ],
         definitions,
+        capture_coverage: Some(coverage),
     };
-    let title = meta.workspace_root.file_name().unwrap_or("build-graph");
+    #[cfg(feature = "rustc-driver")]
+    if let Some(dir) = strict_driver_dir {
+        // The graph can cite exact native build artifacts from this capture.
+        let _artifact_dir = dir.keep();
+        driver_layer_valid = false;
+    }
+    let title = if let Some(comparison) = &doc.git_comparison {
+        match comparison.side {
+            build_graph::graph::GitSide::Base => &comparison.base.reference,
+            build_graph::graph::GitSide::Head => &comparison.head.reference,
+        }
+    } else {
+        meta.workspace_root.file_name().unwrap_or("build-graph")
+    };
     build_graph::output::write_graph_with_title(out.as_std_path(), &doc, c.compress, title)
         .with_context(|| format!("writing graph to {out}"))?;
     build_graph::output::write_export(out.as_std_path(), &export)
@@ -1595,6 +1685,41 @@ fn run_extract_observed_with_scope(
     .with_context(|| format!("writing cache to {cache_path}"))?;
     eprintln!("[build-graph] wrote {out}/{wrote} ({nodes} nodes, {edges} edges)");
     eprintln!("[build-graph] view: cargo build-graph view --out {out}");
+    Ok(())
+}
+
+fn require_capture(
+    rich: bool,
+    references: bool,
+    items: &BTreeMap<String, PackageReport>,
+    references_produced: bool,
+    reference_report: &LayerReport,
+) -> Result<()> {
+    if rich {
+        let mut selected = items
+            .values()
+            .filter(|item| item.status != ExtractionStatus::Skipped)
+            .peekable();
+        if selected.peek().is_none() {
+            bail!("strict capture: no selected package has a documentable target");
+        }
+        if let Some(item) = selected.find(|item| item.status != ExtractionStatus::Complete) {
+            bail!(
+                "strict capture: rustdoc items unavailable for {}: {}",
+                item.package,
+                item.reason.as_deref().unwrap_or("incomplete output")
+            );
+        }
+    }
+    if references && !references_produced {
+        bail!(
+            "strict capture: {}",
+            reference_report
+                .reason
+                .as_deref()
+                .unwrap_or("references unavailable")
+        );
+    }
     Ok(())
 }
 

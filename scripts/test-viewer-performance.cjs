@@ -1,4 +1,5 @@
 'use strict';
+const { setFile } = require('./viewer-upload.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const Analysis=require('../src/analysis-api.js'),F=require('../tests/fixtures/performance-measurements/fixture-graphs.cjs');
 const {harness,descendants,normalized}=require('./test-viewer-effects.cjs');
@@ -15,7 +16,7 @@ async function lowestWork(api,request){
  assert.equal(best.request.budgets.maxWork,upper);return {value:best,at,boundary:upper};
 }
 async function launch(worker,raw=F.graph(),options={}){const h=await harness(worker,raw,{allowEmptyEntries:true,...options}),selected=[],messages=[];let instance;
- h.context.showFunctionDetail=id=>{selected.push(id);h.context.MEASUREMENT_PICK(id);};
+ h.context.showDetail=id=>{selected.push(id);h.context.MEASUREMENT_PICK(id);};
  if(worker){const post=h.context.Worker.prototype.postMessage;h.context.Worker.prototype.postMessage=function(v){instance=this;messages.push(normalized(v));return post.call(this,v);};}
  return {h,selected,messages,get worker(){return instance;}};
 }
@@ -23,7 +24,7 @@ for(const worker of [false,true]){
  const mode=worker?'worker':'fallback';
  test(mode+': actual form/API/full JSON replay and per-source measured flame/heat equality',async()=>{
   const {h,selected}=await launch(worker);try{
-   const raw=F.graph(),q=F.request(raw),expected=await Analysis.create(raw,{rawText:h.raw}).query(q),input=field(h,'Local measurement request');input.value=JSON.stringify(q);input.listeners.input();button(h,'Load measurements').listeners.click();await until(()=>!!disclosure(h),'measurement form completed');assert.deepEqual(disclosure(h),expected);
+   const raw=F.graph(),q=F.request(raw),expected=await Analysis.create(raw,{rawText:h.raw}).query(q),input=field(h,'Measurement file');setFile(input,JSON.stringify(q));button(h,'Load measurements').listeners.click();await until(()=>!!disclosure(h),'measurement form completed');assert.deepEqual(disclosure(h),expected);
    const heat=h.context.MEASUREMENT_HEAT;assert(heat.nodes.has('item:fixture::work'));assert(!heat.nodes.has('item:other::work'));assert(heat.edges.has(JSON.stringify(['item:fixture::root','item:fixture::work'])));
    const frame=descendants(panel(h)).find(e=>e.tagName==='button'&&e.title&&e.title.startsWith('work · inclusive'));assert(frame);frame.listeners.click();assert.equal(selected.at(-1),'item:fixture::work');
    const dataset=field(h,'Measured dataset');dataset.value='benchmark:0';dataset.listeners.change();assert.equal(h.context.MEASUREMENT_HEAT.edges.size,0);assert.equal(h.context.MEASUREMENT_HEAT.nodes.size,1);assert(descendants(panel(h)).some(e=>e.textContent.includes('Statistic belongs to this benchmark subject')));
@@ -34,7 +35,7 @@ for(const worker of [false,true]){
  test(mode+': snapshot reload, capture mismatch and compatible baseline comparison use actual transport',async()=>{
   const {h}=await launch(worker);try{
    const raw=F.graph(),api=Analysis.create(raw,{rawText:h.raw}),first=await h.ui.runMeasurementQuery(F.request(raw)),saved=normalized(first.data.snapshot),loaded=await h.ui.runMeasurementQuery({op:'loadMeasurements',snapshot:saved});assert.deepEqual(normalized(loaded),await api.query({op:'loadMeasurements',snapshot:saved}));assert.deepEqual(normalized(loaded.data),normalized(first.data));
-   field(h,'Measurement baseline snapshot').value=JSON.stringify(saved);field(h,'Measurement baseline snapshot').listeners.input();button(h,'Compare measurement baseline').listeners.click();await until(()=>disclosure(h)&&disclosure(h).operation==='compareMeasurements','comparison completed');assert.equal(disclosure(h).data.comparisons[0].compatible,true);assert.equal(h.context.MEASUREMENT_HEAT,null);
+   setFile(field(h,'Baseline measurement snapshot'),JSON.stringify(saved));button(h,'Compare measurement baseline').listeners.click();await until(()=>disclosure(h)&&disclosure(h).operation==='compareMeasurements','comparison completed');assert.equal(disclosure(h).data.comparisons[0].compatible,true);assert.equal(h.context.MEASUREMENT_HEAT,null);
    const q=F.request(raw);q.input.capture.contentSha256='0'.repeat(64);const mismatch=await h.ui.runMeasurementQuery(q);assert.equal(mismatch.data.coverage.captureMatches,false);assert.equal(h.context.MEASUREMENT_HEAT,null);assert(descendants(panel(h)).some(e=>e.textContent.startsWith('Capture mismatch:')));
   }finally{h.dispose();}
  });
@@ -43,7 +44,7 @@ for(const worker of [false,true]){
    const q=F.request();q.budgets={maxWork:2000000};const original=F.clone(q),pending=h.ui.runMeasurementQuery(q);q.input.sources[0].text='mutated';q.budgets.maxWork=1;assert.deepEqual(normalized(await pending),await Analysis.create(F.graph(),{rawText:h.raw}).query(original));
    const replay=F.clone(disclosure(h).replay),again=h.ui.queryMeasurements({op:'replay',replay});replay.request.input.sources[1].text='mutated';replay.request.budgets.maxWork=1;assert.equal((await again).replayed,true);
    const invalid=F.request();invalid.input.sources[0].text='{';await assert.rejects(h.ui.runMeasurementQuery(invalid),{code:'INVALID_MEASUREMENTS'});assert.equal(disclosure(h),undefined);assert.equal(h.context.MEASUREMENT_HEAT,null);
-   await h.ui.runMeasurementQuery(original);field(h,'Local measurement request').value='{';button(h,'Load measurements').listeners.click();assert.equal(disclosure(h),undefined);assert.equal(h.context.MEASUREMENT_HEAT,null);assert(descendants(panel(h)).some(e=>e.textContent.startsWith('Measurement error:')));
+   await h.ui.runMeasurementQuery(original);setFile(field(h,'Measurement file'),'{');await button(h,'Load measurements').listeners.click();assert.equal(disclosure(h),undefined);assert.equal(h.context.MEASUREMENT_HEAT,null);assert(descendants(panel(h)).some(e=>e.textContent.includes('could not be read')));
   }finally{h.dispose();}
  });
  test(mode+': exact replay integrity and complete import/load/compare payloads cross the actual transport',async()=>{
@@ -116,7 +117,7 @@ for(const worker of [false,true]){
   const events=await launch(worker),{h}=events;try{
    const q=F.request(),pending=h.ui.runMeasurementQuery(q);pending.catch(()=>{});h.ui.cancelMeasurements();await assert.rejects(pending,/cancelled/);assert.equal(disclosure(h),undefined);assert.equal(h.context.MEASUREMENT_HEAT,null);
    const value=await h.ui.runMeasurementQuery(q);if(worker){const m=events.messages.filter(x=>x.type==='measurement_query').at(-1);events.worker.onmessage({data:{type:'measurement_result',requestId:m.requestId-1,catalogToken:m.catalogToken,result:{stale:true}}});events.worker.onmessage({data:{type:'measurement_error',requestId:m.requestId,catalogToken:m.catalogToken-1,message:'stale'}});assert.deepEqual(disclosure(h),normalized(value));}
-   field(h,'Local measurement request').listeners.input();assert.equal(h.context.MEASUREMENT_HEAT,null);assert.equal(disclosure(h),undefined);
+   descendants(panel(h)).find(e=>e.className==='tool-form').listeners.input();assert.equal(h.context.MEASUREMENT_HEAT,null);assert.equal(disclosure(h),undefined);
    await h.ui.runMeasurementQuery(q);const different=F.graph();different.label='new capture';let catalogs=0;h.context.STATE_UI.setData=()=>{catalogs++;};h.ui.refresh(JSON.stringify(different));await until(()=>catalogs>0,'replacement catalog completed');assert.equal(h.context.MEASUREMENT_HEAT,null);assert.equal(disclosure(h),undefined);
    const mismatch=await h.ui.runMeasurementQuery({op:'loadMeasurements',snapshot:value.data.snapshot});assert.equal(mismatch.data.coverage.captureMatches,false);
    if(worker){const inflight=h.ui.runMeasurementQuery(F.request(different));inflight.catch(()=>{});events.worker.onerror();await assert.rejects(inflight,/cancelled/);assert.equal(h.context.MEASUREMENT_HEAT,null);assert.equal(disclosure(h),undefined);}
@@ -130,7 +131,7 @@ for(const worker of [false,true]){
   }finally{h.dispose();}
  });
  test(mode+': local file read generations cannot overwrite a later input',async()=>{
-  const {h}=await launch(worker);try{const file=field(h,'Import measurement request or snapshot');let resolve;file.files=[{size:20,text:()=>new Promise(r=>{resolve=r;})}];file.listeners.change();field(h,'Local measurement request').value='later input';field(h,'Local measurement request').listeners.input();resolve('{}');await Promise.resolve();await Promise.resolve();assert.equal(field(h,'Local measurement request').value,'later input');assert.equal(disclosure(h),undefined);}finally{h.dispose();}
+  const {h}=await launch(worker);try{const file=field(h,'Measurement file');let resolve;file.files=[{size:20,text:()=>new Promise(r=>{resolve=r;})}];const pending=button(h,'Load measurements').listeners.click();field(h,'Measurement file').value='later input';descendants(panel(h)).find(e=>e.className==='tool-form').listeners.input();resolve('{}');await pending;assert.equal(field(h,'Measurement file').value,'later input');assert.equal(disclosure(h),undefined);}finally{h.dispose();}
  });
 }
 test('actual node/edge color hooks preserve kind colors, directed calls and independent ownership',()=>{

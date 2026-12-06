@@ -135,6 +135,78 @@ pub struct GraphJson {
     pub hyperedges: Vec<serde_json::Value>,
     pub input_tokens: u64,
     pub output_tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_coverage: Option<crate::export::CaptureCoverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_comparison: Option<GitComparison>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_previews: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub peer_source_previews: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GitSide {
+    Base,
+    Head,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitRevision {
+    pub reference: String,
+    pub commit: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitChangedFile {
+    pub status: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitNodeChange {
+    pub id: String,
+    pub file: Option<usize>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitPeerNode {
+    pub node: Node,
+    pub file: Option<usize>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GitEdgeChange {
+    pub source: String,
+    pub target: String,
+    pub relation: String,
+    pub changed: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitGraphDelta {
+    pub current_nodes: Vec<GitNodeChange>,
+    pub peer_nodes: Vec<GitPeerNode>,
+    pub current_edges: Vec<GitEdgeChange>,
+    pub peer_edges: Vec<GitEdgeChange>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitComparison {
+    pub base: GitRevision,
+    pub head: GitRevision,
+    pub side: GitSide,
+    pub workspace_path: String,
+    pub files: Vec<GitChangedFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta: Option<GitGraphDelta>,
 }
 
 #[derive(Default)]
@@ -306,6 +378,10 @@ impl Graph {
             hyperedges: Vec::new(),
             input_tokens: 0,
             output_tokens: 0,
+            capture_coverage: None,
+            git_comparison: None,
+            source_previews: BTreeMap::new(),
+            peer_source_previews: BTreeMap::new(),
         }
     }
 }

@@ -1,5 +1,6 @@
 /* Execute actual emitted guard controls, Blob worker and fallback. Deferred until source review. */
 'use strict';
+const { setFile, loadRequest } = require('./viewer-upload.cjs');
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const Analysis = require('../src/analysis-api.js');
@@ -83,7 +84,7 @@ async function harness(useWorker, raw = simple(), html = template) {
     };
   }
   const begin = html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;');
-  const end = html.indexOf('// ---- GPU renderer (Cosmos) ----', begin); assert(begin >= 0 && end > begin);
+  const end = html.indexOf('// ---- Canvas renderer', begin); assert(begin >= 0 && end > begin);
   vm.runInNewContext(html.slice(begin, end), context);
   const flowResults = [], focus = [];
   context.STATE_UI = { pins: ['retain-unordered-pin'], setData() { catalogCount++; }, hasProcedure() { return true; },
@@ -148,8 +149,8 @@ for (const worker of [false,true]) {
   });
   test(`${transport}: paired policy forms, exact flow/source actions, API and replay parity`, async () => {
     for (const item of F.cases()) {
-      const h = await harness(worker, item.raw), input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Declarative guard-obligation request');
-      input.value = JSON.stringify(item.request); input.listeners.input(); click(button(h.panel, 'Run guard query'));
+      const h = await harness(worker, item.raw), input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, item.request);
       await until(() => evidence(h.panel));
       const value = evidence(h.panel), api = await Analysis.create(item.raw, { rawText: h.rawText }).query(item.request);
       assertParity(value, api, item.name); assert.equal(value.finding.candidateBypass, item.bypass, item.name);
@@ -169,7 +170,7 @@ for (const worker of [false,true]) {
     const h = await harness(worker), item = F.scenario(), request = item.request, pending = h.ui.runGuardQuery(request);
     request.model.rules[0].id = 'mutated'; const value = await pending; assert.equal(value.rules[0].id, 'declared-access');
     const gate = h.defer(), old = h.ui.runGuardQuery(F.scenario('fail-open').request); old.catch(() => {}); await gate.started.promise;
-    click(button(h.panel, 'Cancel guard query')); await assert.rejects(old, /cancelled/); assert.equal(evidence(h.panel), undefined);
+    click(button(h.panel, 'Cancel')); await assert.rejects(old, /cancelled/); assert.equal(evidence(h.panel), undefined);
     gate.release.resolve(); await settle(); assert.equal(evidence(h.panel), undefined);
     const staleGate = h.defer(), stale = h.ui.runGuardQuery(F.request()); stale.catch(() => {}); await staleGate.started.promise;
     const current = await h.ui.runGuardQuery(F.request()); staleGate.release.reject(new Error('stale-guard-error')); await assert.rejects(stale); await settle();
@@ -180,8 +181,8 @@ for (const worker of [false,true]) {
     await assert.rejects(h.ui.runGuardQuery({ op: 'replay', replay: snapshot.replay }), /digest/);
     assert.equal(evidence(h.panel), undefined);
     const unknown = await h.ui.runGuardQuery(F.request()); assert.equal(unknown.status, 'indeterminate'); assert.equal(unknown.finding.supportedCompliantPath, false);
-    const input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Declarative guard-obligation request'); input.value = '{'; click(button(h.panel, 'Run guard query'));
-    assert.equal(evidence(h.panel), undefined); assert(textOf(h.panel).includes('Guard query error:'));
+    const input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Saved query file'); await setFile(input, '{').listeners.change();
+    assert.equal(evidence(h.panel), undefined); assert(textOf(h.panel).includes('could not be read'));
     if (worker) {
       h.inject({ type: 'guard_result', catalogToken: 1, requestId: 1, result: snapshot });
       h.inject({ type: 'guard_error', catalogToken: 1, requestId: 1, message: 'stale-injected-error' });
@@ -221,8 +222,8 @@ if (process.env.GUARD_CAPTURE) test('actual generated HTML: every declared captu
   for (const worker of [false,true]) {
     const h = await harness(worker, raw, emitted), api = Analysis.create(raw, { rawText: h.rawText });
     for (const [name] of capture.cases) {
-      const q = capture.request(raw, name), input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Declarative guard-obligation request');
-      input.value = JSON.stringify(q); input.listeners.input(); click(button(h.panel, 'Run guard query')); await until(() => evidence(h.panel));
+      const q = capture.request(raw, name), input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Saved query file');
+      await loadRequest(input, q); await until(() => evidence(h.panel));
       const value = evidence(h.panel), direct = await api.query(q); capture.assertResult(name, value); assertParity(value, direct, name);
       assert.equal(value.graph.contentSha256, direct.graph.contentSha256);
       if (value.witnesses.items.length) {
@@ -237,8 +238,8 @@ if (process.env.GUARD_CAPTURE) test('actual generated HTML: every declared captu
     // Retain the actual emitted module bytes, then replace the capture through
     // the real UI lifecycle with an isolated contradictory compiler fact.
     const changed = capture.pointerContradiction(raw); await h.refresh(changed);
-    const q = capture.request(changed, 'direct_pointer'), input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Declarative guard-obligation request');
-    input.value = JSON.stringify(q); input.listeners.input(); click(button(h.panel, 'Run guard query')); await until(() => evidence(h.panel));
+    const q = capture.request(changed, 'direct_pointer'), input = descendants(h.panel).find(el => el.attributes['aria-label'] === 'Saved query file');
+    await loadRequest(input, q); await until(() => evidence(h.panel));
     const value = evidence(h.panel), direct = await Analysis.create(changed, { rawText: JSON.stringify(changed) }).query(q);
     assertParity(value, direct, 'emitted direct pointer contradiction'); assert.equal(value.status, 'indeterminate');
     assert.equal(value.finding.supportedCompliantPath, false); assert.equal(value.witnesses.total, 0);

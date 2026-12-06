@@ -9,7 +9,7 @@ plugins {
     id("org.jetbrains.intellij.platform") version "2.1.0"
 }
 
-group = "dev.eden"
+group = "io.github.dtietjen"
 version = "0.2.1"
 
 repositories {

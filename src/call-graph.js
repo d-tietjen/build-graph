@@ -38,6 +38,7 @@
     var rawById = new Map((graph.nodes || []).map(function (n) { return [n.id, n]; }));
     function details(a) {
       return { package_id: a.package_id || null, capture_scope: a.capture_scope || null,
+        toolchain_artifact: a.toolchain_artifact || null,
         package_role: a.package_role ||
           (a.native_boundary_kind === "ffi_symbol" && a.native_declaration_package_id ? "ffi_declaration" : null),
         display_path: a.display_path || (a.language === "native" ? a.native_symbol || null : null),

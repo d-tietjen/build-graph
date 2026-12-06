@@ -14,8 +14,6 @@ The practical loop is simple: generate the graph, let agents read
 `ARCHITECTURE.md` first, then use bounded `find`/`refs` queries when they need
 exact code navigation instead of guessing from text search.
 
-![build-graph dashboard for the shard-kv workspace](docs/assets/shard-kv-dashboard.jpg)
-
 ## Start Here
 
 ### Keep `ARCHITECTURE.md` Fresh In CI
@@ -85,15 +83,17 @@ describes the recorded branches, loops, calls, and unwind paths of that build.
 `cargo build-graph view` opens the dashboard through a loopback server.
 The Network view draws an initial graph while Rust computes the settled
 positions, using Metal on supported Macs and the Rust CPU solver elsewhere.
-Press Ctrl-C to stop the server. Opening
-or hosting the generated `graph.html` separately uses the browser's layout engine.
+Viewer assets are bundled for offline use. Press Ctrl-C to stop the server.
+Small `graph.html` exports also open directly with browser placement.
 
-- Open **Graph controls** to switch between **Field** and **Function graph**,
-  choose a layout, or adjust package visibility.
-- Select a function to see its callers and callees. Use **Call paths** to find
-  the captured routes between two functions.
-- Open **Execution flow** for the full captured statechart. Use **Flamegraph**
-  or **UML sequence** on a function to inspect a bounded request variant.
+- Use **Network filters** on the left to choose which packages, symbols, and
+  connections appear. Select a node to browse callers, callees, and source in
+  the right inspector. Capture with `--include-source` for highlighted source.
+- Select a function and open **Trace** to inspect a flamegraph or UML sequence.
+  Select a frame or message to highlight the corresponding node on the map.
+- Use **Request path** for the recorded order between a function and a
+  dependent function, or `cargo build-graph compare` to visualize changes
+  across two Git refs.
 
 The [viewer walkthrough](docs/cli-reference.md#explore-the-viewer) covers every
 sidebar tab and explains how to read the results.
@@ -116,7 +116,7 @@ crate you want graphed:
 
 ```toml
 [build-dependencies]
-build-graph = "0.3"
+build-graph = "0.5"
 ```
 
 ```rust
@@ -150,10 +150,9 @@ Layer 3 has two backends:
   `rustc-driver` feature. It reads HIR during `cargo check`, so cargo re-runs it
   only for changed crates.
 
-On a 108-crate benchmark workspace, the rustc driver cut Layer 3 per-edit
-refreshes from **328.5s** to **11.8s** and cold refreshes from **328.5s** to
-**93.5s**. It indexes the compiler's semantic def-reference graph, so it is a
-faster compiler-grounded source rather than a byte-identical rust-analyzer clone.
+The driver indexes the compiler's semantic definition and reference graph.
+Its coverage differs from rust-analyzer SCIP. Per-edit refreshes benefit from
+Cargo recompiling only affected crates.
 
 ## Query The Graph
 

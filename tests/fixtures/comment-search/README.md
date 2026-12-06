@@ -94,8 +94,7 @@ or claim measured relevance for that edited text.
 
 Preparation is a whole-tree copy to one fresh owned directory, Git init, offline
 lockfile generation, and an initial source commit. Build the current CLI and
-the pinned `nightly-2026-02-27` private driver separately after source review;
-root Cargo inputs changed, so an older compiler build is not current evidence.
+the pinned `nightly-2026-02-27` driver separately from this checkout.
 Capture with the current CLI's `build` command, `--manifest-path` pointing to
 this fixture's copied Cargo.toml, one fixed `--target-dir` and `--out`, `--rich`,
 `--nightly nightly-2026-02-27`, `--driver-bin` pointing to that fresh driver,

@@ -4530,6 +4530,7 @@ mod tests {
             },
             sources: BTreeMap::new(),
             layers: vec![],
+            capture_coverage: None,
             definitions: vec![],
             compiler_invocations: Some(facts),
         };

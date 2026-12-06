@@ -11,8 +11,8 @@ use std::path::Path;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-// Rebuild captures with artifact evidence for every loaded compiler crate format.
-pub const CACHE_VERSION: u32 = 20;
+// Rebuild captures to import available MIR from loaded toolchain metadata.
+pub const CACHE_VERSION: u32 = 21;
 pub const CACHE_FILE: &str = ".build-graph-cache.json";
 
 #[derive(Serialize, Deserialize, Default)]

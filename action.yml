@@ -31,6 +31,10 @@ inputs:
     description: "Optional prebuilt bg-driver binary path for references-backend: rustc-driver."
     required: false
     default: ""
+  strict-capture:
+    description: "Fail when a requested graph layer is unavailable."
+    required: false
+    default: "true"
   no-derives:
     description: "Drop derive-generated impls from the rich symbol layer."
     required: false
@@ -54,7 +58,7 @@ inputs:
   build-graph-version:
     description: "Crates.io version used when install-source is crates.io."
     required: false
-    default: "0.4.0"
+    default: "0.5.0"
   architecture-limit:
     description: "Maximum rows per generated architecture table."
     required: false
@@ -77,6 +81,7 @@ runs:
         BUILD_GRAPH_REFERENCES: ${{ inputs.references }}
         BUILD_GRAPH_REFERENCES_BACKEND: ${{ inputs.references-backend }}
         BUILD_GRAPH_DRIVER_BIN: ${{ inputs.driver-bin }}
+        BUILD_GRAPH_STRICT_CAPTURE: ${{ inputs.strict-capture }}
         BUILD_GRAPH_NO_DERIVES: ${{ inputs.no-derives }}
         BUILD_GRAPH_NO_COMPRESS: ${{ inputs.no-compress }}
         BUILD_GRAPH_RELEASE: ${{ inputs.release }}
@@ -84,6 +89,7 @@ runs:
         set -euo pipefail
         for pair in \
           "references:$BUILD_GRAPH_REFERENCES" \
+          "strict-capture:$BUILD_GRAPH_STRICT_CAPTURE" \
           "no-derives:$BUILD_GRAPH_NO_DERIVES" \
           "no-compress:$BUILD_GRAPH_NO_COMPRESS" \
           "release:$BUILD_GRAPH_RELEASE"
@@ -117,6 +123,7 @@ runs:
     - name: Install Rust tooling
       shell: bash
       env:
+        BUILD_GRAPH_STRICT_CAPTURE: ${{ inputs.strict-capture }}
         BUILD_GRAPH_NIGHTLY: ${{ inputs.nightly }}
         BUILD_GRAPH_REFERENCES: ${{ inputs.references }}
         BUILD_GRAPH_REFERENCES_BACKEND: ${{ inputs.references-backend }}
@@ -124,7 +131,11 @@ runs:
         set -euo pipefail
         rustup toolchain install "$BUILD_GRAPH_NIGHTLY" --profile minimal
         if [[ "$BUILD_GRAPH_REFERENCES" == "true" && "$BUILD_GRAPH_REFERENCES_BACKEND" == "rust-analyzer" ]]; then
-          rustup component add rust-analyzer || true
+          if [[ "$BUILD_GRAPH_STRICT_CAPTURE" == "true" ]]; then
+            rustup component add rust-analyzer
+          else
+            rustup component add rust-analyzer || true
+          fi
         fi
         if [[ "$BUILD_GRAPH_REFERENCES" == "true" && "$BUILD_GRAPH_REFERENCES_BACKEND" == "rustc-driver" ]]; then
           rustup component add rustc-dev --toolchain "$BUILD_GRAPH_NIGHTLY"
@@ -168,6 +179,7 @@ runs:
         BUILD_GRAPH_REFERENCES: ${{ inputs.references }}
         BUILD_GRAPH_REFERENCES_BACKEND: ${{ inputs.references-backend }}
         BUILD_GRAPH_DRIVER_BIN: ${{ inputs.driver-bin }}
+        BUILD_GRAPH_STRICT_CAPTURE: ${{ inputs.strict-capture }}
         BUILD_GRAPH_NO_DERIVES: ${{ inputs.no-derives }}
         BUILD_GRAPH_NO_COMPRESS: ${{ inputs.no-compress }}
         BUILD_GRAPH_RELEASE: ${{ inputs.release }}
@@ -202,6 +214,13 @@ runs:
         fi
         if [[ -n "$BUILD_GRAPH_PACKAGE" ]]; then
           args+=(-p "$BUILD_GRAPH_PACKAGE")
+        fi
+        if [[ "$BUILD_GRAPH_STRICT_CAPTURE" == "true" ]]; then
+          if ! cargo build-graph build --help | grep -- '--strict-capture' > /dev/null; then
+            echo "::error::This build-graph version lacks --strict-capture. Upgrade build-graph or set strict-capture: false."
+            exit 1
+          fi
+          args+=(--strict-capture)
         fi
         cargo build-graph "${args[@]}"
 

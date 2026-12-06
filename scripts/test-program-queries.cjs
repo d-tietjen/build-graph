@@ -133,10 +133,27 @@ test('CLI single, stdin, JSONL and full replay match the shared API payload and 
 });
 test('near-limit replay agrees through CLI request, stdin and JSONL with scoped rejection controls',async()=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'program-replay-'));try{const raw=F.replayFixture(),file=path.join(temp,'capture.json');fs.writeFileSync(file,JSON.stringify(raw));const a=api(raw),q=F.nearLimitPlan(),expected=ok(await a.query(q)),replay={op:'replay',replay:expected.replay},cli=path.join(__dirname,'query-analysis.cjs');
- for(const request of [q,replay])for(const args of [['--request',JSON.stringify(request)],[]]){const result=cp.spawnSync(process.execPath,[cli,'--graph',file,...args],{input:JSON.stringify(request),encoding:'utf8',maxBuffer:2097152});assert.equal(result.status,0,result.stderr);assert.deepEqual(JSON.parse(result.stdout),expected);}
+ // The saved replay exceeds Linux's per-argument limit. The request fits in argv.
+ const run=(request,viaArgument=false)=>{
+  const input=JSON.stringify(request),args=viaArgument?['--request',input]:[];
+  const result=cp.spawnSync(process.execPath,[cli,'--graph',file,...args],{input:viaArgument?undefined:input,encoding:'utf8',maxBuffer:2097152});
+  assert.ifError(result.error);
+  return result;
+ };
+ for(const [request,viaArgument] of [[q,true],[q,false],[replay,false]]){
+  const result=run(request,viaArgument);
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout),expected);
+ }
  const changed=copy(replay);changed.replay.resultSha256='0'.repeat(64);const oversized=copy(replay);oversized.replay.plan.steps[0].where[0].value='x'.repeat(Programs.schema().replayInputBytes);const other={op:'functions',unused:'x'.repeat(65536)},malformed={...replay,extra:true};
  const inner=copy(replay);inner.replay.plan.steps[0].where[0].value='x'.repeat(200000);assert(Programs.isReplayRequest(inner));const declaration=copy(replay);declaration.replay.plan.steps[0].where[0].value='changed-valid-literal';
- for(const request of [inner,declaration])for(const args of [['--request',JSON.stringify(request)],[]]){const result=cp.spawnSync(process.execPath,[cli,'--graph',file,...args],{input:JSON.stringify(request),encoding:'utf8',maxBuffer:2097152});assert.equal(result.status,1,result.stderr);const response=JSON.parse(result.stdout);preflight(response,request===inner?'PROGRAM_BYTES':'INVALID_PROGRAM_REPLAY');assert.deepEqual(response,await a.query(request));}
+ for(const [request,viaArgument] of [[inner,false],[declaration,true],[declaration,false]]){
+  const result=run(request,viaArgument);
+  assert.equal(result.status,1,result.stderr);
+  const response=JSON.parse(result.stdout);
+  preflight(response,request===inner?'PROGRAM_BYTES':'INVALID_PROGRAM_REPLAY');
+  assert.deepEqual(response,await a.query(request));
+ }
  const escaped=F.nearLimitPlan('é\u0000"\\'.repeat(5400)),escapedExpected=ok(await a.query(escaped));
  const stream=cp.spawnSync(process.execPath,[cli,'--graph',file,'--jsonl'],{input:[q,replay,changed,oversized,other,malformed,escaped,{op:'replay',replay:escapedExpected.replay},inner,declaration,replay].map(JSON.stringify).join('\n'),encoding:'utf8',maxBuffer:2097152});assert.equal(stream.status,0,stream.stderr);const responses=stream.stdout.trim().split('\n').map(JSON.parse);assert.deepEqual(responses[0],expected);assert.deepEqual(responses[1],expected);assert.deepEqual(responses[2],await a.query(changed));assert.equal(responses[3].error.code,'INVALID_JSON');assert.match(responses[3].error.message,/Program replay exceeds/);assert(responses.slice(4,6).every(r=>r.error.code==='INVALID_JSON'&&/65536/.test(r.error.message)));assert.deepEqual(responses[6],escapedExpected);assert.deepEqual(responses[7],escapedExpected);preflight(responses[8],'PROGRAM_BYTES');assert.deepEqual(responses[8],await a.query(inner));preflight(responses[9],'INVALID_PROGRAM_REPLAY');assert.deepEqual(responses[9],await a.query(declaration));assert.deepEqual(responses[10],expected);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}

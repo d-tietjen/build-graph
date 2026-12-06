@@ -79,7 +79,7 @@ async function harness(useWorker, raw = siblings(), html = template) {
     };
   }
   const begin = html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;');
-  const end = html.indexOf('// ---- GPU renderer (Cosmos) ----', begin); assert(begin >= 0 && end > begin);
+  const end = html.indexOf('// ---- Canvas renderer', begin); assert(begin >= 0 && end > begin);
   vm.runInNewContext(html.slice(begin, end), context);
   const flowResults = [], focus = [];
   context.STATE_UI = { pins: ['retain-unordered-pin'], setData() { catalogCount++; }, hasProcedure() { return true; },

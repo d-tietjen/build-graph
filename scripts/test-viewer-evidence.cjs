@@ -10,7 +10,7 @@ const Model = require('../src/execution-model.js');
 const src = path.join(__dirname, '..', 'src');
 const html = fs.readFileSync(path.join(src, 'viewer.html'), 'utf8');
 const begin = html.indexOf('var FLOW_UI = null, STATE_UI = null, WATERFALL_UI = null;');
-const end = html.indexOf('// ---- GPU renderer (Cosmos) ----', begin);
+const end = html.indexOf('// ---- Canvas renderer', begin);
 assert(begin >= 0 && end > begin);
 const moduleIds = { 'flow-engine-source': 'execution-flow', 'flow-map-source': 'flow-map',
   'call-graph-source': 'call-graph', 'architecture-organization-source': 'architecture-organization',

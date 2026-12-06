@@ -236,7 +236,7 @@ fn serve_path(stream: &mut impl Write, root: &Path, raw_path: &str) -> io::Resul
             if raw_path == "/graph.html?layout=rust" {
                 let mut head = [0; 4096];
                 let length = file.read(&mut head)?;
-                let marker = r#"<meta name="build-graph-layout" content="rust" />"#;
+                let marker = r#"<meta name="build-graph-layout" content="rust-v2" />"#;
                 if !String::from_utf8_lossy(&head[..length]).contains(marker) {
                     if let Some(capture) = build_graph::output::find_graph(root) {
                         let compressed = capture.extension().is_some_and(|ext| ext == "gz");

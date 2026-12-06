@@ -34,6 +34,89 @@ function readGraph(path) {
 }
 function active(result, type, id) { return result[type].includes(id); }
 
+test('recursion review prioritizes direct cycles whose members have no alternate normal return', () => {
+  const branch = block('bb0', 'switch', [successor('bb1'), successor('bb2')]);
+  const model = Model.build(graph(
+    fn('app::run', [call('bb0', 'app::a', 'bb1'), block('bb1', 'return')]),
+    fn('app::a', [call('bb0', 'app::b', 'bb1'), block('bb1', 'return')]),
+    fn('app::b', [call('bb0', 'app::a', 'bb1'), block('bb1', 'return')]),
+    fn('app::count', [branch, call('bb1', 'app::count', 'bb2'), block('bb2', 'return')]),
+    fn('app::unreachable', [block('bb0', 'return'), call('bb1', 'app::unreachable', 'bb0')]),
+    fn('app::indirect', [call('bb0', null, 'bb1', { callee_targets: ['app::indirect'] }), block('bb1', 'return')])
+  ));
+  const review = Model.recursionReview(model);
+  assert.equal(review.procedures, 6);
+  assert.deepEqual(review.groups.map(group => [group.members, group.requiresRecursion]), [
+    [['app::a', 'app::b'], true], [['app::count'], false]
+  ]);
+  assert.deepEqual(review.groups[0].calls.map(({ caller, target, file, line }) => [caller, target, file, line]), [
+    ['app::a', 'app::b', 'src/lib.rs', 1], ['app::b', 'app::a', 'src/lib.rs', 1]
+  ]);
+});
+
+test('automatic review distinguishes definite failure from a conditional panic and excludes dead code', () => {
+  const panicIdentity = { callee_id: 'compiler:panic_fmt', callee_crate: 'core',
+    callee_artifact: '/toolchain/lib/rustlib/test-target/lib/libcore-abcd.rmeta' };
+  const panic = id => call(id, 'core::panicking::panic_fmt', null, panicIdentity);
+  const formatting = withFunctionId(fn('sysroot::fmt_args', [block('bb0', 'return')]), 'compiler:from_str');
+  Object.assign(formatting.attributes, { capture_scope: 'toolchain_metadata', crate: 'core',
+    display_path: "std::fmt::Arguments::<'a>::from_str" });
+  const branch = block('bb0', 'branch', [successor('bb1'), successor('bb2')]);
+  const model = Model.build(graph(
+    fn('app::always_fails', [branch, panic('bb1'), panic('bb2')]),
+    fn('app::formatted_panic', [call('bb0', 'sysroot::fmt_args', 'bb1', {
+      callee_id: 'compiler:from_str', callee_crate: 'core'
+    }), call('bb1', 'std::rt::panic_fmt', null, panicIdentity)]),
+    fn('app::sometimes_fails', [branch, panic('bb1'), block('bb2', 'return')]),
+    fn('app::maybe_loops', [branch, panic('bb1'), block('bb2', 'goto', [successor('bb2')])]),
+    fn('app::dead_block', [block('bb0', 'return'), panic('bb1')]),
+    fn('app::lookalike', [call('bb0', 'core::panicking::panic_fmt', null, {
+      callee_id: 'compiler:other_crate', callee_crate: 'core', callee_artifact: '/workspace/target/libcore.rmeta'
+    })]),
+    formatting
+  ));
+  const review = Model.reviewQuality(model);
+  assert.deepEqual(review.findings.map(finding => [finding.level, finding.members[0]]), [
+    ['alert', 'app::always_fails'], ['alert', 'app::formatted_panic'],
+    ['warning', 'app::maybe_loops'], ['warning', 'app::sometimes_fails']
+  ]);
+  assert.equal(review.findings[0].calls.length, 2);
+});
+
+test('automatic findings use captured development targets and keep production warnings', () => {
+  const panic = call('bb0', 'core::panicking::panic_fmt', null, {
+    callee_id: 'compiler:panic_fmt', callee_crate: 'core',
+    callee_artifact: '/toolchain/rustlib/test-target/lib/libcore-abcd.rmeta'
+  });
+  const scoped = (path, blocks, metadata) => {
+    const node = fn(path, blocks);
+    Object.assign(node.attributes, { capture_scope: 'workspace' }, metadata);
+    return node;
+  };
+  const returningCall = target => [call('bb0', target, 'bb1'), block('bb1', 'return')];
+  const model = Model.build(graph(
+    scoped('app::test_connection', [panic], { target_kind: '["bin"]', build_context: '{"test":false}' }),
+    scoped('legacy::panic_site', [panic], { target_kind: 'invalid legacy metadata' }),
+    scoped('harness::intentional_failure', [panic], { target_kind: '["lib"]', build_context: '{"test":true}' }),
+    scoped('integration::run', [panic], { target_kind: ['test'], build_context: { test: false } }),
+    scoped('bench::run', [panic], { target_kind: '["bench"]' }),
+    scoped('app::production_cycle', returningCall('app::production_cycle'), { target_kind: '["lib"]' }),
+    scoped('app::boundary', returningCall('harness::cycle'), { target_kind: '["lib"]' }),
+    scoped('harness::cycle', returningCall('app::boundary'), { target_kind: '["test"]' }),
+    scoped('bench::cycle', returningCall('bench::cycle'), { target_kind: '["bench"]' })
+  ));
+  const review = Model.reviewQuality(model);
+  assert.deepEqual(review.findings.map(finding => [finding.level, finding.members]), [
+    ['alert', ['app::test_connection']], ['alert', ['legacy::panic_site']],
+    ['warning', ['app::production_cycle']]
+  ]);
+  assert.equal(review.procedures, 4);
+  assert.deepEqual(review.skipped, { tests: 3, benchmarks: 2 });
+  assert.deepEqual(review.otherRecursion, []);
+  assert.ok(model.procedures.some(procedure => procedure.id === 'harness::cycle'));
+  assert.ok(Model.recursionReview(model).groups.some(group => group.members.includes('harness::cycle')));
+});
+
 test('dependency package filters repeated compiler IDs and native symbols remain opaque', async () => {
   const a = withFunctionId(fn('dep[pkg-a]::parse', [block('bb0', 'return')]), 'shared-id');
   const b = withFunctionId(fn('dep[pkg-b]::parse', [block('bb0', 'return')]), 'shared-id');

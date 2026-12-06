@@ -197,10 +197,12 @@ fn free_toolchain(cmd: &mut std::process::Command) {
 /// Build the driver crate (its `rust-toolchain.toml` selects the nightly). Cargo
 /// caches, so this is a fast no-op after the first run.
 fn build_driver(src: &Utf8Path) -> Result<Utf8PathBuf> {
-    let bin = src.join("target/release/bg-driver");
+    let target = src.join("target");
+    let bin = target.join("release/bg-driver");
     eprintln!("[build-graph] driver: ensuring {src} is built (cargo caches)…");
     let mut cmd = std::process::Command::new("cargo");
-    cmd.args(["build", "--release"])
+    cmd.args(["build", "--release", "--target-dir"])
+        .arg(&target)
         .current_dir(src.as_std_path()); // so bg-driver's nightly toolchain pin applies
     free_toolchain(&mut cmd);
     let status = cmd.status().context("building the bg-driver crate")?;
@@ -427,6 +429,7 @@ pub fn add_references_layer(
     out: &Utf8Path,
     driver_bin: &Utf8Path,
     nightly: &str,
+    strict: bool,
 ) -> Result<ReferenceCounts> {
     let out = absolute_path(out)?;
     let driver_bin = absolute_path(driver_bin)?;
@@ -438,8 +441,8 @@ pub fn add_references_layer(
     }
     let sysroot = sysroot(nightly)?;
     let edges_dir = out.join("driver-refs-v4");
-    let flows_dir = out.join("driver-flows-v11");
-    let target_dir = out.join("driver-check-v13"); // force all resolved units through the wrapper
+    let flows_dir = out.join(crate::DRIVER_FLOWS_DIR);
+    let target_dir = out.join("driver-check-v14"); // force all resolved units through the wrapper
     std::fs::create_dir_all(edges_dir.as_std_path()).ok();
     std::fs::create_dir_all(flows_dir.as_std_path()).ok();
 
@@ -487,7 +490,7 @@ pub fn add_references_layer(
         }
     }
 
-    let counts = read_reference_edges(graph, &edges_dir)?;
+    let counts = read_reference_edges(graph, &edges_dir, strict)?;
     let workspace: HashSet<_> = meta.workspace_members.iter().collect();
     let targets_by_package: HashMap<String, HashSet<String>> = meta
         .packages
@@ -511,6 +514,7 @@ pub fn add_references_layer(
         &flows_dir,
         &targets_by_package,
         Some(&artifact_index),
+        Some(Utf8Path::new(&sysroot)),
     )?;
     Ok(counts)
 }
@@ -523,6 +527,7 @@ pub fn add_references_layer_selected(
     out: &Utf8Path,
     driver_bin: &Utf8Path,
     selected: &mut crate::cargo_launch::CargoLaunchSession,
+    strict: bool,
 ) -> Result<ReferenceCounts> {
     let out = absolute_path(out)?;
     let driver_bin = absolute_path(driver_bin)?;
@@ -545,7 +550,7 @@ pub fn add_references_layer_selected(
     if !status.success() {
         bail!("selected Cargo check (driver) failed (exit {status})");
     }
-    read_reference_edges(graph, &edges_dir)
+    read_reference_edges(graph, &edges_dir, strict)
 }
 
 pub(crate) fn selected_reference_command(
@@ -567,7 +572,11 @@ pub(crate) fn selected_reference_command(
     Ok(command)
 }
 
-fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<ReferenceCounts> {
+fn read_reference_edges(
+    graph: &mut Graph,
+    edges_dir: &Utf8Path,
+    strict: bool,
+) -> Result<ReferenceCounts> {
     // This layer is a full recompute from the persisted per-unit edge files.
     graph.remove_nodes_with_kind_and_incident_edges("flow_function");
     graph.remove_edges_with_relation("calls");
@@ -579,6 +588,7 @@ fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<Refer
     let mut seen: HashSet<(String, String, &str)> = HashSet::new();
     let (mut calls, mut uses) = (0usize, 0usize);
     let mut ambiguous_refs = 0usize;
+    let mut files = 0usize;
     for entry in std::fs::read_dir(edges_dir.as_std_path())
         .with_context(|| format!("reading driver edges in {edges_dir}"))?
         .flatten()
@@ -587,14 +597,26 @@ fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<Refer
         if path.extension().and_then(|e| e.to_str()) != Some("tsv") {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if strict => {
+                return Err(error).with_context(|| format!("reading {}", path.display()));
+            }
+            Err(_) => continue,
         };
+        files += 1;
         for line in text.lines() {
             let mut it = line.split('\t');
             let (Some(kind), Some(caller), Some(callee)) = (it.next(), it.next(), it.next()) else {
+                if strict {
+                    bail!("malformed driver reference in {}", path.display());
+                }
                 continue;
             };
+            if strict && (!matches!(kind, "call" | "use") || caller.is_empty() || callee.is_empty())
+            {
+                bail!("malformed driver reference in {}", path.display());
+            }
             let caller_path = it.next();
             let callee_path = it.next();
             let is_call = kind == "call";
@@ -646,6 +668,9 @@ fn read_reference_edges(graph: &mut Graph, edges_dir: &Utf8Path) -> Result<Refer
 
     eprintln!("[build-graph] references(driver): {ambiguous_refs} ambiguous endpoints skipped");
 
+    if strict && files == 0 {
+        bail!("rustc driver did not emit reference files");
+    }
     let (member_calls, member_uses) = add_member_reference_edges(graph);
     Ok(ReferenceCounts {
         calls,
@@ -674,6 +699,17 @@ struct FlowUnit {
     #[serde(default)]
     build_context: Option<serde_json::Value>,
     flows: Vec<FlowRecord>,
+    #[serde(default)]
+    toolchain_flows: Vec<ToolchainFlow>,
+}
+
+#[derive(Deserialize)]
+struct ToolchainFlow {
+    krate: String,
+    artifact: String,
+    source_file: Option<String>,
+    source_location: Option<u32>,
+    flow: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -1224,7 +1260,119 @@ fn graph_flow_path(item: &PreparedFlow) -> String {
         item.unit_key.as_deref().unwrap_or(""),
         item.record.function_id.as_deref().unwrap_or("")
     );
-    format!("dep::{}", compact_flow_token(&identity))
+    let namespace = if item.capture_scope == "toolchain_metadata" {
+        "sysroot"
+    } else {
+        "dep"
+    };
+    format!("{namespace}::{}", compact_flow_token(&identity))
+}
+
+fn prepare_toolchain_flows(
+    units: &mut Vec<(String, Vec<PreparedFlow>)>,
+    candidates: Vec<ToolchainFlow>,
+    sysroot: &Utf8Path,
+) {
+    let Some(rustlib) = canonical(&sysroot.join("lib/rustlib")) else {
+        return;
+    };
+    let mut identities: HashMap<String, HashMap<String, String>> = HashMap::new();
+    let mut prepared = Vec::new();
+    for candidate in candidates {
+        let ToolchainFlow {
+            krate,
+            artifact,
+            source_file,
+            source_location,
+            mut flow,
+        } = candidate;
+        let path = Utf8Path::new(&artifact);
+        if !path.starts_with(&rustlib)
+            || !path.is_file()
+            || canonical(path).as_deref() != Some(path)
+            || flow["version"] != 1
+            || !flow["blocks"].is_array()
+        {
+            continue;
+        }
+        let (Some(function), Some(compiler_id)) =
+            (flow["function"].as_str(), flow["function_id"].as_str())
+        else {
+            continue;
+        };
+        let function = function.to_owned();
+        let compiler_id = compiler_id.to_owned();
+        if function.is_empty() || compiler_id.is_empty() {
+            continue;
+        }
+        let ids = identities.entry(artifact.clone()).or_default();
+        if ids.contains_key(&compiler_id) {
+            continue;
+        }
+        // DefPathHash alone need not distinguish artifacts from different targets.
+        // Leave raw compiler IDs on the record and give the imported body an exact key.
+        let identity = format!("sysroot:{}", serde_json::json!([artifact, compiler_id]));
+        ids.insert(compiler_id.clone(), identity.clone());
+        flow["compiler_function_id"] = serde_json::json!(compiler_id);
+        flow["function_id"] = serde_json::json!(identity);
+        prepared.push(PreparedFlow {
+            rel: source_file.clone().unwrap_or_default(),
+            package: krate,
+            package_id: None,
+            unit_key: Some(artifact.clone()),
+            capture_scope: "toolchain_metadata",
+            target_name: None,
+            target_kind: Vec::new(),
+            target_src_path: None,
+            target_artifacts: vec![artifact],
+            build_context: None,
+            source_scope: "compiler-metadata-span",
+            generated_source: None,
+            record: FlowRecord {
+                function,
+                compiler_entry: None,
+                definition_source: None,
+                function_id: Some(identity),
+                owner_kind: "ToolchainMetadata".into(),
+                source_file,
+                source_location,
+                source_digest: None,
+                link_symbol: None,
+                impl_self: None,
+                impl_trait: None,
+                flow,
+            },
+        });
+    }
+    if prepared.is_empty() {
+        return;
+    }
+    units.push(("toolchain metadata".into(), prepared));
+    for (_, records) in units {
+        for item in records {
+            let Some(blocks) = item.record.flow["blocks"].as_array_mut() else {
+                continue;
+            };
+            for block in blocks {
+                if !block["native_call"].is_null()
+                    || !matches!(block["kind"].as_str(), Some("call" | "tail_call"))
+                {
+                    continue;
+                }
+                let Some(compiler_id) = block["callee_id"].as_str() else {
+                    continue;
+                };
+                let target = block["callee_artifact"]
+                    .as_str()
+                    .and_then(|artifact| identities.get(artifact))
+                    .and_then(|ids| ids.get(compiler_id));
+                if let Some(target) = target {
+                    block["callee_compiler_id"] = serde_json::json!(compiler_id);
+                    block["callee_id"] = serde_json::json!(target);
+                }
+            }
+        }
+    }
 }
 
 fn flow_target_ids(flow: &serde_json::Value) -> Vec<String> {
@@ -1303,7 +1451,7 @@ fn add_flow_nodes(
     dir: &Utf8Path,
     targets_by_package: &HashMap<String, HashSet<String>>,
 ) -> Result<usize> {
-    add_flow_nodes_with_artifacts(graph, None, ws_root, dir, targets_by_package, None)
+    add_flow_nodes_with_artifacts(graph, None, ws_root, dir, targets_by_package, None, None)
 }
 
 fn add_flow_nodes_with_artifacts(
@@ -1313,6 +1461,7 @@ fn add_flow_nodes_with_artifacts(
     dir: &Utf8Path,
     targets_by_package: &HashMap<String, HashSet<String>>,
     artifacts: Option<&ArtifactIndex>,
+    sysroot: Option<&Utf8Path>,
 ) -> Result<usize> {
     // Current file nodes and symbol nodes are the live catalog. A persisted
     // unit can only contribute bodies still associated with this graph.
@@ -1353,6 +1502,7 @@ fn add_flow_nodes_with_artifacts(
     let mut digests: HashMap<String, Option<String>> = HashMap::new();
     let mut package_counts: HashMap<(String, &'static str), (usize, usize, usize)> = HashMap::new();
     let mut prepared_units = Vec::new();
+    let mut toolchain_flows = Vec::new();
     let mut build_units: HashMap<String, Vec<serde_json::Value>> = HashMap::new();
     let (mut added, mut mapped, mut ambiguous, mut skipped, mut duplicates) =
         (0usize, 0usize, 0usize, 0usize, 0usize);
@@ -1589,7 +1739,13 @@ fn add_flow_nodes_with_artifacts(
                 generated_source,
             });
         }
+        if unit.version == 2 && !prepared.is_empty() {
+            toolchain_flows.extend(unit.toolchain_flows);
+        }
         prepared_units.push((unit_path, prepared));
+    }
+    if let Some(sysroot) = sysroot {
+        prepare_toolchain_flows(&mut prepared_units, toolchain_flows, sysroot);
     }
     let mut by_function_id: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
     let mut by_unit_path: Vec<HashMap<String, Vec<usize>>> = Vec::new();
@@ -2067,7 +2223,7 @@ fn add_flow_nodes_with_artifacts(
                     .unwrap_or(&record.function),
                 "flow_function",
             )
-            .with_source(Some(rel.to_string()), record.source_location)
+            .with_source((!rel.is_empty()).then(|| rel.clone()), record.source_location)
             .attr("crate", package)
             .attr("path", canonical_path)
             .attr("display_path", &original_path)
@@ -2079,6 +2235,9 @@ fn add_flow_nodes_with_artifacts(
                 "source_digest",
                 record.source_digest.as_deref().unwrap_or(""),
             );
+            if capture_scope == "toolchain_metadata" {
+                node = node.attr("toolchain_artifact", &target_artifacts[0]);
+            }
             if let Some(reference) = &generated_source {
                 node = node.attr("generated_source_reference", reference.to_string());
             }
@@ -2243,6 +2402,69 @@ mod tests {
     }
 
     #[test]
+    fn toolchain_mir_resolves_only_to_the_loaded_artifact() {
+        use super::{ToolchainFlow, canonical, prepare_toolchain_flows};
+        use camino::Utf8Path;
+        use serde_json::json;
+
+        let scratch = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(scratch.path()).unwrap();
+        let host = root.join("lib/rustlib/host/lib/libcore-host.rmeta");
+        let target = root.join("lib/rustlib/target/lib/libcore-target.rmeta");
+        let other = root.join("registry/libcore-other.rmeta");
+        for file in [&host, &target, &other] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, []).unwrap();
+        }
+        let host = canonical(&host).unwrap();
+        let target = canonical(&target).unwrap();
+        let other = canonical(&other).unwrap();
+        let body = |artifact: &camino::Utf8Path, blocks| ToolchainFlow {
+            krate: "core".into(),
+            artifact: artifact.to_string(),
+            source_file: None,
+            source_location: None,
+            flow: json!({
+                "version": 1, "function": "core::example", "function_id": "compiler-id",
+                "entry": "bb0", "blocks": blocks,
+            }),
+        };
+        let mut units = Vec::new();
+        prepare_toolchain_flows(
+            &mut units,
+            vec![
+                body(
+                    &host,
+                    json!([
+                        { "kind": "call", "callee_id": "compiler-id", "callee_artifact": target },
+                        { "kind": "call", "callee_id": "compiler-id", "callee_artifact": other },
+                        { "kind": "call", "callee_id": "compiler-id" },
+                        { "kind": "call", "callee_id": "compiler-id", "callee_artifact": target,
+                          "native_call": {"symbol": "foreign"} }
+                    ]),
+                ),
+                body(&target, json!([])),
+                body(&target, json!([])),
+                body(&other, json!([])),
+            ],
+            root,
+        );
+        let records = &units[0].1;
+        assert_eq!(records.len(), 2, "ignore duplicates and non-toolchain artifacts");
+        assert_ne!(records[0].record.function_id, records[1].record.function_id);
+        assert_eq!(records[1].record.flow["compiler_function_id"], "compiler-id");
+        let calls = records[0].record.flow["blocks"].as_array().unwrap();
+        assert_eq!(
+            calls[0]["callee_id"].as_str(),
+            records[1].record.function_id.as_deref()
+        );
+        assert_eq!(calls[0]["callee_compiler_id"], "compiler-id");
+        for call in &calls[1..] {
+            assert_eq!(call["callee_id"], "compiler-id");
+        }
+    }
+
+    #[test]
     fn workspace_compiler_variants_keep_exact_unit_identity() {
         let root = std::env::temp_dir().join(format!(
             "build-graph-build-units-{}-{:?}",
@@ -2305,7 +2527,8 @@ mod tests {
                 root,
                 &root.join("flows"),
                 &targets("fixture", "fixture"),
-                Some(&artifacts)
+                Some(&artifacts),
+                None,
             )
             .unwrap(),
             2
@@ -2619,8 +2842,8 @@ mod tests {
             "route-fixture",
             "generated::callee",
         ));
-        let counts =
-            super::read_reference_edges(&mut graph, &edges).expect("read macro-safe driver edges");
+        let counts = super::read_reference_edges(&mut graph, &edges, false)
+            .expect("read macro-safe driver edges");
         assert_eq!(counts.calls, 1);
         assert_eq!(counts.uses, 0);
         assert_eq!(graph.edge_count(), 1);

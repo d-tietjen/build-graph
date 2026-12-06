@@ -82,62 +82,218 @@ test('external fetch errors still report the graph URL and call onError', async 
   assert.match(overlay.textContent, /could not load graph.json.gz: offline/);
 });
 
-test('sidebar icons switch panels with clicks and keyboard while keeping panel state', () => {
+test('evidence pages open directly beside the map and grouped paths retain their tools', () => {
   const start = html.indexOf('function mountSidebarNavigation(');
-  const end = html.indexOf('var MEASUREMENT_HEAT', start);
-  assert.ok(start >= 0 && end > start, 'sidebar navigation helper found');
-  const markup = html.slice(html.indexOf('<div id="sidebar-nav"'), html.indexOf('<div id="state-side"'));
-  const tabs = Array.from(markup.matchAll(/<button id="(sidebar-[^"]+)"[^>]*aria-label="([^"]+)" aria-controls="([^"]+)"/g),
-    ([, id, label, panel]) => ({
-      id, panel, listeners: {}, attributes: { 'aria-controls': panel, 'aria-label': label },
-      getAttribute(name) { return this.attributes[name]; },
-      setAttribute(name, value) { this.attributes[name] = value; },
-      addEventListener(name, handler) { this.listeners[name] = handler; },
-      focus() { this.focused = true; }
+  const end = html.indexOf('function mountQualityReview(', start);
+  const get = (id, hidden = true) => ({
+    id, hidden, listeners: {}, attributes: {},
+    getAttribute(name) { return this.attributes[name]; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, handler) { this.listeners[name] = handler; },
+    focus() { this.focused = true; }
+  });
+  const nav = html.slice(html.indexOf('<div id="sidebar-nav"'), html.indexOf('<div id="left-sidebar"'));
+  const tabs = Array.from(nav.matchAll(/<button id="([^"]+)"[^>]*aria-label="([^"]+)" aria-controls="([^"]+)"/g),
+    ([, id, label, panel]) => Object.assign(get(id, id === 'sidebar-git-comparison'), {
+      attributes: { 'aria-controls': panel, 'aria-label': label }
     }));
-  assert.equal(tabs.length, 13);
-  const side = { scrollTop: 27 };
-  const title = { textContent: 'Graph controls' };
-  const panels = new Map(tabs.map((tab, index) => {
-    assert.ok(html.includes('id="' + tab.panel + '"'), 'tab controls a real panel');
-    return [tab.panel, { id: tab.panel, hidden: index !== 0 }];
-  }));
-  const doc = { getElementById(id) {
-    if (id === 'side') return side;
-    if (id === 'sidebar-title') return title;
-    if (id === 'sidebar-nav') return { querySelectorAll: () => tabs };
-    return panels.get(id);
-  } };
+  assert.deepEqual(tabs.map(tab => tab.attributes['aria-label']), [
+    'Network map', 'Paths', 'Code quality', 'Comments and documentation', 'Performance measurements',
+    'Compare builds', 'Git changes', 'Dependency advisories'
+  ]);
+  const right = html.slice(html.indexOf('<aside id="inspector"'), html.indexOf('</aside>'));
+  const nodes = new Map(['inspector', 'inspector-content', 'inspector-title', 'inspector-views',
+    'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel', 'node-history',
+    'inspector-collapse'].map(id => [id, get(id)]));
+  const graph = get('graph-panel', false);
+  assert.ok(html.indexOf('id="graph-panel"') < html.indexOf('<div id="stage"'));
+  nodes.set(graph.id, graph);
+  const panels = [];
+  for (const tab of tabs.slice(1)) {
+    const id = tab.attributes['aria-controls'];
+    const start = right.indexOf('<div id="' + id + '"');
+    if (start === -1) {
+      assert.ok(right.includes('<section id="' + id + '" class="analysis-panel" role="tabpanel"'));
+      const panel = Object.assign(get(id), { querySelector: () => null });
+      nodes.set(id, panel);
+      panels.push(panel);
+      continue;
+    }
+    const markup = right.slice(start, right.indexOf('</select>', start));
+    const options = Array.from(markup.matchAll(/<option\b[^>]*\bvalue="([^"]+)"/g), ([, value]) => ({ value }));
+    assert.ok(options.length > 0);
+    const menu = Object.assign(get(id + '-select'), { options, value: options[0].value });
+    nodes.set(id, Object.assign(get(id), { querySelector: () => menu, menu }));
+    for (const { value } of options) {
+      assert.ok(right.includes('<section id="' + value + '"'));
+      const panel = get(value);
+      panels.push(panel);
+      nodes.set(value, panel);
+    }
+  }
+  assert.equal(panels.length, 15);
+  const doc = { getElementById: id => id === 'sidebar-nav' ? { querySelectorAll: () => tabs } : nodes.get(id) };
   const context = {};
   vm.runInNewContext(html.slice(start, end), context);
   const changes = [];
   const open = context.mountSidebarNavigation(doc, panel => changes.push(panel));
-  const active = () => Array.from(panels.values()).filter(panel => !panel.hidden).map(panel => panel.id);
-  const comments = tabs.find(tab => tab.panel === 'comments-panel');
-  assert.deepEqual(active(), ['graph-panel']);
-  comments.listeners.click();
-  assert.deepEqual(active(), ['comments-panel']);
-  assert.equal(title.textContent, 'Comments and documentation');
-  assert.equal(comments.title, 'Comments and documentation');
-  assert.equal(comments.attributes['aria-selected'], 'true');
-  assert.equal(comments.tabIndex, 0);
-  assert.equal(side.scrollTop, 0);
-  side.scrollTop = 85;
+  const shown = () => panels.filter(panel => !panel.hidden).map(panel => panel.id);
+  const scroller = nodes.get('inspector-content');
   let prevented = false;
-  comments.listeners.keydown({ key: 'Home', preventDefault() { prevented = true; } });
-  assert.deepEqual(active(), ['graph-panel']);
-  assert.equal(title.textContent, 'Graph controls');
-  assert.equal(side.scrollTop, 27);
-  assert.ok(prevented && tabs[0].focused);
+  tabs[0].listeners.keydown({ key: 'ArrowDown', preventDefault() { prevented = true; } });
+  assert.ok(prevented && tabs[1].focused);
+  assert.deepEqual(shown(), ['request-panel']);
+  assert.equal(graph.hidden, false);
+  assert.equal(nodes.get('inspector').hidden, false);
+  assert.equal(tabs[1].attributes['aria-selected'], 'true');
+  assert.equal(nodes.get('inspector-show-node').hidden, true);
+  assert.equal(nodes.get('inspector-show-tool').hidden, false);
+  open.showDetails(true, true);
+  assert.equal(nodes.get('node-details-panel').hidden, false, 'trace selection can reveal node details from Paths');
+  assert.equal(nodes.get('node-history').hidden, false);
+  const collapse = nodes.get('inspector-collapse');
+  collapse.setAttribute('aria-expanded', 'false');
+  collapse.click = () => collapse.setAttribute('aria-expanded', 'true');
+  nodes.get('inspector-show-tool').listeners.click();
+  assert.equal(collapse.getAttribute('aria-expanded'), 'true', 'the tool icon reopens a collapsed inspector');
+  assert.equal(nodes.get('inspector-tools').hidden, false);
+  assert.equal(nodes.get('node-history').hidden, true);
+  const paths = nodes.get('paths-tools').menu;
+  paths.value = 'ordered-path-panel';
+  paths.listeners.change();
+  assert.deepEqual(shown(), ['ordered-path-panel']);
+  scroller.scrollTop = 85;
   open('comments-panel');
-  assert.equal(side.scrollTop, 85);
-  open('ordered-path-panel');
-  assert.deepEqual(active(), ['ordered-path-panel']);
-  assert.equal(comments.tabIndex, -1);
-  assert.deepEqual(changes, ['comments-panel', 'graph-panel', 'comments-panel', 'ordered-path-panel']);
+  assert.deepEqual(shown(), ['comments-panel']);
+  assert.equal(scroller.scrollTop, 0);
+  tabs[1].listeners.click();
+  assert.deepEqual(shown(), ['ordered-path-panel']);
+  assert.equal(scroller.scrollTop, 85);
+  open.showDetails(true);
+  assert.equal(nodes.get('inspector-tools').hidden, true);
+  assert.equal(nodes.get('node-details-panel').hidden, false);
+  nodes.get('inspector-show-tool').listeners.click();
+  assert.equal(nodes.get('inspector-tools').hidden, false);
+  assert.equal(scroller.scrollTop, 85);
+  tabs[0].listeners.click();
+  assert.deepEqual(shown(), []);
+  assert.equal(nodes.get('node-details-panel').hidden, false);
+  open.showDetails(false);
+  assert.equal(nodes.get('inspector').hidden, true);
+  assert.equal(graph.hidden, false);
+  assert.deepEqual(changes, ['request-panel', 'ordered-path-panel', 'comments-panel', 'ordered-path-panel', 'graph-panel']);
+  const compare = tabs.find(tab => tab.id === 'sidebar-revision-comparison');
+  compare.listeners.keydown({ key: 'ArrowDown', preventDefault() {} });
+  assert.deepEqual(shown(), ['advisory-panel'], 'keyboard skips the Git page until a comparison is loaded');
+  const git = tabs.find(tab => tab.id === 'sidebar-git-comparison');
+  git.hidden = false;
+  open('git-comparison-panel');
+  assert.deepEqual(shown(), ['git-comparison-panel']);
+  assert.equal(nodes.get('inspector-show-tool').getAttribute('aria-label'), 'Git changes evidence');
 });
 
-test('each analysis tab intersects its data scope with the current graph filters', () => {
+test('node history replays available selections and persists the cursor per capture tab', () => {
+  const start = html.indexOf('function mountNodeHistory(');
+  const end = html.indexOf('function mapMenu(', start);
+  const location = { pathname: '/capture/graph.html', search: '' };
+  const stored = new Map();
+  const window = { sessionStorage: { getItem: key => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, value) } };
+  const context = { location, window };
+  vm.runInNewContext(html.slice(start, end), context);
+  const controls = Object.fromEntries(['back', 'forward'].map(direction => ['node-history-' + direction, {
+    addEventListener(_event, click) { this.click = click; }
+  }]));
+  const doc = { getElementById: id => controls[id] };
+  const back = controls['node-history-back'], forward = controls['node-history-forward'];
+  const nodes = new Map(['entry', 'parse', 'write', 'log'].map(label => [label, { label }]));
+  const visited = [];
+  const mount = () => context.mountNodeHistory(doc, id => nodes.get(id), id => visited.push(id));
+  const history = mount();
+  for (const id of ['entry', 'parse', 'parse', 'write']) history.record(id);
+  assert.equal(forward.disabled, true);
+  back.click();
+  assert.equal(history.current(), 'parse');
+  assert.equal(back.title, 'Previous node: entry', 'repeated selections create a single stop');
+  assert.equal(forward.disabled, false);
+  const reopened = mount();
+  assert.equal(reopened.current(), 'parse');
+  forward.click();
+  assert.equal(reopened.current(), 'write');
+  nodes.delete('parse');
+  back.click();
+  assert.equal(reopened.current(), 'entry', 'stale node IDs are skipped');
+  reopened.record('log');
+  assert.equal(forward.disabled, true, 'following a different node ends the forward branch');
+  assert.deepEqual(visited, ['parse', 'write', 'entry']);
+  location.pathname = '/another-capture/graph.html';
+  assert.equal(mount().current(), undefined);
+});
+
+test('automatic findings respect the saved setting and discard results after switching off', async () => {
+  const start = html.indexOf('function mountQualityReview(');
+  const end = html.indexOf('var MEASUREMENT_HEAT', start);
+  assert.ok(start > 0 && end > start);
+  const controls = new Map();
+  const timer = new Map();
+  let stored = 'false', next = 0, runs = 0, complete;
+  const context = {
+    document: { getElementById(id) {
+      if (!controls.has(id)) controls.set(id, {
+        addEventListener(_, listener) { this.change = listener; },
+        setAttribute(name, value) { this[name] = value; },
+        replaceChildren() {}
+      });
+      return controls.get(id);
+    } },
+    localStorage: { getItem: () => stored, setItem(_, value) { stored = value; } },
+    setTimeout(fn) { timer.set(++next, fn); return next; },
+    clearTimeout(id) { timer.delete(id); },
+    UIAPI: null
+  };
+  vm.runInNewContext(html.slice(start, end), context);
+  const ui = context.mountQualityReview(() => {
+    runs++;
+    return new Promise(resolve => { complete = resolve; });
+  }, () => {});
+  const toggle = controls.get('quality-automatic'), status = controls.get('quality-status');
+  ui.ready();
+  assert.equal(toggle.checked, false);
+  assert.equal(timer.size, 0);
+  toggle.checked = true; toggle.change();
+  assert.equal(stored, 'true');
+  timer.get(next)();
+  assert.equal(runs, 1);
+  toggle.checked = false; toggle.change();
+  assert.equal(stored, 'false');
+  complete({ procedures: 1, findings: [], otherRecursion: [] });
+  await Promise.resolve();
+  assert.equal(status.textContent, 'Automatic checks are off.');
+  assert.equal(controls.get('quality-badge').hidden, true);
+  toggle.checked = true; toggle.change();
+  timer.get(next)();
+  complete({ procedures: 1, findings: [], otherRecursion: [], skipped: { tests: 2, benchmarks: 1 } });
+  await Promise.resolve();
+  assert.equal(status.textContent, '0 alerts · 0 warnings · 1 captured body reviewed · Skipped 2 test bodies and 1 benchmark body');
+});
+
+test('request destinations sort by minimum captured call steps across branches and cycles', () => {
+  const start = html.indexOf('function requestPathDistances(');
+  const end = html.indexOf('function mountRequestPaths(', start);
+  assert.ok(start > 0 && end > start);
+  const context = {};
+  vm.runInNewContext(html.slice(start, end), context);
+  const graph = new Map([['root', ['a', 'b']], ['a', ['b', 'c']], ['b', ['c']], ['c', ['root', 'd']]]);
+  const distances = context.requestPathDistances('root', graph);
+  assert.deepEqual(Array.from(distances, ([path, steps]) => [path, steps]), [['a', 1], ['b', 1], ['c', 2], ['d', 3]]);
+  const paths = Array.from(distances, ([path, steps]) => ({ fn: { path, label: path }, steps }));
+  const sort = order => Array.from(context.requestPathOrder(paths, order), route => route.fn.path);
+  assert.deepEqual(sort('most'), ['d', 'c', 'a', 'b']);
+  assert.deepEqual(sort('fewest'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(sort('name'), ['a', 'b', 'c', 'd']);
+});
+
+test('tools keep the full filtered map until they have graph evidence', () => {
   const begin = html.indexOf('var FIELD_PANEL =');
   const end = html.indexOf('function mountSidebarNavigation(', begin);
   assert.ok(begin >= 0 && end > begin);
@@ -155,16 +311,25 @@ test('each analysis tab intersects its data scope with the current graph filters
     boundary: { kind: 'boundary' },
     type: { kind: 'struct', source_file: 'app.rs' }
   } };
-  assert.equal(Object.keys(context.FIELD_PANELS).length, 12);
+  assert.equal(Object.keys(context.FIELD_PANELS).length, 13);
   const base = new Set(['app', 'dep', 'run', 'helper', 'type']);
   const scope = (panel, evidence) => context.fieldScope(graph, panel, evidence, base);
   assert.equal(scope('graph-panel'), null);
-  assert.deepEqual(Array.from(scope('advisory-panel').visible), ['app', 'dep']);
-  assert.deepEqual(Array.from(scope('comments-panel').visible), ['run', 'type']);
-  assert.deepEqual(Array.from(scope('call-paths-panel').visible), ['run', 'helper']);
-  assert.deepEqual(Array.from(scope('ordered-path-panel').visible), ['run']);
+  for (const panel of Object.keys(context.FIELD_PANELS)) assert.equal(scope(panel), null);
+  assert.equal(scope('call-paths-panel', { nodes: new Set() }), null);
   assert.deepEqual(Array.from(scope('advisory-panel', { nodes: new Set(['package:dependency']) }).visible), ['dep']);
   assert.deepEqual(Array.from(scope('comments-panel', { nodes: new Set(['type']) }).visible), ['type']);
+  context.FIELD_SCOPE = scope('comments-panel', {
+    nodes: new Set(['type', 'run']),
+    selection: { nodes: new Set(['type']), label: 'Selected comment source', pairs: new Set() }
+  });
+  assert.equal(context.FIELD_SCOPE.context, true);
+  assert.equal(context.FIELD_SCOPE.selected, true);
+  assert.deepEqual(Array.from(context.FIELD_SCOPE.visible), ['type']);
+  const ambient = { source: 'run', target: 'helper', cat: 'call' };
+  assert.ok(context.architectureLinkEnabled(ambient), 'evidence keeps ambient edges visible');
+  assert.ok(!context.evidenceLinkMatches(context.FIELD_SCOPE, ambient, ambient.cat), 'ambient edges are outside the highlight');
+  assert.equal(context.MAP_CONTEXT_OPACITY, 0.2);
   context.FIELD_SCOPE = scope('call-paths-panel', {
     nodes: new Set(['app::run', 'helper::monomorphized', 'boundary']),
     pairs: new Set(['run\thelper'])
@@ -177,13 +342,94 @@ test('each analysis tab intersects its data scope with the current graph filters
   assert.ok(!context.architectureLinkEnabled({ source: 'run', target: 'helper', cat: 'call' }));
   assert.deepEqual(Array.from(base), ['app', 'dep', 'run', 'helper', 'type']);
   let activations = 0;
-  Object.assign(context, { G: null, ARCH_ACTIVE: false, applyTreeVisibility() {},
+  Object.assign(context, { G: null, UIAPI: null, ARCH_ACTIVE: false, applyTreeVisibility() {},
     FLOW_UI: { activateArchitecture() { activations++; } } });
   context.showFieldPanel('comments-panel');
   assert.equal(activations, 0, 'early tabs do not start a second graph load');
   context.G = graph;
   context.showFieldPanel('comments-panel');
   assert.equal(activations, 1, 'reselecting a tab returns to Field from a drilldown');
+});
+
+test('Git diff preserves both revision paths, line numbers and both versions on the map', () => {
+  const start = html.indexOf('function gitWorkspacePath(');
+  const end = html.indexOf('function renderGitPatch(', start);
+  const context = { linkSourceId: link => link.source, linkTargetId: link => link.target, relCat: () => 'call' };
+  vm.runInNewContext(html.slice(start, end), context);
+  const files = [
+    { status: 'renamed', before: 'workspace/src/old.rs', after: 'workspace/src/new.rs' },
+    { status: 'deleted', before: 'workspace/src/deleted.rs', after: null },
+    { status: 'added', before: null, after: 'workspace/src/added.rs' },
+    { status: 'modified', before: 'other/src/new.rs', after: 'other/src/new.rs' }
+  ];
+  const workspacePath = 'workspace';
+  const paths = side => Array.from(context.gitWorkspaceFiles({ workspacePath, side, files }).keys());
+  assert.deepEqual(paths('base'), ['src/old.rs', 'src/deleted.rs']);
+  assert.deepEqual(paths('head'), ['src/new.rs', 'src/added.rs']);
+  const tree = context.gitChangedTree(files, 'old.rs');
+  assert.equal(tree.get('workspace/').children.get('src/').children.get('new.rs').index, 0);
+  const rows = context.gitDiffRows("--- a/old.rs\n+++ b/new.rs\n@@ -2,2 +3,3 @@\n line\n-old\n+new\n+last\n");
+  assert.deepEqual(Array.from(rows, row => [row.kind, row.before, row.after]), [
+    ['hunk', undefined, undefined], ['context', 2, 3], ['removed', 3, undefined],
+    ['added', undefined, 4], ['added', undefined, 5]
+  ]);
+  const nodes = [{ id: 'caller' }, { id: 'changed', label: 'new' }, { id: 'callee' }];
+  const links = [
+    { source: 'caller', target: 'changed', rel: 'calls' },
+    { source: 'changed', target: 'callee', rel: 'calls' },
+    { source: 'caller', target: 'callee', rel: 'calls' }
+  ];
+  const delta = {
+    currentNodes: [{ id: 'changed', file: 0 }],
+    peerNodes: [{ node: { id: 'changed', label: 'old', attributes: { kind: 'function' } }, file: 0 }],
+    currentEdges: [],
+    peerEdges: [
+      { source: 'caller', target: 'changed', relation: 'calls', changed: false },
+      { source: 'changed', target: 'callee', relation: 'calls', changed: false }
+    ]
+  };
+  const overlay = context.gitOverlay(nodes, links, { side: 'head', delta });
+  assert.deepEqual(Array.from(overlay.nodes, node => [node.id, node.gitStatus]), [
+    ['caller', undefined], ['changed', 'added'], ['callee', undefined], ['@git-peer:changed', 'removed']
+  ]);
+  assert.deepEqual(Array.from(overlay.links, link => [link.source, link.target, link.gitStatus]), [
+    ['caller', 'changed', 'added'],
+    ['changed', 'callee', 'added'],
+    ['caller', 'callee', undefined],
+    ['caller', '@git-peer:changed', 'removed'],
+    ['@git-peer:changed', 'callee', 'removed']
+  ]);
+  const base = context.gitOverlay(nodes, links, { side: 'base', delta });
+  assert.deepEqual(Array.from(base.links, link => link.gitStatus), ['removed', 'removed', undefined, 'added', 'added']);
+  assert.equal(context.gitChangeColor('removed', 0), '#ff7b72');
+  context.GIT_CHANGE_SELECTION = 1;
+  assert.equal(context.gitChangeColor('removed', 0), null);
+});
+
+test('the trace shown on the network map keeps ordered calls and unavailable targets', () => {
+  const start = html.indexOf('function tracePathSteps(');
+  const end = html.indexOf('function showMapTrace(', start);
+  const context = {};
+  vm.runInNewContext(html.slice(start, end), context);
+  const projection = {
+    aliases: new Map([['root', 'node-root'], ['helper', 'node-helper']]),
+    boundaryCallsites: new Map([['missing-site', 'boundary-node']]),
+    byId: new Map([
+      ['node-helper', { label: 'helper' }],
+      ['boundary-node', { label: 'External function' }]
+    ])
+  };
+  const steps = context.tracePathSteps({ events: [
+    { type: 'enter', function: 'root' },
+    { type: 'call', function: 'root', callee: 'helper', source_file: 'src/lib.rs', source_location: 10 },
+    { type: 'branch', function: 'helper' },
+    { type: 'tail_call', function: 'helper', callee: 'missing', callsiteId: 'missing-site' }
+  ] }, null, projection);
+  assert.deepEqual(Array.from(steps, step => [step.from, step.id, step.label, step.line]), [
+    [undefined, 'node-root', 'root', undefined],
+    ['node-root', 'node-helper', 'helper', 10],
+    ['node-helper', 'boundary-node', 'External function', undefined]
+  ]);
 });
 
 for (const external of [false, true]) test(`Architecture bootstrap uses ${external ? 'the worker URL' : 'inline data'}`, () => {
@@ -197,6 +443,7 @@ for (const external of [false, true]) test(`Architecture bootstrap uses ${extern
     location: { protocol: 'http:', href: 'http://localhost/graph.html' },
     URL,
     Worker: function () {},
+    showCaptureCoverage(data) { actions.push('coverage:' + data.nodes.length); },
     setSupplyCatalog(data) { actions.push('catalog:' + data.nodes.length); },
     setupFlowUI(capture, ready, workerSource) {
       assert.equal(typeof ready, 'function');
@@ -214,14 +461,14 @@ for (const external of [false, true]) test(`Architecture bootstrap uses ${extern
   vm.runInContext('"use strict";\nvar G = null, ARCH_FIELD_G = null, FLOW_UI = null, ARCH_ACTIVE = false;\n' +
     html.slice(begin, end), context);
   return Promise.resolve().then(() => {
-    assert.deepEqual(actions, [...(external ? ['worker'] : []), 'catalog:1', 'build:1', 'seed:1', 'activate']);
+    assert.deepEqual(actions, [...(external ? ['worker'] : []), 'coverage:1', 'catalog:1', 'build:1', 'seed:1', 'activate']);
     assert.equal(requests.length, 0);
     assert.equal(context.G, context.ARCH_FIELD_G);
     assert.equal(context.G.nodes[0].id, 'fresh');
   });
 });
 
-test('worker transport preserves Field topology and native evidence counts', () => {
+test('worker transport preserves Field topology, source previews and native evidence counts', () => {
   const { context } = harness();
   const nodes = [
     { id: 'method', label: 'method', source_file: 'src/lib.rs', source_location: 10,
@@ -232,9 +479,15 @@ test('worker transport preserves Field topology and native evidence counts', () 
   ];
   const edges = [{ source: 'body', target: 'native', relation: 'native_calls', weight: 1 },
     { source: 'method', target: 'outside-capture', relation: 'uses' }];
-  const packed = context.displayCapture({ nodes, edges });
+  const capture_coverage = { items: "complete", references: "partial", references_produced: true };
+  const source_previews = { 'src/lib.rs': 'fn new() {}' };
+  const peer_source_previews = { 'src/lib.rs': 'fn old() {}' };
+  const packed = context.displayCapture({ nodes, edges, capture_coverage, source_previews, peer_source_previews });
   assert.equal(packed.edges.byteLength, edges.length * 3 * 4);
   const result = context.expandDisplayCapture(packed);
+  assert.deepEqual(result.capture_coverage, capture_coverage);
+  assert.deepEqual(result.source_previews, source_previews);
+  assert.deepEqual(result.peer_source_previews, peer_source_previews);
   assert.deepEqual(Array.from(result.nodes, n => n.id), nodes.map(n => n.id));
   assert.deepEqual({ ...result.nodes[0].attributes }, nodes[0].attributes);
   assert.equal(result.nodes[1].attributes.symbol_id, 'method');
@@ -300,7 +553,10 @@ test('the execution worker loads the capture once and posts Architecture before 
       },
       applyModelTargets() {}
     },
-    ExecutionModel: { build: () => model },
+    ExecutionModel: { build: () => model, reviewQuality(value) {
+      assert.equal(value, model, 'quality review uses the full worker model');
+      return { procedures: 1, groups: [] };
+    } },
     ExecutionModelView: { layout: model => model },
     AnalysisEvidence: { create(data, options) {
       assert.equal(data, graph);
@@ -332,6 +588,12 @@ test('the execution worker loads the capture once and posts Architecture before 
   await context.self.onmessage({ data: { type: 'statechart_request', generation: 1 } });
   assert.equal(messages[2].type, 'statechart_ready');
   assert.equal(messages[2].statechart, model);
+  await context.self.onmessage({ data: { type: 'quality_review', generation: 0 } });
+  assert.equal(messages.length, 3);
+  await context.self.onmessage({ data: { type: 'quality_review', generation: 1, requestId: 9 } });
+  assert.equal(messages[3].type, 'quality_result');
+  assert.equal(messages[3].requestId, 9);
+  assert.equal(messages[3].result.procedures, 1);
 });
 
 test('flow view starts a single transfer and replays queued actions against complete data', () => {

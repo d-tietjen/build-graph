@@ -67,7 +67,11 @@ const raw = { nodes: [
   item('fakeStd', 'function', 'std', null, 'src/std.rs'),
   item('sysrootBoundary', 'function', 'core', null, null,
     { language: 'rust', native_artifact: '/toolchain/lib/rustlib/target/lib/libcore.rmeta' })
-], edges: [] };
+], edges: [
+  { source: 'appCrate', target: 'depCrate', relation: 'depends_on' },
+  { source: 'depCrate', target: 'leafCrate', relation: 'depends_on' },
+  { source: 'appRich', target: 'depFn', relation: 'calls' }
+] };
 raw.nodes[0].attributes.capture_summary = JSON.stringify({
   policy: 'workspace_and_compiler_reachable_dependencies',
   scopes: [{ capture_scope: 'workspace', captured: 10, validated: 9, imported: 7 }]
@@ -123,6 +127,7 @@ function domNode(tagName) {
   const node = { tagName, children: [], listeners: {}, style: {}, className: '', textContent: '', value: '',
     attributes: {}, classList: { toggle(name, on) { this[name] = on; } },
     appendChild(child) { this.children.push(child); },
+    focus() { this.focused = true; },
     addEventListener(name, fn) { this.listeners[name] = fn; },
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name]; },
@@ -131,8 +136,7 @@ function domNode(tagName) {
     set(value) { this.markup = value; this.children = []; } });
   return node;
 }
-const sidebar = Object.fromEntries(['cratelist', 'kindlist', 'search', 'edgekey',
-  'architecture-controls'].map(id => [id, domNode()]));
+const sidebar = Object.fromEntries(['cratelist', 'kindlist', 'connectionlist', 'search'].map(id => [id, domNode()]));
 const sideContext = { G: graph, UIAPI: null, ARCH_FOCUS_ID: null, Map, Set,
   ARCH_ORGANIZATION: 'field', ARCH_FUNCTION_LAYOUT: 'network',
   KIND_COLORS: { function: '#fff' }, DEFAULT_COLOR: '#fff',
@@ -140,37 +144,24 @@ const sideContext = { G: graph, UIAPI: null, ARCH_FOCUS_ID: null, Map, Set,
     contains: '#fff', use: '#fff', impl: '#fff', struct: '#fff' },
   document: { createElement: domNode, getElementById(id) { return sidebar[id]; },
     querySelectorAll(selector) {
-      const box = selector.includes('cratelist') ? sidebar.cratelist : sidebar.kindlist;
+      const box = selector.includes('cratelist') ? sourceRows() : sidebar.kindlist;
       return box.children.filter(node => node.className.includes('row'));
     } },
-  treeIcon() { return ''; }, hideDetail() {}, refreshFunctionFocus() {}
+  relCat: context.relCat, treeIcon() { return ''; }, hideDetail() {}, refreshFunctionFocus() {}
 };
 vm.runInNewContext(between('var ARCH_TREE_OVERRIDES =', 'var DETAIL_ID = null;') +
   between('function switchArchitectureOrganization(value, force) {', 'function linkSourceId(l)') +
   between('function mountUI(api) {', '// ---- node detail panel'), sideContext);
-let selection = null, visibleIds = null, isolated = false;
+let selection = null, visibleIds = null, isolated = false, connectionRedraws = 0;
 const sideApi = { select(ids) { selection = Array.from(ids); }, clear() { selection = null; },
   setTreeVisibility(ids) { visibleIds = new Set(ids); }, setIsolation(value) { isolated = value; },
-  setConnectionVisibility() {} };
+  setConnectionVisibility() { connectionRedraws++; } };
 sideContext.mountUI(sideApi);
 const canonical = sideContext.G;
-function controls() { return sidebar['architecture-controls']; }
-function controlSelect(label) { return controls().children.find(node => node.tagName === 'select' &&
-  node.getAttribute('aria-label') === label); }
-assert.ok(controlSelect('Architecture preset') && controlSelect('Architecture layout'),
-  'Preset and Layout are named native controls in the sidebar');
-assert.equal(controls().children.filter(node => node.tagName === 'details').length, 2,
-  'node and connection settings are collapsed below the folder tree controls');
-controlSelect('Architecture preset').value = 'function';
-controlSelect('Architecture preset').listeners.change();
-assert.equal(sideContext.G, canonical, 'preset keeps one canonical graph object');
-assert.ok(!visibleIds.has('appModule') && visibleIds.has('depFn') && visibleIds.has('sysrootBoundary'),
-  'Function preset is a visibility mask and keeps dependency/sysroot functions');
-controlSelect('Architecture preset').value = 'field';
-controlSelect('Architecture preset').listeners.change();
 assert.equal(sideContext.G, canonical);
-assert.ok(visibleIds.has('appModule'), 'Field preset restores structural nodes');
-function row(key) { return sidebar.cratelist.children.find(node => node.getAttribute('data-v') === key); }
+assert.ok(visibleIds.has('appModule'), 'the Field includes structural nodes by default');
+function sourceRows() { return sidebar.cratelist.children.find(node => node.className === 'source-tree-rows'); }
+function row(key) { return sourceRows().children.find(node => node.getAttribute('data-v') === key); }
 function eye(key) { return row(key).children.find(node => node.className.startsWith('tree-eye')); }
 function action(label) { return sidebar.cratelist.children[1].children.find(node => node.textContent === label); }
 assert.ok(row('package:B') && row('package:C') && row('native:libcrypto.so'));
@@ -194,9 +185,30 @@ assert.equal(isolated, true);
 sideContext.switchArchitectureOrganization('field');
 assert.equal(row('package:B').classList.sel, true, 'source focus survives a return to Field');
 const kindRow = sidebar.kindlist.children.find(node => node.getAttribute('data-v') === 'function');
-kindRow.listeners.click();
+kindRow.children[0].listeners.click();
 assert.deepEqual(selection.sort(), Array.from(graph.idsByKind.function).sort(),
-  'existing kind filter remains available in the same sidebar');
+  'selecting a kind still highlights its nodes');
+const kindEye = kindRow.children[1];
+const clickEye = button => button.listeners.click({ stopPropagation() {} });
+clickEye(kindEye);
+assert.ok(graph.idsByKind.function.every(id => !visibleIds.has(id)), 'the kind eye hides matching nodes');
+assert.equal(kindEye.getAttribute('aria-pressed'), 'false');
+clickEye(kindEye);
+assert.ok(graph.idsByKind.function.every(id => visibleIds.has(id)), 'the kind eye restores matching nodes');
+
+const dependencyRow = sidebar.connectionlist.children.find(node => node.getAttribute('data-v') === 'dependency');
+const dependencyLinks = graph.links.filter(link => link.cat === 'dependency');
+assert.equal(dependencyRow.children[0].children[2].textContent, String(dependencyLinks.length));
+const connectionEye = dependencyRow.children[1];
+clickEye(connectionEye);
+assert.equal(connectionEye.getAttribute('aria-pressed'), 'false');
+assert.ok(!sideContext.architectureLinkEnabled(dependencyLinks[0]), 'the connection eye hides its edge category');
+assert.ok(sideContext.architectureLinkEnabled(graph.links.find(link => link.cat === 'call')),
+  'other connection categories stay visible');
+assert.ok(visibleIds.has('appModule'), 'changing connections leaves node visibility intact');
+clickEye(connectionEye);
+assert.ok(sideContext.architectureLinkEnabled(dependencyLinks[0]), 'the connection eye restores its edge category');
+assert.equal(connectionRedraws, 2);
 
 action('Hide all').listeners.click();
 assert.equal(selection, null, 'Hide all clears source/kind focus');

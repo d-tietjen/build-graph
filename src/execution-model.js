@@ -114,9 +114,7 @@
   function source(node) {
     return { source_file: node.source_file || null, source_location: node.source_location || null };
   }
-  function disconnectedRoots(procedures, calls, application) {
-    // One representative of each source SCC covers an isolated recursion
-    // region that a simple zero-indegree search would omit.
+  function callComponents(procedures, calls) {
     var ids = procedures.map(function (p) { return p.id; }).sort();
     var next = new Map(ids.map(function (id) { return [id, []]; }));
     var prev = new Map(ids.map(function (id) { return [id, []]; }));
@@ -148,6 +146,11 @@
       }
       members.push(group.sort());
     });
+    return { members: members, component: component, next: next };
+  }
+  function disconnectedRoots(procedures, calls, application) {
+    // One representative of each source component also covers isolated recursion.
+    var { members, component, next } = callComponents(procedures, calls);
     var incoming = new Set();
     next.forEach(function (children, id) { children.forEach(function (child) {
       if (component.get(id) !== component.get(child)) incoming.add(component.get(child));
@@ -155,6 +158,170 @@
     var app = new Set(application);
     return members.filter(function (group, index) { return !incoming.has(index) && !group.some(function (id) { return app.has(id); }); })
       .map(function (group) { return group[0]; }).sort();
+  }
+  function reviewControlFlow(model, excluded = new Set()) {
+    var nodes = new Map(model.nodes.map(function (node) { return [node.id, node]; }));
+    var procedures = new Map(model.procedures.map(function (procedure) { return [procedure.id, procedure]; }));
+    var successors = new Map(model.nodes.map(function (node) { return [node.id, []]; }));
+    model.edges.forEach(function (edge) {
+      if (edge.kind === 'normal' || edge.kind === 'return' ||
+          edge.kind === 'continuation' && edge.action === 'normal') successors.get(edge.from).push(edge.to);
+    });
+    model.calls.forEach(function (call) {
+      if (call.tail) successors.get(call.from).push(procedures.get(call.procedure).normalExit);
+    });
+    function reachable(entry, barriers) {
+      var seen = new Set(), pending = [entry];
+      while (pending.length) {
+        var id = pending.pop();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (barriers && barriers.has(id)) continue;
+        successors.get(id).forEach(function (target) { pending.push(target); });
+      }
+      return seen;
+    }
+    var normalPaths = new Map();
+    model.procedures.forEach(function (procedure) {
+      if (!excluded.has(procedure.id)) normalPaths.set(procedure.id, reachable(procedure.entry));
+    });
+    return { nodes: nodes, procedures: procedures, successors: successors, reachable: reachable, normalPaths: normalPaths };
+  }
+  function recursionReview(model, flow, excluded = new Set()) {
+    var { nodes, procedures, normalPaths, reachable } = flow || reviewControlFlow(model);
+    var direct = model.calls.filter(function (call) {
+      return (call.directKey || call.calleeId) && !call.unknown && call.callbackParameter === null &&
+        (call.resolution === 'idMatched' || call.resolution === 'pathMatched') &&
+        call.targets.length === 1 && !excluded.has(call.procedure) && !excluded.has(call.targets[0]) &&
+        normalPaths.get(call.procedure).has(call.from);
+    });
+    var eligible = model.procedures.filter(function (procedure) { return !excluded.has(procedure.id); });
+    var { members, component } = callComponents(eligible, direct);
+    var internal = members.map(function () { return []; });
+    direct.forEach(function (call) {
+      var index = component.get(call.procedure);
+      if (index === component.get(call.targets[0])) internal[index].push(call);
+    });
+    var workspace = model.procedures.some(function (procedure) { return procedure.capture_scope === 'workspace'; });
+    var groups = [];
+    members.forEach(function (ids, index) {
+      var calls = internal[index];
+      if (!calls.length || workspace && !ids.some(function (id) {
+        return procedures.get(id).capture_scope === 'workspace';
+      })) return;
+      var barriers = new Map(ids.map(function (id) { return [id, new Set()]; }));
+      calls.forEach(function (call) { barriers.get(call.procedure).add(call.from); });
+      var requiresRecursion = ids.every(function (id) {
+        var procedure = procedures.get(id);
+        return normalPaths.get(id).has(procedure.normalExit) &&
+          !reachable(procedure.entry, barriers.get(id)).has(procedure.normalExit);
+      });
+      groups.push({ members: ids, requiresRecursion: requiresRecursion, calls: calls.map(function (call) {
+        var node = nodes.get(call.from);
+        return { caller: call.procedure, target: call.targets[0], file: node.source_file, line: node.source_location };
+      }) });
+    });
+    groups.sort(function (a, b) {
+      return Number(b.requiresRecursion) - Number(a.requiresRecursion) || a.members[0].localeCompare(b.members[0]);
+    });
+    return { procedures: eligible.length, workspace: workspace, groups: groups };
+  }
+  function reviewQuality(model) {
+    var excluded = new Set(), skipped = { tests: 0, benchmarks: 0 };
+    model.procedures.forEach(function (procedure) {
+      if (procedure.development_target === 'test') skipped.tests++;
+      else if (procedure.development_target === 'benchmark') skipped.benchmarks++;
+      else return;
+      excluded.add(procedure.id);
+    });
+    var flow = reviewControlFlow(model, excluded);
+    var recursion = recursionReview(model, flow, excluded);
+    var findings = recursion.groups.filter(function (group) { return group.requiresRecursion; }).map(function (group) {
+      return { level: 'warning', title: 'Recursive group with no alternate normal return',
+        members: group.members, calls: group.calls };
+    });
+    // Use the compiler's callee identity and the absent return continuation.
+    // An ordinary assertion, an indirect target, or a same-name function is insufficient.
+    var fatalTargets = new Map([
+      ['core::panicking::panic', 'core'], ['core::panicking::panic_fmt', 'core'],
+      ['std::rt::panic_fmt', 'core'], ['core::panicking::panic_nounwind', 'core'],
+      ['std::process::abort', 'std']
+    ]);
+    var sites = new Map(), formatting = new Set();
+    model.calls.forEach(function (call) {
+      if (excluded.has(call.procedure)) return;
+      var callee = call.targets.length === 1 && flow.procedures.get(call.targets[0]);
+      // Literal panic formatting in some toolchains is a separate direct
+      // core call. Accept it only with the exact captured returning body.
+      if (call.resolution === 'idMatched' && !call.unknown && call.calleeCrate === 'core' &&
+          call.calleeId && call.calleeId === callee?.function_id && callee.capture_scope === 'toolchain_metadata' &&
+          /^(?:core|std)::fmt::Arguments(?:::<[^>]+>)?::(?:from_str|new_const)$/.test(callee.display_path) &&
+          flow.nodes.get(callee.entry)?.kind === 'return') formatting.add(call.from);
+      var procedure = flow.procedures.get(call.procedure);
+      if (recursion.workspace && procedure.capture_scope !== 'workspace' ||
+          !call.calleeId || call.idMismatch || call.nativeCall || call.tail || call.normal.length ||
+          fatalTargets.get(call.directKey) !== call.calleeCrate || !fatalTargets.has(call.directKey) ||
+          !flow.normalPaths.get(call.procedure).has(call.from)) return;
+      var toolchainCall = callee?.capture_scope === 'toolchain_metadata' ||
+        /[\\/]rustlib[\\/][^\\/]+[\\/]lib[\\/]lib(?:core|std)-[a-f0-9]+\.(?:rmeta|rlib|so|dylib|dll)$/i.test(call.calleeArtifact || '');
+      if (!toolchainCall) return;
+      if (!sites.has(procedure.id)) sites.set(procedure.id, []);
+      sites.get(procedure.id).push(call);
+    });
+    sites.forEach(function (calls, procedureId) {
+      var procedure = flow.procedures.get(procedureId);
+      var required = new Set(calls.map(function (call) { return call.from; }));
+      var pending = Array.from(required), parents = new Map(), remaining = new Map();
+      // Only propagate through compiler-recorded control branches whose
+      // every successor must fail. Calls, loops with no exit and opaque
+      // operations can prevent reaching a recorded panic.
+      flow.normalPaths.get(procedureId).forEach(function (id) {
+        if (!['goto', 'branch'].includes(flow.nodes.get(id).kind) && !formatting.has(id)) return;
+        var next = flow.successors.get(id);
+        remaining.set(id, next.length);
+        next.forEach(function (target) {
+          if (!parents.has(target)) parents.set(target, []);
+          parents.get(target).push(id);
+        });
+      });
+      for (var i = 0; i < pending.length; i++) {
+        (parents.get(pending[i]) || []).forEach(function (id) {
+          remaining.set(id, remaining.get(id) - 1);
+          if (remaining.get(id) === 0 && !required.has(id)) {
+            required.add(id); pending.push(id);
+          }
+        });
+      }
+      var alwaysFails = !model.coverage?.errors?.length && required.has(procedure.entry);
+      findings.push({ level: alwaysFails ? 'alert' : 'warning',
+        title: alwaysFails ? 'Every recorded branch panics or aborts' : 'Reachable panic or abort',
+        members: [procedureId], calls: calls.map(function (call) {
+          var node = flow.nodes.get(call.from);
+          var macroSpan = /[\\/]library[\\/]core[\\/]src[\\/]panic\.rs$/.test(node.source_file || '');
+          var functionSource = procedure.source_file && (!node.source_file || macroSpan);
+          return { caller: procedureId, target: call.directKey, callsite: call.id,
+            file: functionSource ? procedure.source_file : node.source_file,
+            line: functionSource ? procedure.source_location : node.source_location,
+            sourceKind: functionSource ? 'function' : 'callsite' };
+        }) });
+    });
+    findings.sort(function (a, b) {
+      return a.level.localeCompare(b.level) || a.members[0].localeCompare(b.members[0]) || a.title.localeCompare(b.title);
+    });
+    return { findings: findings, procedures: recursion.procedures, workspace: recursion.workspace, skipped: skipped,
+      otherRecursion: recursion.groups.filter(function (group) { return !group.requiresRecursion; }) };
+  }
+  function developmentTarget(attributes) {
+    function read(value) {
+      if (typeof value !== 'string') return value;
+      try { return JSON.parse(value); } catch (_) { return null; }
+    }
+    var kinds = read(attributes.target_kind);
+    if (Array.isArray(kinds)) {
+      if (kinds.includes('bench')) return 'benchmark';
+      if (kinds.includes('test')) return 'test';
+    }
+    return read(attributes.build_context)?.test === true ? 'test' : null;
   }
   function possibleCallbackTargets(procedures, calls) {
     // This union is for the unpinned diagram only. Analyze retains the
@@ -301,6 +468,7 @@
         symbol_id: node.attributes.symbol_id || null, function_id: flow.function_id || null,
         crate: node.attributes.crate || null, package_id: node.attributes.package_id || null,
         capture_scope: node.attributes.capture_scope || null,
+        development_target: developmentTarget(node.attributes),
         display_path: node.attributes.display_path || id, language: "rust",
         body_status: "captured_mir" };
       procedures.push(procedure); procById.set(id, procedure);
@@ -1053,5 +1221,6 @@
         work: work, states: stateCount, limits: limits, timeoutMs: query.timeoutMs || 2000 } };
   }
 
-  return { build: build, analyze: analyze, analyzeOrdered: analyzeOrdered, disconnectedRoots: disconnectedRoots };
+  return { build: build, analyze: analyze, analyzeOrdered: analyzeOrdered, disconnectedRoots: disconnectedRoots,
+    recursionReview: recursionReview, reviewQuality: reviewQuality };
 });
