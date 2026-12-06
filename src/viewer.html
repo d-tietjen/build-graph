@@ -30,6 +30,10 @@
   #sidebar-tabs button { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px;
     padding: 6px 8px; text-align: left; line-height: 1.25; font: inherit;
     color: #b4c0cf; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+  #sidebar-tabs button[hidden] { display: none; }
+  .nav-section { margin: 9px 0 0; padding: 8px 8px 0; border-top: 1px solid #2b3541;
+    color: #9facbd; font-size: 11px; font-weight: 650; }
+  #sidebar-nav.is-collapsed .nav-section { padding: 0; }
   #sidebar-nav.is-collapsed #sidebar-tabs { gap: 7px; padding: 9px 5px; }
   #sidebar-nav.is-collapsed .nav-label { display: none; }
   #sidebar-nav.is-collapsed #sidebar-tabs button { justify-content: center; padding: 4px; }
@@ -38,6 +42,7 @@
     #sidebar-tabs { gap: 7px; padding: 9px 5px; }
     #sidebar-nav .sidebar-footer { display: none; }
     .nav-label { display: none; }
+    .nav-section { padding: 0; }
     #sidebar-tabs button { justify-content: center; padding: 4px; }
   }
   #sidebar-tabs button:hover { background: #1b2532; color: #e6edf3; }
@@ -53,6 +58,9 @@
   #graph-intro .dock-heading { margin-bottom: 6px; }
   .sidebar-lead { margin: 0 0 14px; color: #b4c1d0; line-height: 1.5; }
   #field-scope { margin: 0 0 10px; padding: 7px 9px; border-left: 2px solid #5789be; background: #141e2b; }
+  #field-scope .sidebar-actions { margin: 6px 0 0; }
+  #field-scope button { padding: 3px 7px; border: 1px solid #3a516a; border-radius: 4px;
+    background: #1b2c40; color: #d7e5f4; cursor: pointer; font: inherit; }
   .analysis-panel { overflow-wrap: anywhere; }
   .sidebar-field { display: grid; gap: 4px; margin: 0 0 10px; color: #dce5ee; }
   .sidebar-field[hidden] { display: none; }
@@ -395,7 +403,12 @@
       <button id="sidebar-graph" type="button" role="tab" aria-label="Network map" aria-controls="graph-panel" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 7 4m-7 8 7-4M6 9v6"/><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/></svg><span class="nav-label">Network map</span></button>
       <button id="sidebar-paths" type="button" role="tab" aria-label="Paths" aria-controls="paths-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h7a4 4 0 0 1 0 8h-4a3 3 0 0 0 0 6h7"/></svg><span class="nav-label">Paths</span></button>
       <button id="sidebar-quality" type="button" role="tab" aria-label="Code quality" aria-controls="quality-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><span class="nav-label">Code quality</span><span id="quality-badge" aria-hidden="true" hidden></span></button>
-      <button id="sidebar-evidence" type="button" role="tab" aria-label="Evidence" aria-controls="evidence-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Zm2 5h10M7 13h7"/></svg><span class="nav-label">Evidence</span></button>
+      <div class="nav-section" aria-hidden="true"><span class="nav-label">Evidence</span></div>
+      <button id="sidebar-comments" type="button" role="tab" aria-label="Comments and documentation" aria-controls="comments-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Zm2 5h10M7 13h7"/></svg><span class="nav-label">Comments and docs</span></button>
+      <button id="sidebar-measurements" type="button" role="tab" aria-label="Performance measurements" aria-controls="measurements-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4m0 16h16M8 16v-4m5 4V8m5 8V4"/></svg><span class="nav-label">Performance</span></button>
+      <button id="sidebar-revision-comparison" type="button" role="tab" aria-label="Compare builds" aria-controls="revision-comparison-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15l-3-3m3 3-3 3M20 17H5l3-3m-3 3 3 3"/></svg><span class="nav-label">Compare builds</span></button>
+      <button id="sidebar-git-comparison" type="button" role="tab" aria-label="Git changes" aria-controls="git-comparison-panel" aria-selected="false" tabindex="-1" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10m12-10v2a5 5 0 0 1-5 5H6"/></svg><span class="nav-label">Git changes</span></button>
+      <button id="sidebar-advisory" type="button" role="tab" aria-label="Dependency advisories" aria-controls="advisory-panel" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 3v5c0 4-3 7-7 10-4-3-7-6-7-10V6l7-3Zm0 5v4m0 3h.01"/></svg><span class="nav-label">Dependency advisories</span></button>
     </div>
     <div class="sidebar-footer">
       <button class="sidebar-toggle" type="button" data-sidebar-toggle="navigation" aria-controls="sidebar-tabs" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -461,7 +474,13 @@
         </div>
       </div>
       <div id="inspector-tools" hidden>
-    <div id="field-scope" class="muted" aria-live="polite" hidden></div>
+    <div id="field-scope" class="muted" hidden>
+      <span id="field-scope-label" aria-live="polite"></span>
+      <div id="evidence-map-actions" class="sidebar-actions" hidden>
+        <button id="evidence-fit" type="button">Fit highlighted</button>
+        <button id="evidence-overview" type="button" hidden>Show all results</button>
+      </div>
+    </div>
     <div id="paths-tools" role="tabpanel" aria-labelledby="sidebar-paths" hidden>
       <label class="inspector-tools-menu sidebar-field"><span>Tool</span><select id="paths-tool" data-tool-menu>
         <option value="request-panel">Request path</option>
@@ -533,29 +552,21 @@
       <p class="sidebar-lead">Draft a local Rust test for a captured function. Choose a public function and give an example of its expected behavior. The result is generated code you can review and run separately.</p><div id="test-candidates-content"></div>
     </section>
     </div>
-    <div id="evidence-tools" role="tabpanel" aria-labelledby="sidebar-evidence" hidden>
-      <label class="inspector-tools-menu sidebar-field"><span>Tool</span><select id="evidence-tool" data-tool-menu>
-        <option value="comments-panel">Comments and documentation</option>
-        <option value="measurements-panel">Performance measurements</option>
-        <option value="revision-comparison-panel">Compare builds</option>
-        <option id="git-comparison-tool" value="git-comparison-panel" hidden disabled>Git changes</option>
-        <option value="advisory-panel">Dependency advisories</option>
-      </select></label>
-    <section id="comments-panel" class="analysis-panel" hidden>
+    <section id="comments-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-comments" hidden>
       <p class="sidebar-lead">Search captured comments and doc comments by keyword. Select a match to inspect the linked symbol or source file.</p><div id="comments-content"></div>
     </section>
-    <section id="measurements-panel" class="analysis-panel" hidden>
+    <section id="measurements-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-measurements" hidden>
       <p class="sidebar-lead">Load a benchmark or profile report to see where its measurements map onto the graph. Choose a dataset after import.</p><div id="measurements-content"></div>
     </section>
-    <section id="revision-comparison-panel" class="analysis-panel" hidden>
+    <section id="revision-comparison-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-revision-comparison" hidden>
       <p class="sidebar-lead">Compare the same queries across two builds. Start by exporting a snapshot of this build, or choose a saved snapshot to compare with this capture.</p><div id="revision-comparison-content"></div>
     </section>
-    <section id="git-comparison-panel" class="analysis-panel" hidden>
+    <section id="git-comparison-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-git-comparison" hidden>
       <p id="git-comparison-revisions" class="sidebar-lead"></p>
       <div class="git-key" aria-label="Map legend">
         <span style="--git-color:#56d364">Added / head</span>
         <span style="--git-color:#ff7b72">Removed / base</span>
-        <span id="git-context-key" style="--git-color:#626c78">Unchanged</span>
+        <span id="git-context-key" style="--git-color:#79c0ff">Unchanged · 20%</span>
       </div>
       <div class="sidebar-actions"><button id="git-clear-impact" type="button" hidden>Show all changes</button><a id="git-comparison-other"></a></div>
       <label class="sidebar-field"><span>Find a changed file</span><input id="git-change-search" type="search" autocomplete="off"></label>
@@ -567,10 +578,9 @@
         <div id="git-diff-lines" tabindex="0" aria-label="Unified Git diff"></div>
       </section>
     </section>
-    <section id="advisory-panel" class="analysis-panel" hidden>
+    <section id="advisory-panel" class="analysis-panel" role="tabpanel" aria-labelledby="sidebar-advisory" hidden>
       <p class="sidebar-lead">Check which dependencies in a saved advisory snapshot are present in this capture and which recorded calls reach them.</p><div id="advisory-content"></div>
     </section>
-    </div>
       </div>
       <section id="node-details-panel" aria-labelledby="node-details-title" hidden>
         <button id="node-details-close" type="button" aria-label="Close node details" title="Close node details">×</button>
@@ -650,9 +660,12 @@ function crateOf(n) { return (n.attributes && n.attributes.crate) || ""; }
 function sizeOf(k) { return k === "module" || k === "package" || k === "native_library" ? 2 : (k === "struct" || k === "enum" || k === "trait" || k === "union") ? 1.7 : (k === "method" || k === "field" || k === "variant") ? 0.8 : 1.3; }
 function architectureNodeColor(n) {
   if (typeof gitMapActive !== "undefined" && gitMapActive()) {
-    return gitChangeColor(n.gitStatus, n.gitFile) || "#626c78";
+    var gitColor = gitChangeColor(n.gitStatus, n.gitFile);
+    if (gitColor) return gitColor;
   }
-  if (typeof ENTRY_EFFECT_ACTIVE !== "undefined" && ENTRY_EFFECT_ACTIVE && !ENTRY_EFFECT_ACTIVE.nodes.has(n.id)) return "#30363d";
+  if (typeof ENTRY_EFFECT_ACTIVE !== "undefined" && ENTRY_EFFECT_ACTIVE &&
+      !(typeof FIELD_SCOPE !== "undefined" && FIELD_SCOPE && FIELD_SCOPE.context) &&
+      !ENTRY_EFFECT_ACTIVE.nodes.has(n.id)) return "#30363d";
   if (typeof MEASUREMENT_HEAT !== "undefined" && MEASUREMENT_HEAT &&
       (typeof SIDEBAR_NAV === "undefined" || !SIDEBAR_NAV || FIELD_PANEL === "measurements-panel") &&
       MEASUREMENT_HEAT.nodes.has(n.id)) return MEASUREMENT_HEAT.nodes.get(n.id);
@@ -792,8 +805,13 @@ function architectureLinkEnabled(link) {
   if (link.gitPeer && !gitMapActive()) return false;
   var category = link.cat || relCat(link.rel);
   if (ARCH_EDGE_FILTER && !ARCH_EDGE_FILTER.has(category)) return false;
-  return !FIELD_SCOPE || ((!FIELD_SCOPE.categories || FIELD_SCOPE.categories.has(category)) &&
-    (!FIELD_SCOPE.pairs || FIELD_SCOPE.pairs.has(linkSourceId(link) + "\t" + linkTargetId(link))));
+  return !FIELD_SCOPE || FIELD_SCOPE.context || evidenceLinkMatches(FIELD_SCOPE, link, category);
+}
+function evidenceLinkMatches(scope, link, category) {
+  var source = linkSourceId(link), target = linkTargetId(link);
+  return (!scope.context || scope.visible.has(source) && scope.visible.has(target)) &&
+    (!scope.categories || scope.categories.has(category)) &&
+    (!scope.pairs || scope.pairs.has(source + "\t" + target));
 }
 function architectureLinkDirected(link) {
   return ["call", "native_call", "boundary", "candidate", "reference", "trait_reference",
@@ -830,10 +848,14 @@ function applyTreeVisibility() {
     FIELD_SCOPE = fieldScope(G, FIELD_PANEL, FIELD_ROUTES.get(FIELD_PANEL) || FIELD_EVIDENCE.get(FIELD_PANEL), ARCH_VISIBLE_IDS);
     var status = document.getElementById("field-scope");
     status.hidden = !FIELD_SCOPE;
-    if (FIELD_SCOPE) {
-      ARCH_VISIBLE_IDS = FIELD_SCOPE.visible;
-      status.textContent = FIELD_SCOPE.label + " · " + ARCH_VISIBLE_IDS.size.toLocaleString() + " graph items in scope";
-    }
+    if (FIELD_SCOPE && !FIELD_SCOPE.context) ARCH_VISIBLE_IDS = FIELD_SCOPE.visible;
+    var actions = document.getElementById("evidence-map-actions");
+    actions.hidden = !FIELD_SCOPE || !FIELD_SCOPE.context;
+    if (!actions.hidden) document.getElementById("evidence-fit").disabled = !FIELD_SCOPE.visible.size;
+    document.getElementById("evidence-overview").hidden = !FIELD_SCOPE || !FIELD_SCOPE.selected;
+    if (FIELD_SCOPE) document.getElementById("field-scope-label").textContent =
+      FIELD_SCOPE.label + " · " + FIELD_SCOPE.visible.size.toLocaleString() +
+      (FIELD_SCOPE.context ? " highlighted on the map" : " graph items in scope");
   }
   if (UIAPI && UIAPI.setTreeVisibility) UIAPI.setTreeVisibility(ARCH_VISIBLE_IDS);
   else if (UIAPI && UIAPI.setConnectionVisibility) UIAPI.setConnectionVisibility();
@@ -1546,9 +1568,9 @@ function mountArchitectureMinimap(stage, hooks) {
     baseCtx.clearRect(0, 0, base.width, base.height);
     baseCtx.fillStyle = "#0e1116"; baseCtx.fillRect(0, 0, base.width, base.height);
     if (!geometry) return;
-    baseCtx.globalAlpha = 0.72;
     visiblePoints.forEach(function (point) {
       var mini = geometry.project(point);
+      baseCtx.globalAlpha = 0.72 * (hooks.opacity ? hooks.opacity(point.node) : 1);
       baseCtx.fillStyle = hooks.color ? hooks.color(point.node) : KIND_COLORS[point.kind] || DEFAULT_COLOR;
       baseCtx.fillRect(mini.x - 0.8, mini.y - 0.8, 1.6, 1.6);
     });
@@ -2861,12 +2883,19 @@ function toolValue(parent, name, options, optional) {
   };
 }
 var FIELD_PANEL = "graph-panel", FIELD_EVIDENCE = new Map(), FIELD_ROUTES = new Map();
+var EVIDENCE_COLORS = {
+  "comments-panel": "#79c0ff",
+  "measurements-panel": "#ffa657",
+  "revision-comparison-panel": "#bc8cff",
+  "advisory-panel": "#e3b341"
+};
+var MAP_CONTEXT_OPACITY = 0.2;
 var FIELD_CALLS = new Set(["call", "native_call", "boundary", "candidate", "reference",
   "trait_reference", "architecture_call", "aggregate_call"]);
 var FIELD_COMPILED = new Set(["call", "boundary", "candidate", "reference"]);
 var FIELD_PANELS = {
   "call-paths-panel": FIELD_CALLS,
-  "advisory-panel": new Set(["dependency"]),
+  "advisory-panel": new Set(["dependency", ...FIELD_CALLS]),
   "comments-panel": new Set(["contains"]),
   "measurements-panel": new Set(["call", "native_call"]),
   "entry-effects-panel": FIELD_CALLS,
@@ -2881,6 +2910,8 @@ var FIELD_PANELS = {
 };
 function fieldScope(graph, panel, evidence, baseIds) {
   if (!Object.hasOwn(FIELD_PANELS, panel) || !evidence || !evidence.nodes.size) return null;
+  var selected = !!evidence.selection;
+  if (selected) evidence = evidence.selection;
   var visible = new Set();
   baseIds.forEach(function (id) {
     var node = graph.byId[id];
@@ -2890,7 +2921,8 @@ function fieldScope(graph, panel, evidence, baseIds) {
       node.kind === "package" && evidence.nodes.has("package:" + node.packageId);
     if (matches) visible.add(id);
   });
-  return { visible: visible, categories: FIELD_PANELS[panel], pairs: evidence.pairs, label: evidence.label };
+  return { visible: visible, categories: FIELD_PANELS[panel], pairs: evidence.pairs, label: evidence.label,
+    context: Object.hasOwn(EVIDENCE_COLORS, panel), selected: selected };
 }
 function setFieldEvidence(panel, ids, label, pairs) {
   if (!SIDEBAR_NAV) return;
@@ -2900,6 +2932,27 @@ function setFieldEvidence(panel, ids, label, pairs) {
   else FIELD_EVIDENCE.set(panel, { nodes: new Set(Array.from(ids).filter(Boolean)), label: label,
     pairs: pairs == null ? null : new Set(pairs) });
   if (FIELD_PANEL === panel) applyTreeVisibility();
+}
+function selectEvidenceOnMap(panel, ids, label, pairs) {
+  if (FIELD_PANEL !== panel) return false;
+  var result = FIELD_EVIDENCE.get(panel);
+  var nodes = new Set(ids.filter(Boolean));
+  if (!result || !nodes.size) return false;
+  result.selection = { nodes: nodes, label: label, pairs: pairs == null ? null : new Set(pairs) };
+  FIELD_ROUTES.delete(panel);
+  ENTRY_EFFECT_ACTIVE = null;
+  closeDetail();
+  SIDEBAR_NAV(panel);
+  applyTreeVisibility();
+  if (UIAPI && UIAPI.fitEvidence) UIAPI.fitEvidence();
+  return true;
+}
+function showEvidenceOverview() {
+  var result = FIELD_EVIDENCE.get(FIELD_PANEL);
+  if (!result || !result.selection) return;
+  delete result.selection;
+  applyTreeVisibility();
+  if (UIAPI && UIAPI.fitEvidence) UIAPI.fitEvidence();
 }
 function gitWorkspacePath(comparison, path) {
   var prefix = comparison.workspacePath ? comparison.workspacePath + "/" : "";
@@ -3037,7 +3090,7 @@ function showGitImpact(index, open) {
   other.href = (comparison.side === "base" ? "../graph.html" : "base/graph.html") +
     location.search + (file ? "#git-change=" + index : "");
   document.getElementById("git-clear-impact").hidden = !file;
-  document.getElementById("git-context-key").textContent = file ? "Other nodes" : "Unchanged";
+  document.getElementById("git-context-key").textContent = (file ? "Other nodes" : "Unchanged") + " · 20%";
   var added = 0, removed = 0;
   G.nodes.forEach(function (node) {
     if (!gitChangeColor(node.gitStatus, node.gitFile)) return;
@@ -3054,11 +3107,10 @@ function showGitImpact(index, open) {
     button.setAttribute("aria-pressed", String(Number(button.dataset.changeIndex) === GIT_CHANGE_SELECTION));
   });
   applyTreeVisibility();
-  if (open && UIAPI && UIAPI.fitGitChanges) UIAPI.fitGitChanges();
+  if (open && UIAPI && UIAPI.fitEvidence) UIAPI.fitEvidence();
 }
 function renderGitComparison(comparison, open) {
-  var option = document.getElementById("git-comparison-tool");
-  option.disabled = option.hidden = !comparison;
+  document.getElementById("sidebar-git-comparison").hidden = !comparison;
   if (!comparison) {
     if (FIELD_PANEL === "git-comparison-panel") SIDEBAR_NAV("revision-comparison-panel");
     return;
@@ -3157,6 +3209,7 @@ function mountSidebarNavigation(doc, onChange) {
     inspector.hidden = !hasTool && !hasDetails;
     title.hidden = !hasTool;
     title.textContent = tabs[active].getAttribute("aria-label");
+    toolButton.textContent = menus[active] ? "Tool" : "Evidence";
     views.hidden = !hasTool || !hasDetails;
     tools.hidden = !hasTool || showDetails;
     details.hidden = !showDetails;
@@ -3170,7 +3223,7 @@ function mountSidebarNavigation(doc, onChange) {
     content.scrollTop = node ? 0 : offsets.get(panelId) || 0;
   }
   function select(index, focus, userSelection, requestedPanel) {
-    var nextPanelId = requestedPanel || (index ? menus[index].value : "graph-panel");
+    var nextPanelId = requestedPanel || (menus[index] ? menus[index].value : groups[index].id);
     if (active && !viewingNode) offsets.set(panelId, content.scrollTop);
     if (index !== active) {
       if (active) groups[active].hidden = true;
@@ -3184,7 +3237,7 @@ function mountSidebarNavigation(doc, onChange) {
     if (panelId !== "graph-panel") doc.getElementById(panelId).hidden = true;
     panelId = nextPanelId;
     if (active) {
-      menus[active].value = panelId;
+      if (menus[active]) menus[active].value = panelId;
       doc.getElementById(panelId).hidden = false;
     }
     viewingNode = false;
@@ -3200,20 +3253,23 @@ function mountSidebarNavigation(doc, onChange) {
     tab.addEventListener("click", function () { select(index, false, true); });
     if (menus[index]) menus[index].addEventListener("change", function () { select(index, false, true); });
     tab.addEventListener("keydown", function (event) {
-      var next;
-      if (event.key === "ArrowDown") next = (index + 1) % tabs.length;
-      else if (event.key === "ArrowUp") next = (index + tabs.length - 1) % tabs.length;
+      var shown = tabs.filter(function (item) { return !item.hidden; });
+      var current = shown.indexOf(tab), next;
+      if (event.key === "ArrowDown") next = (current + 1) % shown.length;
+      else if (event.key === "ArrowUp") next = (current + shown.length - 1) % shown.length;
       else if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = tabs.length - 1;
+      else if (event.key === "End") next = shown.length - 1;
       else return;
       event.preventDefault();
-      select(next, true, true);
+      select(tabs.indexOf(shown[next]), true, true);
     });
   });
   function open(id) {
     if (id === "graph-panel") { select(0, false); return; }
-    var index = menus.findIndex(function (menu) {
-      return menu && Array.from(menu.options).some(function (option) { return option.value === id; });
+    var index = groups.findIndex(function (group, i) {
+      var menu = menus[i];
+      return !tabs[i].hidden && (group.id === id ||
+        menu && Array.from(menu.options).some(function (option) { return option.value === id; }));
     });
     if (index !== -1) select(index, false, false, id);
   }
@@ -3409,7 +3465,13 @@ function setupMeasurementsUI(query, cancel) {
   function revoke(){urls.forEach(function(url){if(typeof URL!=="undefined"&&URL.revokeObjectURL)URL.revokeObjectURL(url);});urls=[];downloads.replaceChildren();}
   function reset(preserveCandidate){generation++;cancel();result=null;if(!preserveCandidate)candidateSnapshot=null;selected=null;clearHeat();revoke();dataset.replaceChildren();datasetField.hidden=true;flame.replaceChildren();rows.replaceChildren();evidence.replaceChildren();legend.textContent="";status.textContent="";}
   function number(v){return String(Number(v.toPrecision(7)));}
-  function pick(id){selected=id;renderFlame();if(typeof showFunctionDetail==="function")showFunctionDetail(id);}
+  function pick(id, target) {
+    selected = id; renderFlame();
+    var pair = target ? [id + "\t" + target] : [];
+    if (typeof selectEvidenceOnMap === "function" &&
+        selectEvidenceOnMap("measurements-panel", [id, target], target ? "Selected sampled connection" : "Selected measurement", pair)) return;
+    if (typeof showFunctionDetail === "function") showFunctionDetail(id);
+  }
   MEASUREMENT_PICK=function(id){selected=id;renderFlame();};
   function color(value,total){var t=Math.max(0,Math.min(1,total?value/total:0));return "rgb(255,"+Math.round(190-120*t)+","+Math.round(100-60*t)+")";}
   function description(b){var e=b.estimate,ci=e.confidenceInterval;return b.name+" · benchmark "+b.statistic+" "+number(e.value)+" "+b.unit+(ci?" · CI "+ci.level+" ["+number(ci.lower)+", "+number(ci.upper)+"]":" · CI unavailable")+(e.standardError!=null?" · SE "+number(e.standardError):"")+" · "+b.binding.status;}
@@ -3430,7 +3492,7 @@ function setupMeasurementsUI(query, cancel) {
     if(profile){legend.textContent=profile.sourceId+" · "+profile.total+" "+profile.unit+" · inclusive once per stack / exclusive leaf only. Edges show sampled physical-frame adjacency; call latency, invocation frequency and errors unavailable.";
       profile.nodes.forEach(function(n){heat.nodes.set(n.node.id,color(n.inclusive,profile.total));});profile.edges.forEach(function(e){heat.edges.set(JSON.stringify([e.source,e.target]),color(e.sampledAdjacencyWeight,profile.total));});
       profile.nodes.slice(0,200).forEach(function(n){rows.appendChild(button(n.node.displayPath+" · "+n.inclusive+" / "+n.exclusive+" "+profile.unit,function(){pick(n.node.id);}));});
-      profile.edges.slice(0,200).forEach(function(e){rows.appendChild(button(e.source+" → "+e.target+" · sampled adjacency "+e.sampledAdjacencyWeight+" "+profile.unit,function(){pick(e.source);status.textContent="Directed sampled adjacency "+e.source+" → "+e.target+"; weight "+e.sampledAdjacencyWeight+" "+profile.unit+". Latency/frequency/errors unavailable.";}));});
+      profile.edges.slice(0,200).forEach(function(e){rows.appendChild(button(e.source+" → "+e.target+" · sampled adjacency "+e.sampledAdjacencyWeight+" "+profile.unit,function(){pick(e.source,e.target);status.textContent="Directed sampled adjacency "+e.source+" → "+e.target+"; weight "+e.sampledAdjacencyWeight+" "+profile.unit+". Latency/frequency/errors unavailable.";}));});
     }else if(/^benchmark:/.test(dataset.value)){var b=data.benchmarks[Number(dataset.value.slice(10))];if(b){legend.textContent=description(b)+". Statistic belongs to this benchmark subject; time is not distributed over its calls.";if(b.binding.node)heat.nodes.set(b.binding.node.id,color(1,1));rows.appendChild(button(description(b),function(){if(b.binding.node)pick(b.binding.node.id);else status.textContent="Benchmark remains "+b.binding.status+"; benchmark names never establish function ownership.";}));}}
     if(data.coverage.captureMatches){
       MEASUREMENT_HEAT=heat;
@@ -3486,8 +3548,17 @@ function renderCommentsForDetail(id,parent){
   var request={op:"commentDetails",nodeId:id};if(COMMENT_SELECTION&&COMMENT_SELECTION.nodeId===id&&COMMENT_SELECTION.occurrenceId)request.occurrenceId=COMMENT_SELECTION.occurrenceId;
   FLOW_UI.queryCommentDetails(request).then(function(value){if(mine!==COMMENTS_DETAIL_VERSION||DETAIL_ID!==id)return;appendCommentRows(content,value.data.records);if(!value.data.total)content.textContent="No captured comments for this exact selection. Missing comments are unknown coverage.";}).catch(function(e){if(mine===COMMENTS_DETAIL_VERSION&&DETAIL_ID===id)content.textContent="Comment detail unavailable: "+e.message;});
 }
+function commentMapTargets(hit) {
+  var id = hit.graphNodeId;
+  if (typeof G === "undefined" || !G || !G.nodes || id && G.byId[id]) return id ? [id] : [];
+  var file = hit.record.file;
+  var matches = file ? G.nodes.filter(function (node) { return !node.gitPeer && node.source_file === file; }) : [];
+  return matches.length ? matches.map(function (node) { return node.id; }) : id ? [id] : [];
+}
 function navigateCommentResult(hit){
   var id=hit.graphNodeId||hit.fileNodeId;COMMENT_SELECTION={nodeId:id,occurrenceId:hit.record.occurrenceId||null,file:hit.record.file||null};
+  if (typeof selectEvidenceOnMap === "function" &&
+      selectEvidenceOnMap("comments-panel", commentMapTargets(hit), "Selected comment source", [])) return true;
   if(id&&typeof G!=="undefined"&&G&&G.byId&&G.byId[id]){var n=G.byId[id];if(n.kind==="function"||n.kind==="method")showFunctionDetail(id,true,true);else showDetail(id,true);return true;}
   // File records are selectable source evidence even when file nodes are folded
   // out of the current architecture projection. No filters/layout are changed.
@@ -3508,7 +3579,8 @@ function setupCommentsUI(query,cancel,configure){
   async function run(request){generation++;var mine=generation;clearResult();status.textContent="Searching captured comment evidence…";
     try{var value=await query(request);if(mine!==generation)return value;if(value.error){var error=new Error(value.error.message);error.code=value.error.code;throw error;}
       result=value;if(value.data.index){index=value.data.index;pending=value.data.pending||[];}
-      if(value.data.results)setFieldEvidence("comments-panel",value.data.results.map(function(hit){return hit.graphNodeId;}),"Search matches linked to graph symbols",[]);
+      if (value.data.results) setFieldEvidence("comments-panel",
+        value.data.results.flatMap(commentMapTargets), "Sources for matching comments", []);
       if(value.data.results){value.data.results.forEach(function(hit){var card=el("div"),pick=button((hit.record.declaration&&hit.record.declaration.path||hit.record.file||"Unattached comment")+" · "+hit.record.kind,function(){navigateCommentResult(hit);});card.className="sidebar-card";card.appendChild(pick);appendCommentRows(card,[Object.assign({},hit,{record:Object.assign({},hit.record,{text:hit.matchedText})})]);rows.appendChild(card);});}
       var count=value.data.results&&value.data.results.length;
       status.textContent=value.data.mode?(count?"Showing "+count+" "+(count===1?"match":"matches"):"No matches")+" · "+(value.data.mode==="lexical-only"?"keyword search":"keyword and semantic search"):value.data.index?"Comment index ready · "+pending.length+" pending embedding chunks":value.operation;
@@ -4201,22 +4273,34 @@ function setupRevisionComparisonUI(query, cancel, open, isCurrentCapture) {
     (value.nodes&&value.nodes.items||[]).forEach(function(n){var line=element("div",label+" · "+(n.path||n.id));source(line,n.source);row.appendChild(line);});
     evidence.appendChild(row);
   }
+  function changeIds(side) {
+    if (!side) return [];
+    var ids = [side.nodeId, side.procedure, side.request && side.request.function];
+    (side.nodes && side.nodes.items || []).forEach(function (node) { ids.push(node.id); });
+    return ids.concat(fieldWitnessIds(side)).filter(Boolean);
+  }
   function render(value){evidence.replaceChildren();status.textContent=value.operation==="compareRevisions"?"STATIC BEFORE / AFTER · "+value.status+(value.completion.evidenceComplete?"":" · incomplete evidence"):"Revision capture/export ready";
     evidence.appendChild(element("div","Source revisions and configurations remain captured, caller-declared or unknown. Static modeled possibilities are not runtime observations. Names do not establish symbol identity; incomplete evidence never resolves a finding."));
     if(value.operation==="compareRevisions"){
-      if (isCurrentCapture && isCurrentCapture(value.sides.after.capture)) {
-        var ids = [];
-        value.changes.forEach(function (change) {
-          var after = change.after;
-          if (!after || change.status === "unchanged") return;
-          ids.push(after.nodeId, after.procedure, after.request && after.request.function);
-          (after.nodes && after.nodes.items || []).forEach(function (node) { ids.push(node.id); });
-          ids = ids.concat(fieldWitnessIds(after));
-        });
-        setFieldEvidence("revision-comparison-panel", ids, "Current-capture symbols in reported changes");
+      var currentSides = ["before", "after"].filter(function (name) {
+        return isCurrentCapture && isCurrentCapture(value.sides[name].capture);
+      });
+      function mappedChange(change) {
+        if (change.status === "unchanged") return [];
+        return currentSides.flatMap(function (name) { return changeIds(change[name]); });
       }
+      setFieldEvidence("revision-comparison-panel", value.changes.flatMap(mappedChange),
+        "Current-capture symbols in reported changes");
       value.differences.forEach(function(d){evidence.appendChild(element("div","Configuration/model first · "+d.kind+" · "+d.status));});
-      value.changes.forEach(function(c){evidence.appendChild(element("strong",c.kind+" · "+c.status+" · "+c.comparison));side("before",c.before,value.sides.before.capture);side("after",c.after,value.sides.after.capture);});
+      value.changes.forEach(function (change) {
+        evidence.appendChild(element("strong", change.kind + " · " + change.status + " · " + change.comparison));
+        var ids = mappedChange(change);
+        if (ids.length) sidebarActions(evidence, button("Highlight this change", function () {
+          selectEvidenceOnMap("revision-comparison-panel", ids, change.kind + " · " + change.status);
+        }));
+        side("before", change.before, value.sides.before.capture);
+        side("after", change.after, value.sides.after.capture);
+      });
       for(var name of ["before","after"])value.unmatched[name].forEach(function(d){var line=element("div",name+" unmatched/uncertain · "+d.displayPath);source(line,d.source);evidence.appendChild(line);});
     }
     if (value.snapshot) snapshotUrl = toolDownload(evidence, "build-snapshot.json", value.snapshot);
@@ -4467,6 +4551,7 @@ function setupGuardObligationsUI(query, cancel, open) {
 function setupConnectionsUI(query, cancel, open, ordered) {
   var box = document.getElementById("call-paths-content"), advisoryBox = document.getElementById("advisory-content");
   var generation = 0, result = null, advisoryResult = null, exportUrl = null, highlightActor = {}, highlightOwner = null;
+  var advisoryMapRun = 0;
   function element(tag, text) { var el = document.createElement(tag); if (text != null) el.textContent = text; return el; }
   function button(label, action) { var el = element("button", label); el.type = "button"; el.addEventListener("click", action); return el; }
   function field(label) { var el = element("input"); el.setAttribute("aria-label", label); return el; }
@@ -4559,10 +4644,35 @@ function setupConnectionsUI(query, cancel, open, ordered) {
     value.findings.items.forEach(function (finding) {
       var row = element("div", finding.advisoryId + " · " + finding.package.name + " " + finding.package.version + " · " + finding.package.id +
         " · version " + finding.versionMatch.status + " · " + finding.exposure + (finding.withdrawn ? " · WITHDRAWN" : ""));
+      row.className = "sidebar-card";
+      row.appendChild(button("Highlight package", function () {
+        advisoryMapRun++;
+        selectEvidenceOnMap("advisory-panel", ["package:" + finding.package.id],
+          finding.package.name + " · " + finding.advisoryId, []);
+      }));
       row.appendChild(element("div", "Function evidence: " + finding.functionEvidence.status + " · reachable identified function: " + finding.reachableIdentifiedFunction));
       finding.functionEvidence.items.forEach(function (item) { sourceLink(row, item.function.source); });
       finding.routes.forEach(function (route) { var line = element("div", route.entry.phases.join(", ") + " entry " + route.entry.path + " → " + route.target.displayPath + (route.queryCoverage.possibleEdgeCount ? " · possible global alternatives" : ""));
         sourceLink(line, route.entry.source); sourceLink(line, route.target.source);
+        line.appendChild(button("Highlight route", function () {
+          var mine = ++advisoryMapRun, check = generation;
+          advisoryStatus.textContent = "Finding the captured route…";
+          query(route.request).then(function (value) {
+            if (mine !== advisoryMapRun || check !== generation || !advisoryResult) return;
+            var membership = value.membership;
+            if (!membership || !membership.nodeIds.length) {
+              advisoryStatus.textContent = "No connecting route is available in the capture.";
+              return;
+            }
+            selectEvidenceOnMap("advisory-panel", ["package:" + finding.package.id].concat(membership.nodeIds),
+              route.entry.path + " → " + route.target.displayPath,
+              membership.edges.map(function (edge) { return edge[0] + "\t" + edge[1]; }));
+            advisoryStatus.textContent = membership.complete ? "Captured route selected." : "Partial captured route selected.";
+          }).catch(function (error) {
+            if (mine === advisoryMapRun && check === generation && advisoryResult)
+              advisoryStatus.textContent = "Route query error: " + error.message;
+          });
+        }));
         line.appendChild(button("Show connecting calls", function () {
           if (SIDEBAR_NAV) SIDEBAR_NAV("call-paths-panel");
           runPaths(route.request).catch(function () {});
@@ -6290,13 +6400,14 @@ function bootCanvas(initialLayoutRequest) {
     }
     function active(n) { return focus ? focus.has(n.id) : true; }
     var transform = d3.zoomIdentity, fitK = 0;   // fitK = scale at which all nodes fit (most zoomed-out)
-    function fitToNodes(list) {
+    function fitToNodes(list, maxScale) {
       resize();
       list = (list && list.length) ? list : nodes;
       var miX = Infinity, maX = -Infinity, miY = Infinity, maY = -Infinity;
       list.forEach(function (n) { miX = Math.min(miX, n.x); maX = Math.max(maX, n.x);
         miY = Math.min(miY, n.y); maY = Math.max(maY, n.y); });
       var s = Math.min((W - 60) / Math.max(1, maX - miX), (H - 60) / Math.max(1, maY - miY)) * 0.95;
+      if (maxScale) s = Math.min(s, maxScale);
       transform = d3.zoomIdentity.translate((W - s * (miX + maX)) / 2, (H - s * (miY + maY)) / 2).scale(s);
       if (list === nodes) fitK = s; }
     fitToNodes();
@@ -6315,20 +6426,38 @@ function bootCanvas(initialLayoutRequest) {
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(resizeStage).observe(stage);
     cv.addEventListener("dblclick", function () { ARCH_FOCUS_ID = null; api.setIsolation(false); focus = null; hideDetail(); api.onExternalClear && api.onExternalClear(); refreshSupplyVisibility(); });
 
+    function evidenceContext() {
+      return !!((G.gitComparison && gitMapActive()) ||
+        (typeof FIELD_SCOPE !== "undefined" && FIELD_SCOPE && FIELD_SCOPE.context && FIELD_SCOPE.visible.size));
+    }
+    function evidenceNodeColor(node, showingGit) {
+      if (showingGit) return gitChangeColor(node.gitStatus, node.gitFile);
+      if (!FIELD_SCOPE || !FIELD_SCOPE.context || !FIELD_SCOPE.visible.has(node.id)) return null;
+      var heat = FIELD_PANEL === "measurements-panel" && MEASUREMENT_HEAT;
+      return heat && heat.nodes.get(node.id) || EVIDENCE_COLORS[FIELD_PANEL];
+    }
+    function evidenceEdgeColor(link, showingGit) {
+      if (showingGit) return gitEdgeColor(link);
+      if (!evidenceLinkMatches(FIELD_SCOPE, link, link.cat)) return null;
+      return FIELD_PANEL === "measurements-panel" ? measurementEdgeColor(link) : EVIDENCE_COLORS[FIELD_PANEL];
+    }
     function draw() {
       if (!rendererActive) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.translate(transform.x, transform.y); ctx.scale(transform.k, transform.k);
       var sel = !!focus;
       var showingGit = !!(G.gitComparison && gitMapActive());
+      var contextual = evidenceContext();
       // fade + thin edges when zoomed out (zf→0); ramp to full prominence as you zoom in (zf→1)
       var zf = fitK ? Math.max(0, Math.min(1, (transform.k / fitK - 1) / 5)) : 1;
       ["struct", "contains", "dependency", "native_link", "use", "call", "native_call", "candidate", "reference", "trait_reference", "architecture_call", "aggregate_call", "boundary", "impl"].forEach(function (cat) {
         var semantic = cat !== "struct" && cat !== "contains";
-        ctx.strokeStyle = showingGit ? "#666f7b" : EDGE_COLORS[cat];
+        ctx.strokeStyle = EDGE_COLORS[cat];
         ctx.lineWidth = (semantic ? 0.6 + 0.9 * zf : 0.35 + 0.4 * zf) / transform.k;
         var aFull = semantic ? 0.85 : 0.45, aOut = semantic ? 0.18 : 0.07;
-        ctx.globalAlpha = ENTRY_EFFECT_ACTIVE ? 0.08 : requestPath.length ? 0.18 : sel ? (hideOthers ? 0.7 : 0.3) : (aOut + (aFull - aOut) * zf);
+        ctx.globalAlpha = ENTRY_EFFECT_ACTIVE && !contextual ? 0.08 :
+          requestPath.length ? 0.18 : sel ? (hideOthers ? 0.7 : 0.3) : (aOut + (aFull - aOut) * zf);
+        if (contextual) ctx.globalAlpha *= MAP_CONTEXT_OPACITY;
         ctx.beginPath(); var visibleLinks = [];
         for (var i = 0; i < links.length; i++) {
           var l = links[i]; if (l.cat !== cat) continue;
@@ -6373,10 +6502,11 @@ function bootCanvas(initialLayoutRequest) {
         }
       });
       ctx.globalAlpha = 1;
-      if (showingGit) links.forEach(function (link) {
-        var color = gitEdgeColor(link);
+      if (contextual) links.forEach(function (link) {
+        var color = evidenceEdgeColor(link, showingGit);
         if (!color || !architectureLinkEnabled(link)) return;
         if (treeVisibleIds && (!treeVisibleIds.has(link.source.id) || !treeVisibleIds.has(link.target.id))) return;
+        if (supplyVisibility && !supplyVisibility.edgePairs.has(link.source.id + "\t" + link.target.id)) return;
         if (sel && hideOthers && (!active(link.source) || !active(link.target))) return;
         ctx.strokeStyle = color; ctx.lineWidth = 1.5 / transform.k; ctx.beginPath();
         if (link.source === link.target) {
@@ -6389,7 +6519,7 @@ function bootCanvas(initialLayoutRequest) {
         }
         ctx.stroke();
       });
-      if (typeof MEASUREMENT_HEAT !== "undefined" && MEASUREMENT_HEAT && !ENTRY_EFFECT_ACTIVE) {
+      if (!contextual && typeof MEASUREMENT_HEAT !== "undefined" && MEASUREMENT_HEAT && !ENTRY_EFFECT_ACTIVE) {
         links.forEach(function(l){var measuredColor=measurementEdgeColor(l);if(!measuredColor||!architectureLinkEnabled(l))return;
           if(treeVisibleIds&&(!treeVisibleIds.has(l.source.id)||!treeVisibleIds.has(l.target.id)))return;
           if(supplyVisibility&&!supplyVisibility.edgePairs.has(l.source.id+"\t"+l.target.id))return;
@@ -6399,7 +6529,7 @@ function bootCanvas(initialLayoutRequest) {
           if(l.source===l.target){var r=7/transform.k;ctx.moveTo(l.source.x,l.source.y-r);ctx.arc(l.source.x,l.source.y-2*r,r,Math.PI*.5,Math.PI*2);}else{ctx.moveTo(l.source.x,l.source.y);ctx.lineTo(l.target.x,l.target.y);}ctx.stroke();
         });
       }
-      if (ENTRY_EFFECT_ACTIVE) {
+      if (ENTRY_EFFECT_ACTIVE && !contextual) {
         var reviewingFinding = ENTRY_EFFECT_ACTIVE.owner?.panel === "quality-findings-panel";
         var labelFinding = reviewingFinding && ENTRY_EFFECT_ACTIVE.nodes.size <= 12;
         ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 1.6 / transform.k; ctx.beginPath();
@@ -6432,32 +6562,35 @@ function bootCanvas(initialLayoutRequest) {
             ctx.fillText(label, n.x, y, 140 / transform.k);
           }
         });
+      } else if (contextual) {
+        paint(true, MAP_CONTEXT_OPACITY, showingGit, true);
+        drawEvidenceNodes(showingGit);
       } else if (supplyVisibility) paintSupply();
       else { if (sel && !hideOthers) paint(false, 0.06); paint(true, requestPath.length ? 0.22 : 1); }
-      if (showingGit) drawGitNodes();
       if (requestPath.length) drawRequestPath();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    function drawGitNodes() {
-      var changed = nodes.filter(function (node) {
-        return gitChangeColor(node.gitStatus, node.gitFile) &&
+    function drawEvidenceNodes(showingGit) {
+      var highlighted = nodes.filter(function (node) {
+        return evidenceNodeColor(node, showingGit) &&
           (!treeVisibleIds || treeVisibleIds.has(node.id)) &&
+          (!supplyVisibility || supplyVisibility.visible.has(node.id)) &&
           (!hideOthers || active(node));
       });
-      var scale = transform.k, label = changed.length <= 10;
+      var scale = transform.k, label = highlighted.length <= 10;
       ctx.font = "600 " + 12 / scale + "px system-ui"; ctx.textBaseline = "middle";
       ctx.strokeStyle = "#0e1116";
-      changed.forEach(function (node) {
-        ctx.fillStyle = gitChangeColor(node.gitStatus, node.gitFile);
+      highlighted.forEach(function (node) {
+        ctx.fillStyle = evidenceNodeColor(node, showingGit);
         ctx.lineWidth = 1.5 / scale;
         ctx.beginPath(); ctx.arc(node.x, node.y, Math.max(sizeOf(node.kind), 5 / scale), 0, 2 * Math.PI);
         ctx.fill(); ctx.stroke();
         if (label) {
-          var added = node.gitStatus === "added";
-          var text = (added ? "+ " : "− ") + node.label;
+          var right = !showingGit || node.gitStatus === "added";
+          var text = (showingGit ? (right ? "+ " : "− ") : "") + node.label;
           var offset = Math.max(sizeOf(node.kind), 5 / scale) + 4 / scale;
-          var x = node.x + (added ? offset : -offset);
-          ctx.textAlign = added ? "left" : "right";
+          var x = node.x + (right ? offset : -offset);
+          ctx.textAlign = right ? "left" : "right";
           ctx.lineWidth = 3 / scale;
           ctx.strokeText(text, x, node.y, 190 / scale);
           ctx.fillText(text, x, node.y, 190 / scale);
@@ -6516,13 +6649,16 @@ function bootCanvas(initialLayoutRequest) {
         ctx.arc(n.x, n.y, radius, 0, 6.2832); ctx.fill();
       });
     }
-    function paint(litOnly, alpha) {
+    function paint(litOnly, alpha, showingGit, contextual) {
       ctx.globalAlpha = alpha; var sel = !!focus;
       Object.keys(byColor).forEach(function (col) {
         ctx.fillStyle = col; ctx.beginPath(); var arr = byColor[col];
         for (var i = 0; i < arr.length; i++) { var n = arr[i];
           if (treeVisibleIds && !treeVisibleIds.has(n.id)) continue;
-          var a = active(n); if (sel && (litOnly ? !a : a)) continue;
+          if (contextual) {
+            if (supplyVisibility && !supplyVisibility.visible.has(n.id) ||
+                hideOthers && !active(n) || evidenceNodeColor(n, showingGit)) continue;
+          } else if (sel && (litOnly ? !active(n) : active(n))) continue;
           var r = sizeOf(n.kind) * 0.7; ctx.moveTo(n.x + r, n.y); ctx.arc(n.x, n.y, r, 0, 6.2832); } ctx.fill();
       });
       ctx.globalAlpha = 1;
@@ -6539,6 +6675,10 @@ function bootCanvas(initialLayoutRequest) {
     cv.addEventListener("click", function (ev) {
       var r = cv.getBoundingClientRect(), n = nodeAt(ev.clientX - r.left, ev.clientY - r.top);
       if (n && n.gitFile != null && gitMapActive()) { showGitImpact(n.gitFile, true); return; }
+      if (n && evidenceContext() && evidenceNodeColor(n, !!(G.gitComparison && gitMapActive()))) {
+        showDetail(n.id, true);
+        return;
+      }
       if (n) { api.onExternalClear && api.onExternalClear(); showDetail(n.id); }
     });
 
@@ -6579,11 +6719,14 @@ function bootCanvas(initialLayoutRequest) {
       setConnectionVisibility: draw,
       refreshRouteEdges: function () { refreshNodeColors(); draw(); },
       fitVisible: function () { fitVisible(); },
-      fitGitChanges: function () {
+      fitEvidence: function () {
+        if (!evidenceContext()) return;
+        var showingGit = !!(G.gitComparison && gitMapActive());
         var changed = nodes.filter(function (node) {
-          return gitChangeColor(node.gitStatus, node.gitFile) && (!treeVisibleIds || treeVisibleIds.has(node.id));
+          return evidenceNodeColor(node, showingGit) && (!treeVisibleIds || treeVisibleIds.has(node.id)) &&
+            (!supplyVisibility || supplyVisibility.visible.has(node.id));
         });
-        if (changed.length) applyFit(changed);
+        if (changed.length) applyFit(changed, Math.max(fitK * 4, transform.k));
       },
       fitSelection: function () { fitVisible(); },
       setIsolation: function (active) {
@@ -6644,7 +6787,11 @@ function bootCanvas(initialLayoutRequest) {
     var bar = controlBar(stage);
     minimap = mountArchitectureMinimap(stage, {
       color: function (node) {
-        return G.gitComparison && gitMapActive() ? architectureNodeColor(node) : KIND_COLORS[node.kind] || DEFAULT_COLOR;
+        return evidenceContext() && evidenceNodeColor(node, !!(G.gitComparison && gitMapActive())) ||
+          KIND_COLORS[node.kind] || DEFAULT_COLOR;
+      },
+      opacity: function (node) {
+        return evidenceContext() && !evidenceNodeColor(node, !!(G.gitComparison && gitMapActive())) ? MAP_CONTEXT_OPACITY : 1;
       },
       positions: function () { return new Map(nodes.map(function (n) { return [n.id, { x: n.x, y: n.y }]; })); },
       viewport: function () { return { x0: (0 - transform.x) / transform.k,
@@ -6658,7 +6805,9 @@ function bootCanvas(initialLayoutRequest) {
       }
     });
     minimap.setGraph(G);
-    function applyFit(list) { fitToNodes(list); d3.select(cv).call(zoom.transform, transform); draw(); minimap.refreshViewport(); }
+    function applyFit(list, maxScale) {
+      fitToNodes(list, maxScale); d3.select(cv).call(zoom.transform, transform); draw(); minimap.refreshViewport();
+    }
     function fitVisible() {
       if (supplyVisibility) {
         var visible = nodes.filter(function (n) { return supplyVisibility.visible.has(n.id); });
@@ -6715,6 +6864,8 @@ function ensureArchitecture() {
     { onError: function () { ARCH_LOADING = false; } });
 }
 SIDEBAR_NAV = mountSidebarNavigation(document, showFieldPanel);
+document.getElementById("evidence-fit").addEventListener("click", function () { if (UIAPI) UIAPI.fitEvidence(); });
+document.getElementById("evidence-overview").addEventListener("click", showEvidenceOverview);
 CALL_UI = setupCallUI();
 WATERFALL_UI = TraceWaterfall.mount(document, {
   query: function (request) { if (FLOW_UI) FLOW_UI.queryWaterfall(request); },

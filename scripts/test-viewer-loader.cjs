@@ -82,7 +82,7 @@ test('external fetch errors still report the graph URL and call onError', async 
   assert.match(overlay.textContent, /could not load graph.json.gz: offline/);
 });
 
-test('grouped navigation keeps filters left and switches retained tools and node details on the right', () => {
+test('evidence pages open directly beside the map and grouped paths retain their tools', () => {
   const start = html.indexOf('function mountSidebarNavigation(');
   const end = html.indexOf('function mountQualityReview(', start);
   const get = (id, hidden = true) => ({
@@ -94,8 +94,13 @@ test('grouped navigation keeps filters left and switches retained tools and node
   });
   const nav = html.slice(html.indexOf('<div id="sidebar-nav"'), html.indexOf('<div id="left-sidebar"'));
   const tabs = Array.from(nav.matchAll(/<button id="([^"]+)"[^>]*aria-label="([^"]+)" aria-controls="([^"]+)"/g),
-    ([, id, label, panel]) => Object.assign(get(id), { attributes: { 'aria-controls': panel, 'aria-label': label } }));
-  assert.deepEqual(tabs.map(tab => tab.attributes['aria-label']), ['Network map', 'Paths', 'Code quality', 'Evidence']);
+    ([, id, label, panel]) => Object.assign(get(id, id === 'sidebar-git-comparison'), {
+      attributes: { 'aria-controls': panel, 'aria-label': label }
+    }));
+  assert.deepEqual(tabs.map(tab => tab.attributes['aria-label']), [
+    'Network map', 'Paths', 'Code quality', 'Comments and documentation', 'Performance measurements',
+    'Compare builds', 'Git changes', 'Dependency advisories'
+  ]);
   const right = html.slice(html.indexOf('<aside id="inspector"'), html.indexOf('</aside>'));
   const nodes = new Map(['inspector', 'inspector-content', 'inspector-title', 'inspector-views',
     'inspector-tools', 'inspector-show-tool', 'inspector-show-node', 'node-details-panel'].map(id => [id, get(id)]));
@@ -106,6 +111,13 @@ test('grouped navigation keeps filters left and switches retained tools and node
   for (const tab of tabs.slice(1)) {
     const id = tab.attributes['aria-controls'];
     const start = right.indexOf('<div id="' + id + '"');
+    if (start === -1) {
+      assert.ok(right.includes('<section id="' + id + '" class="analysis-panel" role="tabpanel"'));
+      const panel = Object.assign(get(id), { querySelector: () => null });
+      nodes.set(id, panel);
+      panels.push(panel);
+      continue;
+    }
     const markup = right.slice(start, right.indexOf('</select>', start));
     const options = Array.from(markup.matchAll(/<option\b[^>]*\bvalue="([^"]+)"/g), ([, value]) => ({ value }));
     assert.ok(options.length > 0);
@@ -157,6 +169,13 @@ test('grouped navigation keeps filters left and switches retained tools and node
   assert.equal(nodes.get('inspector').hidden, true);
   assert.equal(graph.hidden, false);
   assert.deepEqual(changes, ['request-panel', 'ordered-path-panel', 'comments-panel', 'ordered-path-panel', 'graph-panel']);
+  const compare = tabs.find(tab => tab.id === 'sidebar-revision-comparison');
+  compare.listeners.keydown({ key: 'ArrowDown', preventDefault() {} });
+  assert.deepEqual(shown(), ['advisory-panel'], 'keyboard skips the Git page until a comparison is loaded');
+  const git = tabs.find(tab => tab.id === 'sidebar-git-comparison');
+  git.hidden = false;
+  open('git-comparison-panel');
+  assert.deepEqual(shown(), ['git-comparison-panel']);
 });
 
 test('automatic findings respect the saved setting and discard results after switching off', async () => {
@@ -248,6 +267,17 @@ test('tools keep the full filtered map until they have graph evidence', () => {
   assert.equal(scope('call-paths-panel', { nodes: new Set() }), null);
   assert.deepEqual(Array.from(scope('advisory-panel', { nodes: new Set(['package:dependency']) }).visible), ['dep']);
   assert.deepEqual(Array.from(scope('comments-panel', { nodes: new Set(['type']) }).visible), ['type']);
+  context.FIELD_SCOPE = scope('comments-panel', {
+    nodes: new Set(['type', 'run']),
+    selection: { nodes: new Set(['type']), label: 'Selected comment source', pairs: new Set() }
+  });
+  assert.equal(context.FIELD_SCOPE.context, true);
+  assert.equal(context.FIELD_SCOPE.selected, true);
+  assert.deepEqual(Array.from(context.FIELD_SCOPE.visible), ['type']);
+  const ambient = { source: 'run', target: 'helper', cat: 'call' };
+  assert.ok(context.architectureLinkEnabled(ambient), 'evidence keeps ambient edges visible');
+  assert.ok(!context.evidenceLinkMatches(context.FIELD_SCOPE, ambient, ambient.cat), 'ambient edges are outside the highlight');
+  assert.equal(context.MAP_CONTEXT_OPACITY, 0.2);
   context.FIELD_SCOPE = scope('call-paths-panel', {
     nodes: new Set(['app::run', 'helper::monomorphized', 'boundary']),
     pairs: new Set(['run\thelper'])

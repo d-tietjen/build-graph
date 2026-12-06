@@ -304,7 +304,7 @@ test('Rust output embeds the shared model and Canvas retains route ghosts', () =
   assert.match(output, /\.replace\(ENTRY_EFFECTS_JS_PLACEHOLDER, ENTRY_EFFECTS_JS\)/);
   assert.match(html, /id="entry-effects-source">\/\*__ENTRY_EFFECTS_JS__\*\//);
   assert.match(html, /if \(!ENTRY_EFFECT_ACTIVE.edges.has/);
-  assert.match(html, /ctx.globalAlpha = ENTRY_EFFECT_ACTIVE \? 0\.08/);
+  assert.match(html, /ctx.globalAlpha = ENTRY_EFFECT_ACTIVE && !contextual \? 0\.08/);
   assert.match(html, /ENTRY_EFFECT_ACTIVE\.nodes\.has\(n.id\)/);
 });
 

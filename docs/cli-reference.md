@@ -66,15 +66,15 @@ temporary detached worktrees with isolated Cargo targets. `--head` defaults to
 isolated Cargo targets. Choose a new output directory for each comparison.
 The default is `target/build-graph-compare` at the repository root.
 
-The head map opens under **Evidence → Git changes**. The right sidebar shows
+The head map opens on the **Git changes** page. The right sidebar shows
 the changed files in a collapsible tree and opens a unified Git patch when you
 select one. Use the link to inspect the same file from the base map.
 
 The map draws additions and changed head definitions in green, removals and
-changed base definitions in red, and the surrounding graph in gray. Selecting
-a file emphasizes its captured changes. Select a changed node to open its file
-patch. Definition
-highlights use captured source spans and changed lines, and connection changes
+changed base definitions in red, and the surrounding graph at 20% opacity.
+Selecting a file emphasizes its captured changes. Select a changed node to
+open its file patch. Definition highlights use captured source spans and
+changed lines, and connection changes
 come from the two captures. Use `--driver` for function and call coverage.
 
 ## Layers
@@ -208,8 +208,11 @@ reference views.
 **Network map** opens the graph. Click a node to open its details in the right sidebar. The
 **Requests** group contains the function picker and path queries.
 **Analysis** groups code and dependency checks.
-**Evidence** contains documentation search, measurements, build comparisons,
-and test candidates.
+Under **Evidence**, open **Comments and documentation**, **Performance
+measurements**, **Compare builds**, or **Dependency advisories** directly from
+the navigation. Comparison captures also open **Git changes**. Results with
+captured graph links highlight their nodes and connections while the
+surrounding network stays visible at 20% opacity.
 
 Use the chevron at the bottom of a sidebar to collapse or reopen it.
 On wide screens, the navigation chevron switches between labeled tabs and icons.
