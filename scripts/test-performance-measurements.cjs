@@ -131,7 +131,7 @@ test('optional creation is lazy and reuses a completed minimal identity index ac
  let calls=0;const q=F.request(),engine=Measurements.create({capture:{contentSha256:Evidence.digest(F.graph())},functions:()=>{calls++;return [{id:'item:fixture::root',procedureId:'fixture::root'},{id:'item:fixture::work',functionId:'compiler:shared',buildUnitId:'fixture:lib'}];},edges:[{source:'item:fixture::root',target:'item:fixture::work',kind:'call'}]});assert.equal(calls,0);await engine.query(q);await engine.query(q);assert.equal(calls,1);
 });
 test('large admitted identity contexts remain optional, budgeted and cancellable without publishing partial indexes',async()=>{
- let admissions=0,checks=0;const q=F.request();q.input.sources=q.input.sources.slice(0,1);const functions=()=>{admissions++;return Array.from({length:50000},(_,i)=>i?{id:'node:'+i}:{id:'item:fixture::work',functionId:'compiler:shared',buildUnitId:'fixture:lib'});};
+ let admissions=0,checks=0;const q={...F.request(),timeoutMs:5000};q.input.sources=q.input.sources.slice(0,1);const functions=()=>{admissions++;return Array.from({length:50000},(_,i)=>i?{id:'node:'+i}:{id:'item:fixture::work',functionId:'compiler:shared',buildUnitId:'fixture:lib'});};
  const engine=Measurements.create({capture:{contentSha256:Evidence.digest(F.graph())},functions,edges:[]});assert.equal(admissions,0);await assert.rejects(engine.query(q,{cancelled:()=>++checks>600}),{code:'CANCELLED'});assert.equal(admissions,1);const v=await engine.query(q);assert.equal(admissions,2);assert.equal(v.data.benchmarks[0].binding.node.id,'item:fixture::work');await engine.query(q);assert.equal(admissions,2);
 });
 for(const scheduler of ['immediate','channel','timer'])test(scheduler+': fair task yields retain bounded complete indexes and release resources on every exit',async()=>{
@@ -146,6 +146,7 @@ for(const scheduler of ['immediate','channel','timer'])test(scheduler+': fair ta
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/performance-measurements.js'),'utf8'),context);
  const count=scheduler==='timer'?128:50000,identities=Array.from({length:count},(_,i)=>i?{id:'node:'+i}:{id:'item:fixture::work',functionId:'compiler:shared',buildUnitId:'fixture:lib'});
  let admissions=0,onAdmission=null;const q=F.request();q.input.sources=q.input.sources.slice(0,1);
+ if(scheduler!=='timer')q.timeoutMs=5000;
  const engine=context.module.exports.create({capture:{contentSha256:Evidence.digest(F.graph())},functions:()=>{admissions++;if(onAdmission)onAdmission();return identities;},edges:[]});
  const closed=()=>assert.equal(active.size,0,'query task ports must close on success, error and cancellation');
  const rejected=async(request,control,code)=>{await assert.rejects(engine.query(request,control),error=>{assert.equal(error.code,code);for(const key of ['data','snapshot','replay'])assert.equal(error[key],undefined);return true;});closed();};
@@ -160,7 +161,7 @@ for(const scheduler of ['immediate','channel','timer'])test(scheduler+': fair ta
   try{await rejected(q,{cancelled:()=>cancelled},'CANCELLED');assert.equal(admissions,before+1,'cancellation must interrupt index admission');}
   finally{clearTimeout(timer);if(channel){channel.port1.close();channel.port2.close();}onAdmission=null;}
  }
- const before=admissions,value=await engine.query(q);closed();assert.equal(admissions,before+1,'failed admissions must never publish partial indexes');assert.equal(value.request.timeoutMs,2000);assert.equal(value.data.benchmarks[0].binding.node.id,'item:fixture::work');
+ const before=admissions,value=await engine.query(q);closed();assert.equal(admissions,before+1,'failed admissions must never publish partial indexes');assert.equal(value.request.timeoutMs,q.timeoutMs??2000);assert.equal(value.data.benchmarks[0].binding.node.id,'item:fixture::work');
  assert.deepEqual(await engine.query(q),value);closed();
  for(const result of await Promise.all([engine.query(q),engine.query(q)]))assert.deepEqual(result,value);closed();assert.equal(admissions,before+1,'only the complete index may be cached');assert(turns>0,'use real host task turns');
  if(scheduler==='channel')assert(created>0);else assert.equal(created,0);

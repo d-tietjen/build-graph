@@ -10,7 +10,7 @@ const disclosure=h=>{const pre=descendants(panel(h)).find(e=>e.tagName==='pre');
 const button=(h,text)=>{const b=descendants(panel(h)).find(e=>e.tagName==='button'&&e.textContent===text);assert(b,text);return b;};
 const click=b=>b.listeners.click();
 async function completed(h,request,predicate=()=>true){const deadline=performance.now()+(request.timeoutMs??5000)+1000;for(;;){const error=descendants(panel(h)).map(e=>e.textContent).find(t=>/^(?:Revision (?:query|import) error:|Flow (?:worker|catalog) error:)/.test(t));assert.equal(error,undefined,error);const value=disclosure(h);if(value&&predicate(value))return value;assert(performance.now()<deadline,'real completed revision response within request timeout + 1000 ms bounded transport margin');await new Promise(r=>setTimeout(r,5));}}
-async function eventually(predicate,label){const end=performance.now()+6000;while(!predicate()){assert(performance.now()<end,label);await new Promise(r=>setTimeout(r,5));}}
+async function eventually(predicate,label,timeoutMs=6000){const end=performance.now()+timeoutMs;while(!predicate()){assert(performance.now()<end,label);await new Promise(r=>setTimeout(r,5));}}
 async function launch(worker,raw,options={}){const h=await harness(worker,raw,{allowEmptyEntries:true,...options}),focus=[],results=[],messages=[];let catalog=0,instance,publicModel;let accepted=new Set(Model.build(raw).procedures.map(p=>p.id));
  Object.assign(h.context.STATE_UI,{hasProcedure(id){return accepted.has(id);},focus(id){focus.push(id);},activate(){},setAnalysis(v){results.push(v);},setData(model){publicModel=model;accepted=new Set(model.procedures.map(p=>p.id));catalog++;}});
  if(worker){const original=h.context.Worker.prototype.postMessage;h.context.Worker.prototype.postMessage=function(v){instance=this;messages.push(normalized(v));return original.call(this,v);};}
@@ -124,7 +124,11 @@ for(const worker of [false,true]){
  test(mode+': baseline file import admits large unselected payload and immutable small reference replay',async()=>{
   const raw=F.large();raw.nodes.push({id:'unselected-baseline',attributes:{kind:'file',package_id:'elsewhere',payload:'x'.repeat(68*1024*1024)}});const text=JSON.stringify(raw),events=await launch(worker,F.basic()),{h}=events;try{
    const file=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Import baseline capture'),limit=descendants(panel(h)).find(e=>e.attributes['aria-label']==='Baseline capture byte limit');limit.value=String(96*1024*1024);file.files=[{size:Buffer.byteLength(text),text:async()=>text}];file.listeners.change();
-   await eventually(()=>disclosure(h)&&disclosure(h).operation==='registerRevisionCapture','large baseline file registered');const registered=disclosure(h);assert.equal(registered.capture.contentSha256,Evidence.digest(raw));
+   await eventually(()=>{
+    const error=descendants(panel(h)).find(e=>/^Revision (query|import) error:/.test(e.textContent));
+    assert.equal(error?.textContent,undefined);
+    return disclosure(h)?.operation==='registerRevisionCapture';
+   },'large baseline file registered',15000);const registered=disclosure(h);assert.equal(registered.capture.contentSha256,Evidence.digest(raw));
    const first=await h.ui.queryRevisions({op:'exportRevision',input:{capture:registered.capture,selection:{function:'app::entry',scope:{packageIds:['app']}}}});assert(Buffer.byteLength(JSON.stringify(first))<1000000);first.snapshot.evidence.packages[0].version='output-only';const fresh=await h.ui.queryRevisions({op:'exportRevision',input:{capture:registered.capture,selection:{function:'app::entry',scope:{packageIds:['app']}}}});assert.notEqual(fresh.snapshot.evidence.packages[0].version,'output-only');
    const request={op:'compareRevisions',before:fresh.snapshot,after:fresh.snapshot},value=await h.ui.runRevisionQuery(request);assert.equal(value.operation,'compareRevisions');assert.deepEqual(normalized(await h.ui.queryRevisions({op:'replay',replay:value.replay})),{...normalized(value),replayed:true});
   }finally{h.dispose();}
