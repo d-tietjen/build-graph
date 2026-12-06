@@ -256,7 +256,17 @@
   #map-dock { display: flex; flex-direction: column; flex: 0 1 39%; min-height: 0; background: #101821;
     border-top: 1px solid #3b5067; }
   #map-dock.is-collapsed { flex: 0 0 auto; }
-  #map-dock-header { display: flex; align-items: center; justify-content: space-between;
+  #map-dock.trace-dock:not(.is-collapsed) { flex: 0 0 auto; height: var(--trace-dock-height, auto);
+    max-height: var(--trace-dock-limit, 50%); }
+  #map-dock.trace-dock :is(#map-dock-content, #waterfall-stage, #waterfall-detail-scroll) { flex-basis: auto; }
+  #map-dock-resize { flex: none; height: 9px; display: grid; place-items: center; cursor: ns-resize;
+    touch-action: none; user-select: none; background: #101821; }
+  #map-dock-resize[hidden] { display: none; }
+  #map-dock-resize::after { content: ""; width: 36px; height: 3px; border-radius: 2px; background: #566d84; }
+  #map-dock-resize:is(:hover, :focus-visible, .is-dragging) { background: #223446; }
+  #map-dock-resize:focus-visible { outline: 2px solid #79c0ff; outline-offset: -2px; }
+  #map-dock-resize:is(:hover, :focus-visible, .is-dragging)::after { background: #a6cbf0; }
+  #map-dock-header { display: flex; flex: none; align-items: center; justify-content: space-between;
     padding: 7px 12px; border-bottom: 1px solid #2a3645; }
   #map-dock-controls { display: flex; gap: 6px; }
   #map-dock-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -268,7 +278,7 @@
   #map-dock-controls #waterfall-side { display: block; padding: 5px; }
   #map-dock-content #waterfall-stage #waterfall-compare { display: none !important; }
   #map-dock-content #waterfall-head { display: none; }
-  #map-dock-content #waterfall-head.trace-status { display: block; padding: 4px 10px; }
+  #map-dock-content #waterfall-head.trace-status { display: block; flex: none; padding: 4px 10px; }
   #map-dock-content #waterfall-head > :not(#flame-plot-counts) { display: none; }
   #map-dock-content #waterfall-select-row { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 10px; }
   #map-dock-content #waterfall-select-row select { min-width: 0; max-width: 100%; padding: 4px 5px; color: #e6edf3; background: #161b22; border: 1px solid #344354; border-radius: 4px; }
@@ -569,6 +579,7 @@
     <div id="flow-stage"><div id="flow-head"><h2>Compiler call-flow map</h2><div id="flow-status"></div><div id="flow-map-counts"></div><details id="flow-coverage"><summary>Coverage and limits</summary><div id="flow-coverage-list"></div></details><div id="flow-nav"><label>Direction <select id="flow-direction"><option value="lr">Left to right</option><option value="td">Top down</option></select></label><button id="flow-fit" type="button">Fit graph</button><button id="flow-fit-pins" type="button">Focus pins</button><label>Spacing <input id="flow-spacing" type="range" min="0.6" max="2" step="0.1" value="1" /></label><label>Zoom <input id="flow-zoom" type="range" min="0.05" max="2" step="0.01" value="1" /></label><span id="flow-zoom-value">100%</span></div><div id="flow-notes">Collected from MIR by rustc during cargo check, without running the application. Normal successors are shown by default; turn on panic/unwind paths to include cleanup and unwinding. Named calls without a MIR body are marked as partial body coverage while their recorded callsite continuations remain visible. Dynamic targets stay uncertain. Bounds limit view expansion; ordered details retain every event and source location.</div></div><div id="flow-graph"></div><details id="flow-detail"><summary>Ordered path details</summary><div id="flow-traces"></div></details></div>
   </div>
   <section id="map-dock" aria-labelledby="map-dock-title" hidden>
+    <div id="map-dock-resize" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="map-dock-content" aria-label="Request trace height" title="Drag to resize. Double-click or press Enter to fit the trace." hidden></div>
     <div id="map-dock-header">
       <h2 id="map-dock-title" class="dock-heading"></h2>
       <div id="map-dock-controls">
@@ -2310,10 +2321,10 @@ function mountUI(api) {
 }
 
 // ---- node detail panel: the visual `refs` (callers / callees / uses) ----
-function renderGroup(title, color, ids) {
+function renderGroup(title, color, ids, expanded) {
   var nodes = Array.from(new Set(ids)).map(function (id) { return G.byId[id]; }).filter(Boolean);
   if (!nodes.length) return "";
-  var html = "<details class='grp'><summary class='gt' style='color:" + color + "'>" +
+  var html = "<details class='grp'" + (expanded ? " open" : "") + "><summary class='gt' style='color:" + color + "'>" +
     esc(title) + " · " + nodes.length + "</summary>";
   function rows(list) {
     return list.map(function (node) {
@@ -2535,7 +2546,7 @@ function showFunctionDetail(id, noFit, preserveContext, traceItem, keepMapContex
         if (edge.source === id) callees.push(edge.target);
       }
     });
-    var connections = renderGroup("Called by", "#94c6ff", callers) + renderGroup("Calls", "#94c6ff", callees) +
+    var connections = renderGroup("Called by", "#94c6ff", callers, true) + renderGroup("Calls", "#94c6ff", callees, true) +
       renderGroup("Possible calls or unavailable bodies", "#e8c685", uncertain) + renderGroup("References", "#a4d9d3", linked);
     var capture = [metadata, summary, referenceDetails.join("<br>")].filter(Boolean).join("<br>");
     html = nodeIdentity(n, pathDetail, traceItem) +
@@ -2629,7 +2640,7 @@ function renderNodeDetail(id, preserveContext, traceItem) {
   var shown = {};
   REL_VIEW.forEach(function (rv) {
     var key = rv[0] + "|" + rv[1], arr = groups[key];
-    if (arr && arr.length) { shown[key] = 1; html += renderGroup(rv[2], rv[3], arr); }
+    if (arr && arr.length) { shown[key] = 1; html += renderGroup(rv[2], rv[3], arr, rv[0] === "calls"); }
   });
   Object.keys(groups).forEach(function (key) {
     if (shown[key]) return; var p = key.split("|");
@@ -3650,10 +3661,77 @@ function mapMenu(doc, label) {
   });
   return { menu: menu, summary: summary, items: items };
 }
+function mountTraceResize(doc, dock) {
+  var handle = doc.getElementById("map-dock-resize"), workspace = doc.getElementById("map-workspace");
+  var actions = doc.getElementById("map-node-actions"), chart = doc.getElementById("waterfall-detail-scroll");
+  var manualHeight = null, drag = null;
+  function limits() {
+    var space = Math.max(0, workspace.clientHeight - actions.offsetHeight);
+    var max = space - Math.min(160, Math.round(space * .35));
+    var min = Math.min(max, dock.offsetHeight - chart.offsetHeight + 48);
+    return { min: min, max: max, auto: Math.max(min, Math.min(max, Math.round(space * .48))) };
+  }
+  function clamp(height, bounds) { return Math.max(bounds.min, Math.min(height, bounds.max)); }
+  function refresh() {
+    if (dock.hidden || handle.hidden) return;
+    var bounds = limits(), automatic = manualHeight == null;
+    dock.style.setProperty("--trace-dock-limit", (automatic ? bounds.auto : bounds.max) + "px");
+    if (automatic) dock.style.removeProperty("--trace-dock-height");
+    else dock.style.setProperty("--trace-dock-height", clamp(manualHeight, bounds) + "px");
+    var height = dock.offsetHeight;
+    handle.setAttribute("aria-valuemin", String(Math.min(height, bounds.min)));
+    handle.setAttribute("aria-valuemax", String(bounds.max));
+    handle.setAttribute("aria-valuenow", String(height));
+    handle.setAttribute("aria-valuetext", (automatic ? "Auto height, " : "") + height + " pixels");
+  }
+  function setHeight(height) {
+    manualHeight = height == null ? null : clamp(Math.round(height), limits());
+    refresh();
+  }
+  function stopDrag(event) {
+    if (!drag || event && event.pointerId !== drag.id) return;
+    var id = drag.id; drag = null;
+    handle.classList.remove("is-dragging");
+    if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+  }
+  handle.addEventListener("pointerdown", function (event) {
+    if (event.button !== 0 || drag) return;
+    drag = { id: event.pointerId, y: event.clientY, height: dock.offsetHeight };
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("is-dragging");
+    handle.focus({ preventScroll: true });
+    event.preventDefault();
+  });
+  handle.addEventListener("pointermove", function (event) {
+    if (!drag || event.pointerId !== drag.id || event.clientY === drag.y && manualHeight == null) return;
+    setHeight(drag.height + drag.y - event.clientY);
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (type) { handle.addEventListener(type, stopDrag); });
+  handle.addEventListener("dblclick", function () { setHeight(null); });
+  handle.addEventListener("keydown", function (event) {
+    var height = dock.offsetHeight;
+    if (event.key === "ArrowUp") setHeight(height + 24);
+    else if (event.key === "ArrowDown") setHeight(height - 24);
+    else if (event.key === "Home") setHeight(limits().min);
+    else if (event.key === "End") setHeight(limits().max);
+    else if (event.key === "Enter") setHeight(null);
+    else return;
+    event.preventDefault();
+  });
+  if (typeof ResizeObserver === "function") {
+    var observer = new ResizeObserver(refresh);
+    [workspace, actions, chart, dock].forEach(function (element) { observer.observe(element); });
+  }
+  return function (visible) {
+    handle.hidden = !visible;
+    if (visible) refresh(); else stopDrag();
+  };
+}
 function mountMapDock(doc, onOpen, onClose, onResize) {
   var dock = doc.getElementById("map-dock"), body = doc.getElementById("map-dock-content");
   var title = doc.getElementById("map-dock-title"), dismiss = doc.getElementById("map-dock-close");
   var toggle = doc.getElementById("map-dock-toggle");
+  var showResize = mountTraceResize(doc, dock);
   var current = null;
   function setCollapsed(collapsed) {
     dock.classList.toggle("is-collapsed", collapsed);
@@ -3665,6 +3743,7 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
       if (collapsed) current.options.open = false;
       current.options.hidden = collapsed;
     }
+    showResize(!!(current && current.options && !collapsed));
   }
   function move(node, destination) {
     var placeholder = doc.createComment(node.id), hidden = node.hidden;
@@ -3677,6 +3756,7 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     setCollapsed(false);
     prior.restore.forEach(function (restore) { restore(); });
     if (prior.options) prior.options.remove();
+    dock.classList.remove("trace-dock");
     body.replaceChildren(); dock.hidden = true;
     onClose(prior.id, prior.page);
     if (restoreFocus) {
@@ -3696,6 +3776,7 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     close();
     current = { id: id, page: FIELD_PANEL, trigger: doc.activeElement, restore: [] };
     toggle.hidden = id !== "waterfall-stage";
+    dock.classList.toggle("trace-dock", !toggle.hidden);
     if (id === "waterfall-stage") {
       var options = mapMenu(doc, "Options");
       current.options = options.menu; toggle.before(options.menu);
@@ -3703,6 +3784,7 @@ function mountMapDock(doc, onOpen, onClose, onResize) {
     }
     current.restore.push(move(node, body));
     title.textContent = label; title.title = label; dock.hidden = false;
+    showResize(!toggle.hidden);
     onOpen(id);
   }
   toggle.addEventListener("click", function () { setCollapsed(!body.hidden); onResize(); });

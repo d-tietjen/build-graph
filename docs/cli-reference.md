@@ -214,7 +214,10 @@ below the map. Selecting a variant traces its recorded call order on the map.
 Click a flamegraph frame or a UML message to highlight its node and open its
 details. Use the arrows to step through UML messages. **Zoom into stack**
 enlarges the selected flamegraph stack.
-Collapse the request trace to make room on the map while keeping the selected variant.
+The request trace fits its content up to about half the workspace by default.
+Drag its top divider to change the height. With the divider focused, use the up
+and down arrows to resize. Double-click it or press Enter to return to automatic
+sizing. Collapse the trace to make room on the map while keeping the selected variant.
 Pass `--include-source` when capturing or comparing to view workspace Rust files
 in **Node details**, with the selected line highlighted. This embeds source text
 in the exported capture. The capture includes up to 256 KiB per file and 4 MiB per revision.
