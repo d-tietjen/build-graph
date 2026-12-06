@@ -3007,13 +3007,16 @@ function gitOverlay(nodes, links, comparison) {
   var changedEdges = new Set(delta.currentEdges.map(function (link) { return key(link.source, link.target, link.relation); }));
   var allLinks = links.map(function (link) {
     var source = linkSourceId(link), target = linkTargetId(link);
-    return changedEdges.has(key(source, target, link.rel)) ? Object.assign({}, link, { gitStatus: current }) : link;
+    var belongsToVersion = changes.has(source) || changes.has(target);
+    return belongsToVersion || changedEdges.has(key(source, target, link.rel))
+      ? Object.assign({}, link, { gitStatus: current }) : link;
   });
   delta.peerEdges.forEach(function (link) {
     var source = peerIds.get(link.source) || link.source, target = peerIds.get(link.target) || link.target;
     if (!byId.has(source) || !byId.has(target)) return;
+    var belongsToVersion = peerIds.has(link.source) || peerIds.has(link.target);
     allLinks.push({ source: source, target: target, sid: source, tid: target, rel: link.relation,
-      cat: relCat(link.relation), execution: false, gitPeer: true, gitStatus: link.changed ? peer : null });
+      cat: relCat(link.relation), execution: false, gitPeer: true, gitStatus: link.changed || belongsToVersion ? peer : null });
   });
   return { nodes: allNodes, links: allLinks };
 }

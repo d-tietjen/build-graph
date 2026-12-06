@@ -321,21 +321,34 @@ test('Git diff preserves both revision paths, line numbers and both versions on 
     ['hunk', undefined, undefined], ['context', 2, 3], ['removed', 3, undefined],
     ['added', undefined, 4], ['added', undefined, 5]
   ]);
-  const nodes = [{ id: 'caller' }, { id: 'changed', label: 'new' }];
-  const links = [{ source: 'caller', target: 'changed', rel: 'calls' }];
+  const nodes = [{ id: 'caller' }, { id: 'changed', label: 'new' }, { id: 'callee' }];
+  const links = [
+    { source: 'caller', target: 'changed', rel: 'calls' },
+    { source: 'changed', target: 'callee', rel: 'calls' },
+    { source: 'caller', target: 'callee', rel: 'calls' }
+  ];
   const delta = {
     currentNodes: [{ id: 'changed', file: 0 }],
     peerNodes: [{ node: { id: 'changed', label: 'old', attributes: { kind: 'function' } }, file: 0 }],
-    currentEdges: [{ source: 'caller', target: 'changed', relation: 'calls' }],
-    peerEdges: [{ source: 'caller', target: 'changed', relation: 'calls', changed: true }]
+    currentEdges: [],
+    peerEdges: [
+      { source: 'caller', target: 'changed', relation: 'calls', changed: false },
+      { source: 'changed', target: 'callee', relation: 'calls', changed: false }
+    ]
   };
   const overlay = context.gitOverlay(nodes, links, { side: 'head', delta });
   assert.deepEqual(Array.from(overlay.nodes, node => [node.id, node.gitStatus]), [
-    ['caller', undefined], ['changed', 'added'], ['@git-peer:changed', 'removed']
+    ['caller', undefined], ['changed', 'added'], ['callee', undefined], ['@git-peer:changed', 'removed']
   ]);
-  assert.deepEqual(Array.from(overlay.links, link => [link.target, link.gitStatus]), [
-    ['changed', 'added'], ['@git-peer:changed', 'removed']
+  assert.deepEqual(Array.from(overlay.links, link => [link.source, link.target, link.gitStatus]), [
+    ['caller', 'changed', 'added'],
+    ['changed', 'callee', 'added'],
+    ['caller', 'callee', undefined],
+    ['caller', '@git-peer:changed', 'removed'],
+    ['@git-peer:changed', 'callee', 'removed']
   ]);
+  const base = context.gitOverlay(nodes, links, { side: 'base', delta });
+  assert.deepEqual(Array.from(base.links, link => link.gitStatus), ['removed', 'removed', undefined, 'added', 'added']);
   assert.equal(context.gitChangeColor('removed', 0), '#ff7b72');
   context.GIT_CHANGE_SELECTION = 1;
   assert.equal(context.gitChangeColor('removed', 0), null);
