@@ -114,14 +114,17 @@ impl<'a> Revision<'a> {
                 continue;
             }
             if kind == "flow_function"
-                && let Some(owner) = by_id.get(attribute(node, "symbol_id"))
-                && matches!(attribute(owner, "kind"), "function" | "method")
                 && !["{closure", "{coroutine", "{generator", "{async"]
                     .iter()
                     .any(|prefix| attribute(node, "path").contains(prefix))
             {
-                owners.insert(node.id.as_str(), owner.id.as_str());
-                continue;
+                if let Some(owner) = by_id
+                    .get(attribute(node, "symbol_id"))
+                    .filter(|owner| matches!(attribute(owner, "kind"), "function" | "method"))
+                {
+                    owners.insert(node.id.as_str(), owner.id.as_str());
+                    continue;
+                }
             }
             nodes.insert(node.id.as_str(), node);
         }

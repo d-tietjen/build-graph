@@ -189,9 +189,10 @@ impl ComparisonOutput {
 
 impl Drop for ComparisonOutput {
     fn drop(&mut self) {
-        if !self.published
-            && let Err(error) = std::fs::remove_dir_all(&self.path)
-        {
+        if self.published {
+            return;
+        }
+        if let Err(error) = std::fs::remove_dir_all(&self.path) {
             eprintln!("[build-graph] incomplete comparison cleanup: {error}");
         }
     }
@@ -259,17 +260,18 @@ impl<'a> Worktree<'a> {
 
 impl Drop for Worktree<'_> {
     fn drop(&mut self) {
-        if self.path.exists()
-            && let Err(error) = git(
-                self.repo,
-                &[
-                    "worktree",
-                    "remove",
-                    "--force",
-                    &self.path.to_string_lossy(),
-                ],
-            )
-        {
+        if !self.path.exists() {
+            return;
+        }
+        if let Err(error) = git(
+            self.repo,
+            &[
+                "worktree",
+                "remove",
+                "--force",
+                &self.path.to_string_lossy(),
+            ],
+        ) {
             eprintln!("[build-graph] temporary worktree cleanup: {error}");
         }
     }
