@@ -16,7 +16,7 @@ async function lowestWork(api,request){
  assert.equal(best.request.budgets.maxWork,upper);return {value:best,at,boundary:upper};
 }
 async function launch(worker,raw=F.graph(),options={}){const h=await harness(worker,raw,{allowEmptyEntries:true,...options}),selected=[],messages=[];let instance;
- h.context.showFunctionDetail=id=>{selected.push(id);h.context.MEASUREMENT_PICK(id);};
+ h.context.showDetail=id=>{selected.push(id);h.context.MEASUREMENT_PICK(id);};
  if(worker){const post=h.context.Worker.prototype.postMessage;h.context.Worker.prototype.postMessage=function(v){instance=this;messages.push(normalized(v));return post.call(this,v);};}
  return {h,selected,messages,get worker(){return instance;}};
 }

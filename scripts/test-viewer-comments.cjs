@@ -8,15 +8,16 @@ const disclosure=h=>{const p=descendants(panel(h)).find(e=>e.tagName==='pre'&&e.
 async function until(fn){const end=performance.now()+6000;while(!fn()){assert(performance.now()<end,'comment UI completed');await new Promise(r=>setTimeout(r,5));}}
 function realNavigation(h,renderer,isolation,pins){
  const html=fs.readFileSync(require.resolve('../src/viewer.html'),'utf8'),c=h.context,id='item:portable:p06',other='item:portable:p03';
- for(const name of ['esc','mkbtn','pinKey','recordedPinAnalysis','functionFocusIds','refreshFunctionFocus','setDetailPanelVisible','showFunctionDetail']){
+ for(const name of ['esc','mkbtn','pinKey','recordedPinAnalysis','functionFocusIds','refreshFunctionFocus','setDetailPanelVisible','adjacentFunctionEdges','showFunctionDetail','renderNodeDetail','showDetail']){
   const start=html.indexOf('function '+name+'('),end=html.indexOf('\nfunction ',start+1);assert(start>=0&&end>start,name);vm.runInNewContext(html.slice(start,end),c);
  }
  const selectors=new Map(),detail=c.document.getElementById('detail');detail.querySelector=selector=>{if(!selectors.has(selector))selectors.set(selector,element());return selectors.get(selector);};
- const layout={byId:new Map([[id,{}],[other,{}]]),related:()=>[id,other],references:[],edges:[]},owner={owner:'other-panel',status:'exact'},camera={x:10,y:20,k:2},visible=['keep-tree'],selected=[];
+ const layout={byId:new Map([[id,{}],[other,{}]]),related:()=>[id,other],references:[],edges:[]},owner={owner:'other-panel',status:'exact'},camera={x:10,y:20,k:2},visible=['keep-tree'],selected=[],history=[];
  Object.assign(c,{G:{byId:{[id]:{id,kind:'function',label:'p06',path:'portable::p06'},[other]:{id:other,kind:'function',label:'p03'}}},ARCH_PROJECTION:layout,
   ARCH_PIN_ANALYSIS:owner,ARCH_PIN_ACTIVE:{nodeIds:new Set([id,other]),boundaryContextNodeIds:new Set()},ARCH_ANALYSIS_KEY:c.pinKey(pins),ENTRY_EFFECT_HIGHLIGHT_OWNER:owner,ARCH_TREE_OVERRIDES:new Map([['keep-tree',false]]),ARCH_NODE_FILTER:new Set(['function']),ARCH_EDGE_FILTER:new Set(['call']),
   packageDescription:()=>'',declarationDescription:()=>'',bodyDescription:()=>'',nativeEvidence:()=>'',nativeAnalysisDescription:()=>'',hideOthers:isolation,hob:{textContent:isolation?'show others':'hide others'},
   graph:{setConfig(){},pause(){}},draw(){},refreshSupplyVisibility(){},minimap:{refreshViewport(){},visible},camera,visibilityTooltip:{},
+  FIELD_SCOPE:null,ENTRY_EFFECT_ACTIVE:null,NODE_DETAIL_EDGES:new WeakMap(),NODE_HISTORY:{record(nodeId){history.push(nodeId);}},
   measurementPicks:0,MEASUREMENT_PICK(){c.measurementPicks++;},fitCalls:0});
  c.STATE_UI.pins=pins;c.STATE_UI.hasProcedure=()=>false;
  c.SIDEBAR_NAV={showDetails(visible){c.document.getElementById('node-details-panel').hidden=!visible;}};
@@ -27,7 +28,7 @@ function realNavigation(h,renderer,isolation,pins){
  const rendererStart=html.indexOf(marker);assert(rendererStart>=0,renderer);const start=html.indexOf('setIsolation: function (active) {',rendererStart),end=start+html.slice(start).search(/\n\s*},/);
  assert(start>=rendererStart&&end>start,'actual renderer isolation method');vm.runInNewContext('UIAPI.setIsolation = '+html.slice(start+'setIsolation: '.length,end)+'\n};',c);
  const filter=c.ARCH_NODE_FILTER,edges=c.ARCH_EDGE_FILTER,tree=c.ARCH_TREE_OVERRIDES;
- return {id,detail,detailPanel:c.document.getElementById('node-details-panel'),selected,check(){assert.equal(c.hideOthers,isolation);assert.equal(c.hob.textContent,isolation?'show others':'hide others');assert.equal(c.minimap.visible,visible);assert.deepEqual(visible,['keep-tree']);assert.equal(c.camera,camera);assert.deepEqual(camera,{x:10,y:20,k:2});assert.equal(c.fitCalls,0);assert.equal(c.measurementPicks,0);assert.equal(c.STATE_UI.pins,pins);assert.equal(c.ARCH_PIN_ANALYSIS,owner);assert.equal(c.ENTRY_EFFECT_HIGHLIGHT_OWNER,owner);assert.equal(c.ARCH_PROJECTION,layout);assert.equal(c.ARCH_NODE_FILTER,filter);assert.equal(c.ARCH_EDGE_FILTER,edges);assert.equal(c.ARCH_TREE_OVERRIDES,tree);}};
+ return {id,detail,detailPanel:c.document.getElementById('node-details-panel'),selected,check(){assert.deepEqual(history,[id]);assert.equal(c.hideOthers,isolation);assert.equal(c.hob.textContent,isolation?'show others':'hide others');assert.equal(c.minimap.visible,visible);assert.deepEqual(visible,['keep-tree']);assert.equal(c.camera,camera);assert.deepEqual(camera,{x:10,y:20,k:2});assert.equal(c.fitCalls,0);assert.equal(c.measurementPicks,0);assert.equal(c.STATE_UI.pins,pins);assert.equal(c.ARCH_PIN_ANALYSIS,owner);assert.equal(c.ENTRY_EFFECT_HIGHLIGHT_OWNER,owner);assert.equal(c.ARCH_PROJECTION,layout);assert.equal(c.ARCH_NODE_FILTER,filter);assert.equal(c.ARCH_EDGE_FILTER,edges);assert.equal(c.ARCH_TREE_OVERRIDES,tree);}};
 }
 for(const worker of [false,true]){
  const mode=worker?'worker':'fallback';
@@ -51,7 +52,7 @@ for(const worker of [false,true]){
   const h=await harness(worker,F.graph(),{allowEmptyEntries:true});try{
    const built=await h.ui.runCommentQuery({op:'indexComments',repositoryScope:scope});await h.ui.runCommentQuery({op:'searchComments',repositoryScope:scope,index:normalized(built.data.index),query:'credential'});
    const beforePins=normalized(h.context.STATE_UI.pins),sentinel={owner:'other-panel'};h.context.ARCH_PIN_ANALYSIS=sentinel;h.context.ENTRY_EFFECT_HIGHLIGHT_OWNER=sentinel;h.context.G={byId:{'item:portable:p06':{kind:'function'}}};let selected;
-   h.context.showFunctionDetail=(id,noFit)=>{selected={id,noFit};};const pick=descendants(panel(h)).find(e=>e.tagName==='button'&&e.textContent.includes('portable::p06'));assert(pick);pick.listeners.click();assert.deepEqual(selected,{id:'item:portable:p06',noFit:true});
+   h.context.showDetail=(id,noFit)=>{selected={id,noFit};};const pick=descendants(panel(h)).find(e=>e.tagName==='button'&&e.textContent.includes('portable::p06'));assert(pick);pick.listeners.click();assert.deepEqual(selected,{id:'item:portable:p06',noFit:true});
    assert.equal(h.context.COMMENT_SELECTION.occurrenceId,'occ:portable:06');assert.deepEqual(normalized(h.context.STATE_UI.pins),beforePins);assert.equal(h.context.ARCH_PIN_ANALYSIS,sentinel);assert.equal(h.context.ENTRY_EFFECT_HIGHLIGHT_OWNER,sentinel);
    const details=await h.ui.queryCommentDetails({op:'commentDetails',nodeId:'item:portable:p06',occurrenceId:'occ:portable:06'});assert.equal(details.data.records.length,1);
   }finally{h.dispose();}
