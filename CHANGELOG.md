@@ -6,12 +6,32 @@ semantic versioning.
 
 ## 0.5.0
 
+### Added
+
+- Compare two local Git refs on the Network map. Added and removed symbols
+  and connections highlight the corresponding changes, with a file diff and
+  revision-specific source in the inspector.
+- Explore ordered request paths, flamegraphs, and UML sequences alongside
+  the map. Selecting a trace step highlights its node. The trace drawer fits
+  its content automatically and can be resized.
+- Inspect callers, callees, references, and captured source in Node details.
+  Use `--include-source` to bundle workspace Rust source and show definition
+  lines. Back and Forward revisit node selections in the current tab.
+- Review automatic code-quality findings for production code. Individual
+  findings and analysis results highlight their supporting graph evidence.
 - Add `build --strict-capture` and enable it by default in the GitHub Action.
   Report capture coverage in the CLI, export, and viewer.
-- Bundle the offline viewer assets. Use Rust Network placement with the local
-  viewer and Canvas for drawing on every platform.
 - Add the installed `analyze` command for local JSON requests, JSONL, and replay
   using Node.js 22 or later.
+
+### Changed
+
+- Bundle the offline viewer assets. Use Rust Network placement with the local
+  viewer and Canvas for drawing on every platform.
+- Keep network filters on the left and tool results and node details in a
+  collapsible inspector on the right.
+- Capture reachable MIR from loaded Rust toolchain metadata and place
+  unavailable callees near their callers.
 - Give the JetBrains plugin a standalone identity. Remove the previously
   installed plugin before installing this version.
 

@@ -148,7 +148,7 @@ async function check() {
     assert.equal(await orderedTool.isVisible(), true);
     await page.evaluate(id => window.__showDetail(id), packageNode.id);
     assert.equal(await detailsPanel.isVisible(), true);
-    await page.getByRole("button", { name: "Tool", exact: true }).click();
+    await page.getByRole("button", { name: "Paths tools", exact: true }).click();
     assert.equal(await orderedTool.isVisible(), true);
     await page.getByRole("button", { name: "Node details", exact: true }).click();
     await page.getByRole("button", { name: "Close node details", exact: true }).click();
